@@ -70,100 +70,6 @@ class RegionRisk(StrEnum):
     HIGH = "high"
     VERY_HIGH = "very_high"
 
-
-_LOW_RISK_COUNTRIES = {
-    "Belgium",
-    "Denmark",
-    "France",
-    "Israel",
-    "Luxembourg",
-    "Netherlands",
-    "Norway",
-    "Spain",
-    "Switzerland",
-    "United Kingdom",
-    "United Kingdom of Great Britain and Northern Ireland",
-}
-
-_MODERATE_RISK_COUNTRIES = {
-    "Austria",
-    "Cyprus",
-    "Finland",
-    "Germany",
-    "Greece",
-    "Iceland",
-    "Ireland",
-    "Italy",
-    "Malta",
-    "Portugal",
-    "San Marino",
-    "Slovenia",
-    "Sweden",
-}
-
-_HIGH_RISK_COUNTRIES = {
-    "Albania",
-    "Bosnia and Herzegovina",
-    "Croatia",
-    "Czechia",
-    "Estonia",
-    "Hungary",
-    "Kazakhstan",
-    "Poland",
-    "Slovakia",
-    "Turkey",
-}
-
-_VERY_HIGH_RISK_COUNTRIES = {
-    "Algeria",
-    "Armenia",
-    "Azerbaijan",
-    "Belarus",
-    "Bulgaria",
-    "Egypt",
-    "Georgia",
-    "Kyrgyzstan",
-    "Latvia",
-    "Lebanon",
-    "Libya",
-    "Lithuania",
-    "Montenegro",
-    "Morocco",
-    "North Macedonia",
-    "Republic of Moldova",
-    "Romania",
-    "Russian Federation",
-    "Serbia",
-    "Syrian Arab Republic",
-    "Tunisia",
-    "Ukraine",
-    "Uzbekistan",
-}
-
-
-_COUNTRY_TO_REGION_RISK: dict[str, RegionRisk] = {}
-
-_COUNTRY_TO_REGION_RISK.update({
-    country: RegionRisk.LOW
-    for country in _LOW_RISK_COUNTRIES
-})
-
-_COUNTRY_TO_REGION_RISK.update({
-    country: RegionRisk.MODERATE
-    for country in _MODERATE_RISK_COUNTRIES
-})
-
-_COUNTRY_TO_REGION_RISK.update({
-    country: RegionRisk.HIGH
-    for country in _HIGH_RISK_COUNTRIES
-})
-
-_COUNTRY_TO_REGION_RISK.update({
-    country: RegionRisk.VERY_HIGH
-    for country in _VERY_HIGH_RISK_COUNTRIES
-})
-
-
 def _normalize_region(value: str | RegionRisk) -> RegionRisk:
     """
     Normalize incoming region values.
@@ -183,8 +89,7 @@ def _normalize_region(value: str | RegionRisk) -> RegionRisk:
 class Score2Input(CalculatorInput):
     """Input model for SCORE2 coronary risk calculator.
 
-    Valid for ages 40-69 years. All clinical risk factors default to False
-    (assume absent if not provided).
+    Valid for ages 40-69 years..
     """
 
     age: float = Field(..., ge=40, le=69, description="Patient age in years (40-69)")
@@ -194,7 +99,7 @@ class Score2Input(CalculatorInput):
     )
     smoking: bool = Field(..., description="Current smoking status")
     sbp: float = Field(..., ge=60, le=300, description="Systolic blood pressure in mmHg (60–300)")
-    total_cholesterol: float = Field(..., ge=1.0, le=20.0, description="Total cholesterol in mmol/L (1.0–20.0)")
+    total_cholesterol: float = Field(..., ge=3.0, le=12.0, description="Total cholesterol in mmol/L (3.0–12.0)")
     hdl_cholesterol: float = Field(..., ge=0.1, le=5.0, description="HDL cholesterol in mmol/L (0.1–5.0)")
     region: Annotated[
         RegionRisk,
@@ -245,10 +150,8 @@ class SCORE2Calculator(BaseCalculator[Score2Input]):
     def description(self) -> str:
         return (
             "SCORE2 (Systematic COronary Risk Evaluation 2) estimates 10-year "
-            "coronary heart disease risk per ESC 2021 guidelines. Valid for ages "
-            "40-69. Returns risk as a percentage and probability. Requires a "
-            "European region risk category (low, moderate, high, very_high) for "
-            "recalibration."
+            "coronary heart disease risk for patients without prior CVD or diabetes. Valid for ages "
+            "40-69."
         )
 
     def get_input_model(self) -> type[Score2Input]:
@@ -310,66 +213,44 @@ class SCORE2Calculator(BaseCalculator[Score2Input]):
         # DETERMINE RISK LEVEL
         # =====================================================
         risk_percent = recalibrated_risk * 100
-        risk_level = self._get_risk_level(risk_percent, sex, region)
+        risk_level = self._get_risk_level(validated_input.age, risk_percent)
 
         return CalculatorResult(
             score=round(risk_percent, 2),
             risk_level=risk_level,
-            metadata={
-                "risk_probability": round(recalibrated_risk, 6),
-                "risk_percent": round(risk_percent, 2),
-                "linear_predictor": round(lp, 6),
-                "recalibrated_linear_predictor": round(recalibrated_lp, 6),
-                "uncalibrated_risk": round(uncalibrated_risk, 6),
-                "uncalibrated_risk_percent": round(uncalibrated_risk * 100, 2),
-                "age": validated_input.age,
-                "sex": validated_input.sex,
-                "smoking": validated_input.smoking,
-                "sbp": validated_input.sbp,
-                "total_cholesterol": validated_input.total_cholesterol,
-                "hdl_cholesterol": validated_input.hdl_cholesterol,
-                "region": validated_input.region,
-            },
+            
         )
 
     @staticmethod
     def _get_risk_level(
+        age: float,
         risk_percent: float,
-        sex: str,
-        region: str,
     ) -> str:
-        """Determine risk level based on SCORE2 risk percentage, sex, and region.
+        """Determine risk level based on patient age and SCORE2 risk percentage.
 
-        Uses ESC 2021 threshold tables for clinical decision-making.
-        High-risk thresholds vary by region and sex.
+        Risk categories per ESC 2021 guidelines:
+
+        Patients <50 years old:
+        - Low to moderate risk: <2.5%
+        - High risk: 2.5% to <7.5%
+        - Very high risk: ≥7.5%
+
+        Patients 50-69 years old:
+        - Low to moderate risk: <5%
+        - High risk: 5% to <10%
+        - Very high risk: ≥10%
         """
-        # Risk thresholds from ESC 2021 guidelines
-        # High risk thresholds (above which treatment is recommended)
-        if region in ("low", "moderate"):
-            if sex == "male":
-                high_threshold = 5.0
-                intermediate_threshold = 2.5
+        if age < 50:
+            if risk_percent >= 7.5:
+                return "very high"
+            elif risk_percent >= 2.5:
+                return "high"
             else:
-                high_threshold = 4.0
-                intermediate_threshold = 1.5
-        elif region == "high":
-            if sex == "male":
-                high_threshold = 7.5
-                intermediate_threshold = 5.0
+                return "low to moderate"
+        else:  # age 50-69
+            if risk_percent >= 10.0:
+                return "very high"
+            elif risk_percent >= 5.0:
+                return "high"
             else:
-                high_threshold = 5.0
-                intermediate_threshold = 2.5
-        else:  # very_high
-            if sex == "male":
-                high_threshold = 10.0
-                intermediate_threshold = 7.5
-            else:
-                high_threshold = 7.5
-                intermediate_threshold = 5.0
-
-        if risk_percent >= high_threshold:
-            return "high"
-        elif risk_percent >= intermediate_threshold:
-            return "moderate"
-        else:
-            return "low"
+                return "low to moderate"

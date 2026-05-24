@@ -366,67 +366,24 @@ class EuroscoreIICalculator(BaseCalculator[EuroscoreIIInput]):
         return CalculatorResult(
             score=round(risk_percent, 2),
             risk_level=risk_level,
-            metadata={
-                "risk_percent": round(risk_percent, 2),
-                "risk_probability": round(predicted_mortality, 6),
-                "log_odds": round(log_odds, 6),
-                "age": age,
-                "gender": gender,
-                "nyha_class": nyha_class,
-                "ccs_class_4": ccs_class_4,
-                "iddm": iddm,
-                "extracardiac_arteriopathy": extracardiac_arteriopathy,
-                "poor_mobility": poor_mobility,
-                "previous_cardiac_surgery": previous_cardiac_surgery,
-                "chronic_lung_disease": chronic_lung_disease,
-                "active_endocarditis": active_endocarditis,
-                "critical_preoperative_state": critical_preoperative_state,
-                "renal_dysfunction": renal_dysfunction,
-                "lv_function": lv_function,
-                "recent_mi": recent_mi,
-                "pulmonary_hypertension": pulmonary_hypertension,
-                "urgency_of_procedure": urgency_of_procedure,
-                "weight_of_procedure": weight_of_procedure,
-                "surgery_on_thoracic_aorta": surgery_on_thoracic_aorta,
-            },
+           
         )
 
     @staticmethod
     def _get_risk_level(risk_percent: float) -> str:
-        """Determine risk level and return a patient-friendly description.
+        """Determine risk level based on the ESC guidelines for the management of valvular heart disease (2025 ESC/EACTS Guidelines, Praz et al. 2025).
+        Praz, Fabien, et al. "2025 ESC/EACTS Guidelines for the management of valvular heart disease: Developed by the task force for the management of valvular heart disease of the European Society of Cardiology (ESC) and the European Association for Cardio-Thoracic Surgery (EACTS)." European Heart Journal-Valvular and Structural Heart Disease 1.1 (2025): xwag001.
 
-        Returns a string such as:
-        "Based on the information you have provided, if 100 people with a similar
-        condition had a similar operation, 4 to 5 may be expected to die, whereas
-        95 to 96 would be expected to survive. Your EuroSCORE is 4.83%.
-        Risk level: low."
+        Returns a risk category of "low", "moderate", or "high" based on the predicted mortality percentage:
+        
         """
         # Determine risk category
-        if risk_percent >= 10.0:
+        if risk_percent > 8:
             level = "high"
-        elif risk_percent >= 5.0:
+        elif risk_percent >= 4.0:
             level = "moderate"
         else:
             level = "low"
 
-        # Compute expected deaths/survivors out of 100
-        deaths_low = max(0, int(math.floor(risk_percent)))
-        deaths_high = min(100, int(math.ceil(risk_percent)))
-        survivors_high = 100 - deaths_low
-        survivors_low = 100 - deaths_high
-
-        # Build human-readable ranges (avoid "4 to 4" when risk is a whole number)
-        if deaths_low == deaths_high:
-            deaths_str = str(deaths_low)
-            survivors_str = str(survivors_high)
-        else:
-            deaths_str = f"{deaths_low} to {deaths_high}"
-            survivors_str = f"{survivors_low} to {survivors_high}"
-
-        return (
-            f"Based on the information you have provided, if 100 people with a similar "
-            f"condition had a similar operation, {deaths_str} may be expected to die, "
-            f"whereas {survivors_str} would be expected to survive. "
-            f"Your EuroSCORE is {risk_percent:.2f}%. "
-            f"Risk level: {level}."
-        )
+        return level
+        

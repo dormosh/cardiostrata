@@ -102,33 +102,27 @@ class Cha2ds2VascCalculator(BaseCalculator[Cha2ds2VascInput]):
             details["sex_category"] = 1
 
         # Determine risk level and recommendation
-        risk_level, recommendation = self._get_risk_level(score, validated_input.sex)  # type: ignore[arg-type]
+        risk_level = self._get_risk_level(score, validated_input.sex)  # type: ignore[arg-type]
 
         return CalculatorResult(
             score=score,
             risk_level=risk_level,
-            metadata={
-                "details": details,
-                "age": validated_input.age,
-                "sex": validated_input.sex,
-                "recommendation": recommendation,
-            },
         )
 
     @staticmethod
-    def _get_risk_level(score: float, sex: Literal["male", "female"]) -> tuple[str, str]:
-        """Determine risk level and clinical recommendation based on score and sex."""
+    def _get_risk_level(score: float, sex: Literal["male", "female"]) -> str:
+        """Determine risk level based on score and sex."""
         if sex == "male":
             if score == 0:
-                return "low", "No anticoagulation recommended"
+                return "low"
             elif score == 1:
-                return "moderate", "Anticoagulation may be considered"
+                return "moderate"
             else:
-                return "high", "Anticoagulation recommended"
+                return "high"
         else:  # female
             if score <= 1:
-                return "low", "No anticoagulation recommended"
+                return "low"
             elif score == 2:
-                return "moderate", "Anticoagulation may be considered"
+                return "moderate"
             else:
-                return "high", "Anticoagulation recommended"
+                return "high"

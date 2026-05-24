@@ -172,18 +172,7 @@ class FraminghamHardCHDCalculator(BaseCalculator[FraminghamHardCHDInput]):
         return CalculatorResult(
             score=round(risk_percent, 2),
             risk_level=risk_level,
-            metadata={
-                "risk_percent": round(risk_percent, 2),
-                "risk_probability": round(risk_probability, 6),
-                "linear_predictor": round(L, 6),
-                "age": age,
-                "sex": sex,
-                "smoker": validated_input.smoker,
-                "total_cholesterol": total_cholesterol,
-                "hdl_cholesterol": hdl_cholesterol,
-                "systolic_bp": systolic_bp,
-                "bp_medication": validated_input.bp_medication,
-            },
+           
         )
 
     @staticmethod

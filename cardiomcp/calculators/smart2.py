@@ -198,21 +198,7 @@ class Smart2Calculator(BaseCalculator[Smart2Input]):
         return CalculatorResult(
             score=round(risk_percent, 2),
             risk_level=risk_level,
-            metadata={
-                "risk_probability": round(risk, 6),
-                "risk_percent": round(risk_percent, 2),
-                "linear_predictor": round(lp, 6),
-                "centered_linear_predictor": round(lp - _MEAN_LP, 6),
-                "region": p.region.value,
-                "years": p.years,
-                "age": p.age,
-                "sex": p.sex,
-                "systolic_bp": p.systolic_bp,
-                "non_hdl_c": p.non_hdl_c,
-                "egfr": p.egfr,
-                "hscrp": p.hscrp,
-                "years_since_ascvd": p.years_since_ascvd,
-            },
+            
         )
 
     @staticmethod

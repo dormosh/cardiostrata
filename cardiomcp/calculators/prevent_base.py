@@ -247,29 +247,7 @@ class PreventBaseCalculator(BaseCalculator[PreventBaseInput]):
         return CalculatorResult(
             score=round(primary_score, 6),
             risk_level=risk_level,
-            metadata={
-                "risk_scores": {
-                    "total_cvd": round(risk_scores['total_cvd'], 6),
-                    "ascvd": round(risk_scores['ascvd'], 6),
-                    "heart_failure": round(risk_scores['heart_failure'], 6),
-                    "chd": round(risk_scores['chd'], 6),
-                    "stroke": round(risk_scores['stroke'], 6),
-                },
-                "model": "base",
-                "over_years": 10,
-                "age": age,
-                "sex": sex,
-                "sbp": sbp,
-                "bp_tx": bp_tx,
-                "total_c": total_c,
-                "hdl_c": hdl_c,
-                "statin": statin,
-                "dm": dm,
-                "smoking": smoking,
-                "egfr": egfr,
-                "bmi": bmi,
-                "chol_unit": chol_unit,
-            },
+           
         )
 
     @staticmethod

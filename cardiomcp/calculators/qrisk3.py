@@ -263,31 +263,7 @@ class QRISK3Calculator(BaseCalculator[QRISK3Input]):
         return CalculatorResult(
             score=round(risk_pct, 2),
             risk_level=risk_level,
-            metadata={
-                "risk_probability": round(risk_pct / 100, 6),
-                "risk_percent": round(risk_pct, 2),
-                "age": validated_input.age,
-                "sex": validated_input.sex,
-                "bmi": validated_input.bmi,
-                "cholesterol_hdl_ratio": validated_input.cholesterol_hdl_ratio,
-                "systolic_bp": validated_input.systolic_bp,
-                "systolic_bp_std": validated_input.systolic_bp_std,
-                "townsend_score": validated_input.townsend_score,
-                "smoking_status": validated_input.smoking_status,
-                "ethnicity": validated_input.ethnicity,
-                "atrial_fibrillation": validated_input.atrial_fibrillation,
-                "atypical_antipsychotic": validated_input.atypical_antipsychotic,
-                "corticosteroids": validated_input.corticosteroids,
-                "chronic_kidney_disease": validated_input.chronic_kidney_disease,
-                "diabetes_status": validated_input.diabetes_status,
-                "erectile_dysfunction": validated_input.erectile_dysfunction,
-                "family_history_cvd": validated_input.family_history_cvd,
-                "migraine": validated_input.migraine,
-                "rheumatoid_arthritis": validated_input.rheumatoid_arthritis,
-                "severe_mental_illness": validated_input.severe_mental_illness,
-                "systemic_lupus_erythematosus": validated_input.systemic_lupus_erythematosus,
-                "treated_hypertension": validated_input.treated_hypertension,
-            },
+            
         )
 
     @staticmethod

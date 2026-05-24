@@ -1,7 +1,7 @@
 """Abstract base class for cardiovascular risk calculators."""
 
 from abc import ABC, abstractmethod
-from typing import Any, Dict, Generic, TypeVar
+from typing import Any, Dict, Generic, Optional, TypeVar
 
 from pydantic import BaseModel, ConfigDict
 
@@ -29,9 +29,10 @@ class CalculatorResult(BaseModel):
     """Base model for calculator result data."""
     model_config = ConfigDict(frozen=True)
 
+    """The calculated risk score. Interpretation depends on the specific calculator."""
     score: float
-    risk_level: str
-    metadata: Dict[str, Any] = {}
+    """Optional risk level/category (e.g., 'low', 'moderate', 'high') if the calculator defines such categories."""
+    risk_level: Optional[str] = None
 
 
 class BaseCalculator(ABC, Generic[I]):
