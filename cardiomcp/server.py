@@ -3,9 +3,22 @@
 import json
 from typing import Any, Dict
 
+from pydantic import ValidationError
+
 from fastmcp import FastMCP
 from cardiomcp.core.registry import CalculatorRegistry
-from cardiomcp.calculators import *
+
+# Explicit imports to register all calculators via the @register_calculator decorator.
+# These imports must be kept to ensure calculators are discovered at startup.
+from cardiomcp.calculators.cha2ds2_vasc import Cha2ds2VascCalculator  # noqa: F401
+from cardiomcp.calculators.euroscore_ii import EuroscoreIICalculator  # noqa: F401
+from cardiomcp.calculators.framingham_hard_chd import FraminghamHardCHDCalculator  # noqa: F401
+from cardiomcp.calculators.prevent_base import PreventBaseCalculator  # noqa: F401
+from cardiomcp.calculators.qrisk3 import QRISK3Calculator  # noqa: F401
+from cardiomcp.calculators.score2 import SCORE2Calculator  # noqa: F401
+from cardiomcp.calculators.score2_op import SCORE2OPCalculator  # noqa: F401
+from cardiomcp.calculators.score2_diabetes import SCORE2DiabetesCalculator  # noqa: F401
+from cardiomcp.calculators.smart2 import Smart2Calculator  # noqa: F401
 
 # Create the MCP server instance
 server = FastMCP("cardiomcp")
@@ -17,11 +30,22 @@ registry = CalculatorRegistry()
 
 @server.tool()
 def list_calculators() -> str:
-    """List all available cardiovascular risk calculators.
+    """
+    List all available cardiovascular risk calculators.
+
+    Use this tool when:
+    - The user asks which calculators are available
+    - You need to discover supported clinical scoring systems
+    - You are unsure which calculator should be used
+
+    Examples:
+    - "What cardiac risk scores are available?"
+    - "List supported cardiovascular calculators"
 
     Returns:
         JSON string with calculator names and descriptions.
     """
+    
     calculators_info = []
     for calc in registry.list_calculators():
         calculators_info.append({
@@ -33,13 +57,23 @@ def list_calculators() -> str:
 
 @server.tool()
 def get_calculator_schema(calculator_id: str) -> str:
-    """Get the input schema for a specific calculator.
+    """
+    Retrieve the required input parameters for a cardiovascular calculator.
 
+    Use this tool before calling `calculate` if:
+    - Required fields are unknown
+    - Parameter names or valid ranges are unclear
+    - Units or accepted categorical values are needed
+    
     Args:
         calculator_id: Name of the calculator (e.g., 'cha2ds2_vasc').
 
+    Examples:
+    - "What inputs does cha2ds2_vasc require?"
+    - "Show schema for ascvd calculator"
+
     Returns:
-        JSON string with the input schema.
+    JSON schema describing required and optional parameters.
     """
     try:
         calc = registry.get_calculator(calculator_id)
@@ -53,19 +87,46 @@ def get_calculator_schema(calculator_id: str) -> str:
 
 @server.tool()
 def calculate(calculator_id: str, parameters: Dict[str, Any]) -> str:
-    """Execute a calculation for a specific calculator.
+    """
+    Execute a cardiovascular risk calculation.
 
+    Use this tool after retrieving the calculator schema.
+
+    Important:
+    - Parameter names must exactly match the schema
+    - Units should follow schema definitions
+    - Missing required fields will cause validation errors
+
+    Examples:
+    - Calculate CHA2DS2-VASc stroke risk
+    - Compute ASCVD cardiovascular risk score
+    
     Args:
         calculator_id: Name of the calculator (e.g., 'cha2ds2_vasc').
         parameters: Dictionary containing the input parameters for the calculator.
 
     Returns:
-        JSON string with the calculation result.
+    Structured calculation result including score interpretation when available.
     """
+
     try:
         calc = registry.get_calculator(calculator_id)
+    except ValueError as e:
+        return json.dumps({
+            "error": str(e),
+            "calculator_id": calculator_id,
+            "available_calculators": [c.name for c in registry.list_calculators()]
+        }, indent=2)
+
+    try:
         result = calc.calculate(parameters)
         return json.dumps(result.model_dump(), indent=2)
+    except ValidationError as e:
+        return json.dumps({
+            "error": "Input validation failed",
+            "details": e.errors(),
+            "calculator_id": calculator_id
+        }, indent=2)
     except Exception as e:
         return json.dumps({
             "error": str(e),

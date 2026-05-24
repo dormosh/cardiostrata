@@ -20,19 +20,19 @@ class Cha2ds2VascInput(CalculatorInput):
         ...,
         description="Sex category (male or female). Accepts: male, female, m, f (case-insensitive)",
     )
-    congestive_heart_failure: bool = Field(False,
+    congestive_heart_failure: bool = Field(default=False,
         description="History of congestive heart failure or left ventricular dysfunction",
     )
-    hypertension: bool = Field(False,
+    hypertension: bool = Field(default=False,
         description="History of hypertension (systolic BP >160 mmHg or treated hypertension)",
     )
-    diabetes: bool = Field(False,
+    diabetes: bool = Field(default=False,
         description="History of diabetes mellitus",
     )
-    stroke_tia_thromboembolism: bool = Field(False,
+    stroke_tia_thromboembolism: bool = Field(default=False,
         description="History of stroke, TIA, or thromboembolism",
     )
-    vascular_disease: bool = Field(False,
+    vascular_disease: bool = Field(default=False,
         description="History of prior myocardial infarction, peripheral artery disease, or aortic plaque",
     )
 

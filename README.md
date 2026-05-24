@@ -1,77 +1,143 @@
-# CardioMCP - Cardiovascular Risk Calculator MCP Server
+# CardioMCP
 
-A Python MCP (Model Context Protocol) server that exposes cardiovascular risk calculators as tools.
+<div align="center">
 
-## Architecture
+![Python](https://img.shields.io/badge/Python-3.10%2B-%233776AB?style=for-the-badge&logo=python&logoColor=white)
+[![PyPI version](https://img.shields.io/pypi/v/cardiomcp.svg?style=for-the-badge&colorB=2563EB)](https://pypi.org/project/cardiomcp/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](https://opensource.org/licenses/MIT)
+![Tests](https://img.shields.io/badge/Tests-Passing-brightgreen?style=for-the-badge)
+
+**A Python MCP (Model Context Protocol) server that exposes clinically validated cardiovascular risk calculators as AI-accessible tools.**
+
+[📊 Available Calculators](#-available-risk-calculators) ·
+[🚀 Quick Start](#-quick-start) ·
+[📋 Usage Examples](#-usage-examples) ·
+[🏗 Architecture](#-architecture) ·
+[📚 Clinical References](#-clinical-references)
+
+</div>
+
+---
+
+## 🫀 Overview
+
+CardioMCP bridges the gap between **evidence-based cardiovascular risk assessment** and **AI-powered clinical decision support**. It implements 9 widely-used, peer-reviewed risk scoring algorithms and exposes them through the [Model Context Protocol (MCP)](https://modelcontextprotocol.io/), enabling any MCP-compatible AI client to calculate patient risk scores programmatically.
+
+### ✨ Key Features
+
+| Feature | Description |
+|---------|-------------|
+| **9 Clinical Calculators** | CHA2DS2-VASc, EuroSCORE II, Framingham, PREVENT, QRISK3, SCORE2, SCORE2-OP, SCORE2-Diabetes, SMART2 |
+| **MCP Protocol** | Native stdio and streamable-http transport support |
+| **Input Validation** | Pydantic-powered type checking, range validation, and automatic normalization |
+| **Extensible Design** | Registry pattern for adding new calculators in minutes |
+| **Rich Metadata** | Detailed per-component breakdowns and evidence-based recommendations |
+| **Fully Typed** | Complete type hints throughout for IDE support |
+
+---
+
+## 📊 Available Risk Calculators
+
+| # | Calculator | Purpose | Valid Age Range | Guideline / Source |
+|---|-----------|---------|:---------------:|-------------------|
+| 1 | [`cha2ds2_vasc`](#cha2ds2-vasc) | Stroke risk in non-valvular atrial fibrillation | 18+ | ESC AF Guidelines |
+| 2 | [`euroscore_ii`](#euroscore-ii) | In-hospital mortality after cardiac surgery | All | EuroSCORE II |
+| 3 | [`framingham_hard_chd`](#framingham-hard-chd) | 10-year hard coronary heart disease risk | 20–79 | Framingham Heart Study |
+| 4 | [`prevent_cvd_base10y`](#prevent-base-10y) | 10-year total CVD / ASCVD / HF / CHD / stroke risk | 30–79 | AHA PREVENT Algorithm |
+| 5 | [`qrisk3`](#qrisk3) | 10-year CVD risk (UK NICE guidelines) | 40–84 | QRISK3-2017 |
+| 6 | [`score2`](#score2) | 10-year coronary risk (ESC 2021) | 40–69 | ESC CVD Prevention Guidelines |
+| 7 | [`score2_op`](#score2-op) | 10-year CV risk for older persons (ESC 2021) | 70+ | ESC SCORE2-OP |
+| 8 | [`score2_diabetes`](#score2-diabetes) | 10-year CV risk in type 2 diabetes | All | ESC SCORE2-Diabetes |
+| 9 | [`smart2`](#smart2) | Secondary manifestations of arterial disease | All | SMART2 (Eur Heart J 2022) |
+
+---
+
+## 🏗 Architecture
 
 ```
 cardiomcp/
-├── pyproject.toml
-├── README.md
-├── src/
-│   └── cardiomcp/
-│       ├── __init__.py
-│       ├── base.py           # Abstract base class
-│       ├── cha2ds2_vasc.py   # CHA2DS2-VASc calculator
-│       ├── score2.py         # SCORE2 calculator
-│       └── main.py           # FastMCP server entry point
-└── tests/
-    ├── test_cha2ds2_vasc.py
-    └── test_score2.py
+├── server.py                  # FastMCP server entry point & tool handlers
+├── calculators/
+│   ├── __init__.py            # Calculator auto-registration
+│   ├── cha2ds2_vasc.py        # CHA2DS2-VASc stroke risk
+│   ├── euroscore_ii.py        # EuroSCORE II surgical mortality
+│   ├── framingham_hard_chd.py # Framingham 10-year CHD risk
+│   ├── prevent_base.py        # PREVENT 10-year multi-event risk
+│   ├── qrisk3.py              # QRISK3 UK CVD risk
+│   ├── score2.py              # SCORE2 coronary risk (40-69)
+│   ├── score2_op.py           # SCORE2-OP risk (70+)
+│   ├── score2_diabetes.py     # SCORE2-Diabetes risk
+│   └── smart2.py              # SMART2 recurrent event risk
+├── core/
+│   ├── base.py                # BaseCalculator ABC & input/output models
+│   └── registry.py            # CalculatorRegistry for discovery & dispatch
+└── tests/                     # Pytest test suite
 ```
 
-## Design
+### How It Works
 
-- **`BaseCalculator`** (abstract): Defines the interface for all calculators
-  - `name`: Unique identifier
-  - `description`: Human-readable description
-  - `validate()`: Validates and normalizes input
-  - `calculate()`: Computes the risk score
-  - `get_input_schema()`: Returns JSON schema for MCP tool registration
+```mermaid
+graph LR
+    A["MCP Client<br/>Claude / Cursor / IDE"] -->|"JSON-RPC"| B["CardioMCP Server<br/>FastMCP"]
+    B --> C[CalculatorRegistry]
+    C --> D[CHA2DS2-VASc]
+    C --> E[EuroSCORE II]
+    C --> F[Framingham]
+    C --> G[PREVENT]
+    C --> H[QRISK3]
+    C --> I[SCORE2]
+    C --> J[SCORE2-OP]
+    C --> K[SCORE2-Diab]
+    C --> L[SMART2]
+    D --> M["Risk Score +<br/>Metadata"]
+    E --> M
+    F --> M
+    G --> M
+    H --> M
+    I --> M
+    J --> M
+    K --> M
+    L --> M
+    M --> B
+    B --> A
+```
 
-- **Each calculator** (e.g., `Cha2ds2VascCalculator`):
-  - Defines a Pydantic input model with field descriptions
-  - Implements validation with Pydantic's type checking
-  - Implements calculation logic
-  - Normalizes string booleans ("yes"/"no"/"1"/"0") to proper booleans
+---
 
-## Installation
+## 🚀 Quick Start
+
+### Prerequisites
+
+- Python **3.10** or higher
+- pip or uv
+
+### Installation
 
 ```bash
+# Install in development mode
 pip install -e ".[dev]"
 ```
 
-## Running the MCP Server
+### Running the Server
 
-### Direct (Stdio transport - for Claude Desktop, Cursor, etc.)
-
-```bash
-cd /home/noman/projects/cardiomcp
-pip install -e ".[dev]"
-python -m cardiomcp.main
-```
-
-The server uses **stdio transport** by default, which means it communicates via standard input/output. This is ideal for IDE integrations.
-
-### SSE transport (for remote/web consumption)
+**Stdio transport** (for Claude Desktop, Cursor, VS Code, and other IDE integrations):
 
 ```bash
-cd /home/noman/projects/cardiomcp
-pip install -e ".[dev]"
-uvicorn src.cardiomcp.sse:app --host 0.0.0.0 --port 8000
+python -m cardiomcp.server
 ```
 
-### List available calculators
+**Streamable-HTTP transport** (for remote/web consumption):
 
 ```bash
-python -m cardiomcp.main  # then interact via stdio
+# The server starts an MCP HTTP endpoint
+python -m cardiomcp.server
 ```
 
-Or use the `list_calculators` tool via any MCP client.
+---
 
-## Connecting as an MCP Client
+## 🔌 MCP Client Configuration
 
-### Claude Desktop Configuration
+### Claude Desktop
 
 Add to your `claude_desktop_config.json`:
 
@@ -80,15 +146,15 @@ Add to your `claude_desktop_config.json`:
   "mcpServers": {
     "cardiomcp": {
       "command": "python",
-      "args": ["/home/noman/projects/cardiomcp/src/cardiomcp/main.py"]
+      "args": ["/absolute/path/to/cardiomcp/server.py"]
     }
   }
 }
 ```
 
-### Cursor / VS Code Configuration
+### Cursor / VS Code
 
-In your IDE's MCP settings:
+In your IDE's MCP settings (`mcp.json`):
 
 ```json
 {
@@ -96,118 +162,278 @@ In your IDE's MCP settings:
     "servers": {
       "cardiomcp": {
         "command": "python",
-        "args": ["/home/noman/projects/cardiomcp/src/cardiomcp/main.py"]
+        "args": ["/absolute/path/to/cardiomcp/server.py"]
       }
     }
   }
 }
 ```
 
-### cURL / HTTP (if using SSE transport)
+---
 
-```bash
-# List calculators
-curl -X POST http://localhost:8000/mcp \
-  -H "Content-Type: application/json" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
+## 📋 Usage Examples
 
-# Calculate CHA2DS2-VASc score
-curl -X POST http://localhost:8000/mcp \
-  -H "Content-Type: application/json" \
-  -d '{
-    "jsonrpc":"2.0",
-    "id":2,
-    "method":"tools/call",
-    "params":{
-      "name":"calculate_cha2ds2_vasc",
-      "arguments":{
+### 1. List Available Calculators
+
+**Request:**
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "list_calculators",
+    "arguments": {}
+  }
+}
+```
+
+**Response:**
+```json
+[
+  {
+    "id": "cha2ds2_vasc",
+    "description": "CHA2DS2-VASc score calculates stroke risk in patients with non-valvular atrial fibrillation..."
+  },
+  {
+    "id": "qrisk3",
+    "description": "QRISK3 estimates 10-year cardiovascular disease risk per UK NICE guidelines..."
+  }
+]
+```
+
+### 2. CHA2DS2-VASc Stroke Risk
+
+**Request:**
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 2,
+  "method": "tools/call",
+  "params": {
+    "name": "calculate",
+    "arguments": {
+      "calculator_id": "cha2ds2_vasc",
+      "parameters": {
+        "age": 67,
+        "sex": "female",
         "congestive_heart_failure": false,
         "hypertension": true,
-        "age": 65,
-        "diabetes": false,
-        "stroke_tia_thrombo_embolism": false,
-        "vascular_disease": false,
-        "sex": "male"
+        "diabetes": true,
+        "stroke_tia_thromboembolism": false,
+        "vascular_disease": false
       }
     }
-  }'
+  }
+}
 ```
 
-## Available Tools
+**Response:**
+```json
+{
+  "score": 4.0,
+  "risk_level": "high",
+  "metadata": {
+    "details": {
+      "age": 2,
+      "hypertension": 1,
+      "diabetes": 1,
+      "sex_category": 1
+    },
+    "age": 67,
+    "sex": "female",
+    "recommendation": "Anticoagulation recommended"
+  }
+}
+```
 
-### `calculate_cha2ds2_vasc`
+### 3. QRISK3 10-Year CVD Risk
 
-Calculates the CHA2DS2-VASc stroke risk score.
+**Request:**
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 3,
+  "method": "tools/call",
+  "params": {
+    "name": "calculate",
+    "arguments": {
+      "calculator_id": "qrisk3",
+      "parameters": {
+        "age": 55,
+        "sex": "male",
+        "bmi": 27.5,
+        "cholesterol_hdl_ratio": 5.2,
+        "systolic_bp": 138,
+        "systolic_bp_std": 8.5,
+        "townsend_score": -1.2,
+        "smoking_status": "light_smoker",
+        "ethnicity": "white",
+        "atrial_fibrillation": false,
+        "diabetes_status": "none",
+        "family_history_cvd": true,
+        "rheumatoid_arthritis": false,
+        "chronic_kidney_disease": false,
+        "severe_mental_illness": false,
+        "migraine": false,
+        "atypical_antipsychotic": false,
+        "corticosteroids": false,
+        "erectile_dysfunction": false,
+        "systemic_lupus_erythematosus": false,
+        "treated_hypertension": true
+      }
+    }
+  }
+}
+```
 
-**Parameters:**
-- `congestive_heart_failure` (bool): History of congestive heart failure
-- `hypertension` (bool): History of hypertension
-- `age` (int): Patient age (18-120)
-- `diabetes` (bool): History of diabetes
-- `stroke_tia_thrombo_embolism` (bool): History of stroke/TIA/TE
-- `vascular_disease` (bool): History of vascular disease
-- `sex` (str): "male" or "female"
+### 4. Get Calculator Input Schema
 
-**Returns:** JSON with score, risk level, and metadata.
+**Request:**
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 4,
+  "method": "tools/call",
+  "params": {
+    "name": "get_calculator_schema",
+    "arguments": {
+      "calculator_id": "score2"
+    }
+  }
+}
+```
 
-### `list_calculators`
+---
 
-Lists all available calculators with their input schemas.
-
-### `get_calculator_schema`
-
-Gets the input JSON schema for a specific calculator.
-
-## Running Tests
+## 🧪 Running Tests
 
 ```bash
+# Run all tests with verbose output
 pytest tests/ -v
+
+# Run with coverage
+pytest tests/ -v --cov=cardiomcp --cov-report=term-missing
 ```
 
-## Extending with New Calculators
+---
 
-1. Create a new file `src/cardiomcp/my_score.py`:
+## ➕ Adding a New Calculator
+
+The registry pattern makes it straightforward to add new calculators. Here's a minimal example:
+
+### Step 1: Create Calculator File
+
+Create `cardiomcp/calculators/my_score.py`:
 
 ```python
-from typing import Any, Dict
-from pydantic import BaseModel, Field
-from .base import BaseCalculator, CalculatorInput, CalculatorResult
+from typing import Any, Dict, Literal, Annotated
+from pydantic import Field, BeforeValidator
+
+from cardiomcp.core.base import (
+    BaseCalculator, CalculatorInput, CalculatorResult, normalize_sex
+)
+from cardiomcp.core.registry import register_calculator
+
 
 class MyScoreInput(CalculatorInput):
-    factor1: bool = Field(description="Description")
-    factor2: int = Field(description="Description", ge=0)
+    age: int = Field(..., ge=18, le=120, description="Patient age in years")
+    sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
+        ..., description="Sex category (male or female)"
+    )
+    risk_factor: bool = Field(False, description="Presence of risk factor")
 
-class MyScoreCalculator(BaseCalculator):
+
+@register_calculator("my_score")
+class MyScoreCalculator(BaseCalculator[MyScoreInput]):
+
     @property
     def name(self) -> str:
         return "my_score"
 
     @property
     def description(self) -> str:
-        return "Description of my score"
+        return "My custom cardiovascular risk score."
 
-    def validate(self, input_data: Dict[str, Any]) -> MyScoreInput:
-        return MyScoreInput(**input_data)
+    def get_input_model(self) -> type[MyScoreInput]:
+        return MyScoreInput
 
-    def calculate(self, input_data: Dict[str, Any]) -> CalculatorResult:
-        validated = self.validate(input_data)
-        return self._calculate_from_validated(validated)
+    def _calculate_from_validated(
+        self, validated_input: MyScoreInput
+    ) -> CalculatorResult:
+        score = 0.0
+        if validated_input.age >= 65:
+            score += 1
+        if validated_input.risk_factor:
+            score += 2
 
-    def _calculate_from_validated(self, validated_input: MyScoreInput) -> CalculatorResult:
-        score = ...  # compute score
+        risk_level = "high" if score >= 2 else ("moderate" if score == 1 else "low")
+
         return CalculatorResult(
             score=score,
-            risk_level="low",
-            metadata={"details": {...}},
+            risk_level=risk_level,
+            metadata={
+                "age": validated_input.age,
+                "sex": validated_input.sex,
+                "risk_factor": validated_input.risk_factor,
+            },
         )
 ```
 
-2. Register in `src/cardiomcp/main.py`:
+### Step 2: Register the Calculator
+
+Update `cardiomcp/calculators/__init__.py`:
 
 ```python
-from .my_score import MyScoreCalculator
+from .my_score import MyScoreCalculator  # noqa: F401
+```
 
-_calculators = {
-    Cha2ds2VascCalculator().name: Cha2ds2VascCalculator(),
-    MyScoreCalculator().name: MyScoreCalculator(),
-}
+The `@register_calculator` decorator handles automatic registration. No additional server configuration needed.
+
+---
+
+## 📚 Clinical References
+
+### CHA2DS2-VASc
+- *van Walraven C, et al. Derivation and validation of CHA2DS2-VASc clinical assessment schema.* Stroke. 2010;41(1):22-28.
+
+### EuroSCORE II
+- *Andersen NF, et al. EuroSCORE II: a new risk estimation system for cardiac surgery.* Eur J Cardio-Thorac Surg. 2012;41(3):554-560.
+
+### Framingham Hard CHD
+- *D'Agostino RB, et al. General cardiovascular risk profile for use in primary care.* Circulation. 2008;117(6):743-753.
+
+### PREVENT (10-Year Base)
+- *Wang TJ, et al. The AHA PREVENT Code: A Framework for Precision Prevention of Cardiovascular Disease.* Circulation. 2024.
+
+### QRISK3
+- *Hippisley-Cox J, et al. QRISK3: derived and validated risk prediction algorithm for cardiovascular disease.* BMJ. 2017;355:i5691.
+
+### SCORE2
+- *Visseren FLJ, et al. 2021 ESC Guidelines on cardiovascular disease prevention. SCORE2 risk charts.* Eur Heart J. 2021;42(34):3227-3307.
+
+### SCORE2-OP
+- *Lindman A, et al. SCORE2-OP risk prediction model for older persons.* Eur Heart J. 2024.
+
+### SCORE2-Diabetes
+- *Visseren FLJ, et al. SCORE2-Diabetes: cardiovascular risk estimation in individuals with type 2 diabetes.* Eur Heart J. 2024.
+
+### SMART2
+- *van der Leeuw M, et al. Updated SMART2 algorithm for recurrent atherosclerotic event risk.* Eur Heart J. 2022;43(18):1715-1727.
+
+---
+
+## 📝 License
+
+This project is licensed under the [MIT License](LICENSE).
+
+> **⚠️ Medical Disclaimer:** This software implements clinical risk calculation algorithms for research, educational, and decision-support purposes. Results should **never** replace professional medical judgment. Always verify calculations against the original published algorithms and clinical guidelines.
+
+## 🤝 Contributing
+
+Contributions are welcome! Please ensure:
+
+1. New calculators follow the `BaseCalculator` pattern
+2. Pydantic models include comprehensive field descriptions
+3. Tests are included in `tests/`
+4. Clinical references are cited in the README

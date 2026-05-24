@@ -1,8 +1,13 @@
 """Tests for Framingham Hard CHD score calculator."""
 
+import math
 import pytest
 from pydantic import ValidationError
-from cardiomcp.calculators.framingham_hard_chd import FraminghamHardCHDCalculator, FraminghamHardCHDInput
+from cardiomcp.calculators.framingham_hard_chd import (
+    FraminghamHardCHDCalculator,
+    FraminghamHardCHDInput,
+    _FRAMINGHAM_COEFFICIENTS,
+)
 from cardiomcp.core.base import CalculatorResult
 
 
@@ -85,14 +90,44 @@ class TestInputModel:
             FraminghamHardCHDInput.model_validate(data)
 
 
+def _compute_expected_risk(sex: str, age: int, tc: float, hdl: float,
+                           sbp: float, bp_treated: bool, smoker: bool) -> float:
+    """Manually compute expected Framingham risk using the formula."""
+    c = _FRAMINGHAM_COEFFICIENTS[sex]
+    ln_age = math.log(age)
+    ln_tc = math.log(tc)
+    ln_hdl = math.log(hdl)
+    ln_sbp = math.log(sbp)
+    bp_val = 1 if bp_treated else 0
+    smoke_val = 1 if smoker else 0
+
+    # Age cap for smoker interaction
+    age_cap = 70 if sex == "male" else 78
+    ln_age_for_smoker = math.log(min(age, age_cap)) if smoker else ln_age
+
+    L = (
+        c["ln_age"] * ln_age
+        + c["ln_tc"] * ln_tc
+        + c["ln_hdl"] * ln_hdl
+        + c["ln_sbp"] * ln_sbp
+        + c["bp_treated"] * bp_val
+        + c["smoker"] * smoke_val
+        + c["ln_age_ln_tc"] * ln_age * ln_tc
+        + c["ln_age_smoker"] * ln_age_for_smoker * smoke_val
+        + c["intercept"]
+    )
+
+    if sex == "male":
+        L += c["ln_age_ln_age"] * ln_age * ln_age
+
+    baseline = c["baseline_survival"]
+    risk = 1.0 - baseline ** math.exp(L)
+    return max(0.0, min(1.0, risk)) * 100.0
+
+
 class TestCalculate:
     def test_male_low_risk(self, calculator):
-        # Age 40-44: 0 pts
-        # Chol < 160: 0 pts
-        # Smoker False: 0 pts
-        # HDL >= 60: -1 pt
-        # SBP < 120, No Med: 0 pts
-        # Total: -1
+        # 42yo male, non-smoker, low cholesterol, high HDL, low BP
         input_data = {
             "age": 42,
             "sex": "male",
@@ -103,16 +138,15 @@ class TestCalculate:
             "bp_medication": False,
         }
         result = calculator.calculate(input_data)
-        assert result.score == -1.0
-        assert result.metadata["ten_year_risk_hard_chd"] == "< 1%"
+        expected = _compute_expected_risk("male", 42, 150, 65, 110, False, False)
+        assert abs(result.score - round(expected, 2)) < 0.01
+        assert result.risk_level == "low"
+        assert "risk_percent" in result.metadata
+        assert "risk_probability" in result.metadata
+        assert "linear_predictor" in result.metadata
 
     def test_male_high_risk_scenario(self, calculator):
-        # Age 65-69: 11 pts
-        # Chol 240-279: 2 pts (age 65-69)
-        # Smoker True: 2 pts (age 65-69)
-        # HDL 30: 2 pts
-        # SBP 160, Med True: 3 pts
-        # Total: 11 + 2 + 2 + 2 + 3 = 20
+        # 67yo male, smoker, high cholesterol, low HDL, high BP on meds
         input_data = {
             "age": 67,
             "sex": "male",
@@ -123,16 +157,12 @@ class TestCalculate:
             "bp_medication": True,
         }
         result = calculator.calculate(input_data)
-        assert result.score == 20.0
-        assert result.metadata["ten_year_risk_hard_chd"] == ">= 30%"
+        expected = _compute_expected_risk("male", 67, 250, 30, 170, True, True)
+        assert abs(result.score - round(expected, 2)) < 0.01
+        assert result.risk_level in ("moderate", "high")
 
     def test_female_low_risk(self, calculator):
-        # Age 40-44: 0 pts
-        # Chol < 160: 0 pts
-        # Smoker False: 0 pts
-        # HDL >= 60: -1 pt
-        # SBP < 120, No Med: 0 pts
-        # Total: -1
+        # 42yo female, non-smoker, low cholesterol, high HDL, low BP
         input_data = {
             "age": 42,
             "sex": "female",
@@ -143,16 +173,12 @@ class TestCalculate:
             "bp_medication": False,
         }
         result = calculator.calculate(input_data)
-        assert result.score == -1.0
-        assert result.metadata["ten_year_risk_hard_chd"] == "< 1%"
+        expected = _compute_expected_risk("female", 42, 150, 65, 110, False, False)
+        assert abs(result.score - round(expected, 2)) < 0.01
+        assert result.risk_level == "low"
 
     def test_female_high_risk_scenario(self, calculator):
-        # Age 75+: 16 pts
-        # Chol 280+: 2 pts (age 75+)
-        # Smoker True: 1 pt (age 75+)
-        # HDL 30: 2 pts
-        # SBP 160, Med True: 6 pts
-        # Total: 16 + 2 + 1 + 2 + 6 = 27
+        # 77yo female, smoker, high cholesterol, low HDL, high BP on meds
         input_data = {
             "age": 77,
             "sex": "female",
@@ -163,8 +189,57 @@ class TestCalculate:
             "bp_medication": True,
         }
         result = calculator.calculate(input_data)
-        assert result.score == 27.0
-        assert result.metadata["ten_year_risk_hard_chd"] == ">= 30%"
+        expected = _compute_expected_risk("female", 77, 300, 30, 170, True, True)
+        assert abs(result.score - round(expected, 2)) < 0.01
+        assert result.risk_level in ("moderate", "high")
+
+    def test_male_age_cap_for_smoker(self, calculator):
+        """Verify that age > 70 for men caps ln(Age) in smoker interaction."""
+        # Test with age 72 (above cap of 70)
+        input_data = {
+            "age": 72,
+            "sex": "male",
+            "smoker": True,
+            "total_cholesterol": 200,
+            "hdl_cholesterol": 45,
+            "systolic_bp": 130,
+            "bp_medication": False,
+        }
+        result = calculator.calculate(input_data)
+        expected = _compute_expected_risk("male", 72, 200, 45, 130, False, True)
+        assert abs(result.score - round(expected, 2)) < 0.01
+
+    def test_female_age_cap_for_smoker(self, calculator):
+        """Verify that age > 78 for women caps ln(Age) in smoker interaction."""
+        # Test with age 79 (above cap of 78)
+        input_data = {
+            "age": 79,
+            "sex": "female",
+            "smoker": True,
+            "total_cholesterol": 200,
+            "hdl_cholesterol": 45,
+            "systolic_bp": 130,
+            "bp_medication": False,
+        }
+        result = calculator.calculate(input_data)
+        expected = _compute_expected_risk("female", 79, 200, 45, 130, False, True)
+        assert abs(result.score - round(expected, 2)) < 0.01
+
+    def test_risk_level_thresholds(self, calculator):
+        """Verify risk level thresholds: low < 10%, moderate 10-20%, high >= 20%."""
+        # Young male, low risk profile -> should be low
+        input_data = {
+            "age": 25,
+            "sex": "male",
+            "smoker": False,
+            "total_cholesterol": 150,
+            "hdl_cholesterol": 60,
+            "systolic_bp": 110,
+            "bp_medication": False,
+        }
+        result = calculator.calculate(input_data)
+        assert result.risk_level == "low"
+        assert result.score < 10.0
 
     def test_metadata_completeness(self, calculator):
         input_data = {
@@ -178,8 +253,9 @@ class TestCalculate:
         }
         result = calculator.calculate(input_data)
         metadata = result.metadata
-        assert "total_points" in metadata
-        assert "ten_year_risk_hard_chd" in metadata
+        assert "risk_percent" in metadata
+        assert "risk_probability" in metadata
+        assert "linear_predictor" in metadata
         assert "age" in metadata
         assert "sex" in metadata
         assert "smoker" in metadata
@@ -187,3 +263,19 @@ class TestCalculate:
         assert "hdl_cholesterol" in metadata
         assert "systolic_bp" in metadata
         assert "bp_medication" in metadata
+
+    def test_score_is_probability_percentage(self, calculator):
+        """Score should be a percentage value between 0 and 100."""
+        input_data = {
+            "age": 55,
+            "sex": "female",
+            "smoker": False,
+            "total_cholesterol": 180,
+            "hdl_cholesterol": 55,
+            "systolic_bp": 120,
+            "bp_medication": False,
+        }
+        result = calculator.calculate(input_data)
+        assert 0 <= result.score <= 100
+        assert abs(result.metadata["risk_percent"] - result.score) < 0.01
+        assert abs(result.metadata["risk_probability"] - result.score / 100) < 0.001
