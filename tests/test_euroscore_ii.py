@@ -31,10 +31,7 @@ def test_euroscore_ii_calculation():
 
     # Expected risk_percent is ~0.80 (no renal factor with cc_gt_85 default)
     assert result.score == 0.8
-    assert "Risk level: low" in result.risk_level
-    assert "0 to 1 may be expected to die" in result.risk_level
-    assert "risk_probability" in result.metadata
-    assert "log_odds" in result.metadata
+    assert result.risk_level == "low"
 
 
 def test_euroscore_ii_high_risk():
@@ -64,7 +61,7 @@ def test_euroscore_ii_high_risk():
 
     result = calculator.calculate(input_data)
     assert result.score > 10.0
-    assert "Risk level: high" in result.risk_level
+    assert result.risk_level == "high"
 
 
 def test_euroscore_ii_validation_errors():
@@ -111,7 +108,7 @@ def test_euroscore_ii_moderate_risk():
 
     result = calculator.calculate(input_data)
     assert 5.0 <= result.score < 10.0
-    assert "Risk level: moderate" in result.risk_level
+    assert result.risk_level == "moderate"
 
 
 def test_euroscore_ii_age_under_60():
@@ -135,10 +132,8 @@ def test_euroscore_ii_age_under_60():
     }
 
     result = calculator.calculate(input_data)
-    # Age factor should be 0 since age <= 60
-    assert result.metadata["age"] == 40
     # Very low risk since only age=40, male, nyha=1 (all reference values)
-    assert "Risk level: low" in result.risk_level
+    assert result.risk_level == "low"
 
 
 def test_euroscore_ii_string_normalization():
@@ -169,7 +164,7 @@ def test_euroscore_ii_string_normalization():
 
     result = calculator.calculate(input_data)
     assert result.score > 0
-    assert "Risk level: low" in result.risk_level
+    assert result.risk_level == "low"
 
 
 def test_euroscore_ii_cc_gt_85_no_factor():

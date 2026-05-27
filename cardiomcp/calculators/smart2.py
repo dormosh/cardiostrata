@@ -1,6 +1,6 @@
 """SMART2 (Secondary Manifestations of ARTerial disease) risk calculator implementation.
 
-Estimates risk of secondary manifestations of arterial disease over a specified horizon.
+Estimates risk of secondary manifestations of arterial disease over a specified horizon, defaulting to 10 years.
 
 Estimation of recurrent atherosclerotic cardiovascular event risk in patients with established cardiovascular disease: the updated SMART2 algorithm
 European Heart Journal, Volume 43, Issue 18, 7 May 2022, Pages 1715–1727, https://doi.org/10.1093/eurheartj/ehac056
@@ -19,7 +19,8 @@ from cardiomcp.core.registry import register_calculator
 # SMART2 MODEL COEFFICIENTS
 # =========================================================
 
-_BETA = {
+# Supplementary Table 2: Model parameters and prediction algorithm
+_SMART2_COEFFICIENTS: Dict[str, float] = {
     "aaa": 0.330356631,
     "age": -0.03496022,
     "age_sq": 0.000551072,
@@ -94,8 +95,7 @@ def _normalize_region(value: str | RegionRisk) -> RegionRisk:
 
 class Smart2Input(CalculatorInput):
     """Input model for SMART2 risk calculator.
-
-    All clinical risk factors default to False (assume absent if not provided).
+    All fields are required except for 'years' which defaults to 10 year prediction horizon.
     """
 
     age: float = Field(..., ge=0, description="Patient age in years")
@@ -103,19 +103,19 @@ class Smart2Input(CalculatorInput):
         ...,
         description="Sex category (male or female)",
     )
-    aspirin: bool = Field(False, description="Aspirin or equivalent use")
-    current_smoking: bool = Field(False, description="Current smoking status")
-    diabetes: bool = Field(False, description="Diabetes mellitus diagnosis")
+    aspirin: bool = Field(..., description="Aspirin or equivalent use")
+    current_smoking: bool = Field(..., description="Current smoking status")
+    diabetes: bool = Field(..., description="Diabetes mellitus diagnosis")
     systolic_bp: float = Field(..., ge=50, le=300, description="Systolic blood pressure in mmHg")
     non_hdl_c: float = Field(..., ge=0.1, le=20.0, description="Non-HDL cholesterol in mmol/L")
     egfr: float = Field(..., ge=10, le=150, description="eGFR (CKD-EPI) in mL/min/1.73m2")
     hscrp: float = Field(..., ge=0.01, le=50.0, description="hsCRP in mg/L")
     years_since_ascvd: float = Field(..., ge=0, description="Years since first ASCVD diagnosis")
-    cad: bool = Field(False, description="Coronary artery disease diagnosis")
-    cevd: bool = Field(False, description="Cerebrovascular disease diagnosis")
-    pad: bool = Field(False, description="Peripheral artery disease diagnosis")
-    aaa: bool = Field(False, description="Abdominal aortic aneurysm diagnosis")
-    years: int = Field(10, ge=1, le=10, description="Prediction horizon in years")
+    cad: bool = Field(..., description="Coronary artery disease diagnosis")
+    cevd: bool = Field(..., description="Cerebrovascular disease diagnosis")
+    pad: bool = Field(..., description="Peripheral artery disease diagnosis")
+    aaa: bool = Field(..., description="Abdominal aortic aneurysm diagnosis")
+    years: int = Field(10, ge=1, le=10, description="Prediction horizon in years. Default is 10 years.")
     region: Annotated[
         RegionRisk,
         BeforeValidator(_normalize_region),
@@ -144,9 +144,9 @@ class Smart2Calculator(BaseCalculator[Smart2Input]):
     @property
     def description(self) -> str:
         return (
-            "SMART2 estimates the risk of secondary manifestations of arterial disease. "
-            "Requires age, sex, blood pressure, non-HDL cholesterol, eGFR, hsCRP, "
-            "years since ASCVD, and presence of specific vascular conditions, plus a geographic region."
+            "Calculates the SMART2 risk score to estimate the absolute risk of "
+            "recurrent cardiovascular events (heart attack, stroke, vascular death) over n years, "
+            "or lifetime horizon for patients with established cardiovascular disease."
         )
 
     def get_input_model(self) -> type[Smart2Input]:
@@ -161,23 +161,23 @@ class Smart2Calculator(BaseCalculator[Smart2Input]):
         # =====================================================
         lp = 0.0
 
-        lp += _BETA["aaa"] * (1 if p.aaa else 0)
-        lp += _BETA["age"] * p.age
-        lp += _BETA["age_sq"] * (p.age ** 2)
-        lp += _BETA["aspirin"] * (1 if p.aspirin else 0)
-        lp += _BETA["cad"] * (1 if p.cad else 0)
-        lp += _BETA["egfr"] * p.egfr
-        lp += _BETA["egfr_sq"] * (p.egfr ** 2)
-        lp += _BETA["log_hscrp"] * math.log(p.hscrp)
-        lp += _BETA["smoking"] * (1 if p.current_smoking else 0)
-        lp += _BETA["cevd"] * (1 if p.cevd else 0)
-        lp += _BETA["diabetes"] * (1 if p.diabetes else 0)
-        lp += _BETA["log_non_hdl"] * math.log(p.non_hdl_c)
-        lp += _BETA["pad"] * (1 if p.pad else 0)
-        lp += _BETA["sbp"] * p.systolic_bp
-        lp += _BETA["male"] * (1 if p.sex == "male" else 0)
-        lp += _BETA["years_since_ascvd"] * p.years_since_ascvd
-        lp += _BETA["years_since_ascvd_sq"] * (p.years_since_ascvd ** 2)
+        lp += _SMART2_COEFFICIENTS["aaa"] * (1 if p.aaa else 0)
+        lp += _SMART2_COEFFICIENTS["age"] * p.age
+        lp += _SMART2_COEFFICIENTS["age_sq"] * (p.age ** 2)
+        lp += _SMART2_COEFFICIENTS["aspirin"] * (1 if p.aspirin else 0)
+        lp += _SMART2_COEFFICIENTS["cad"] * (1 if p.cad else 0)
+        lp += _SMART2_COEFFICIENTS["egfr"] * p.egfr
+        lp += _SMART2_COEFFICIENTS["egfr_sq"] * (p.egfr ** 2)
+        lp += _SMART2_COEFFICIENTS["log_hscrp"] * math.log(p.hscrp)
+        lp += _SMART2_COEFFICIENTS["smoking"] * (1 if p.current_smoking else 0)
+        lp += _SMART2_COEFFICIENTS["cevd"] * (1 if p.cevd else 0)
+        lp += _SMART2_COEFFICIENTS["diabetes"] * (1 if p.diabetes else 0)
+        lp += _SMART2_COEFFICIENTS["log_non_hdl"] * math.log(p.non_hdl_c)
+        lp += _SMART2_COEFFICIENTS["pad"] * (1 if p.pad else 0)
+        lp += _SMART2_COEFFICIENTS["sbp"] * p.systolic_bp
+        lp += _SMART2_COEFFICIENTS["male"] * (1 if p.sex == "male" else 0)
+        lp += _SMART2_COEFFICIENTS["years_since_ascvd"] * p.years_since_ascvd
+        lp += _SMART2_COEFFICIENTS["years_since_ascvd_sq"] * (p.years_since_ascvd ** 2)
 
         # =====================================================
         # RISK CALCULATION (Proportional Hazards)
@@ -206,6 +206,6 @@ class Smart2Calculator(BaseCalculator[Smart2Input]):
         """Determine risk level based on risk percentage.
         
         Note: Thresholds for SMART2 were not provided in the specification.
-        return SMART2 Paper (European Heart Journal)
+        return SMART2 Paper
         """
-        return "Check the SMART2 Paper (European Heart Journal) to know what does this risk level mean."
+        return "Not provided by the original SMART2 paper https://doi.org/10.1093/eurheartj/ehac056. Implement thresholds based on clinical guidelines or data distribution."

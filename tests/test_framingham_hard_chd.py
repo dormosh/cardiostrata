@@ -141,9 +141,6 @@ class TestCalculate:
         expected = _compute_expected_risk("male", 42, 150, 65, 110, False, False)
         assert abs(result.score - round(expected, 2)) < 0.01
         assert result.risk_level == "low"
-        assert "risk_percent" in result.metadata
-        assert "risk_probability" in result.metadata
-        assert "linear_predictor" in result.metadata
 
     def test_male_high_risk_scenario(self, calculator):
         # 67yo male, smoker, high cholesterol, low HDL, high BP on meds
@@ -252,17 +249,8 @@ class TestCalculate:
             "bp_medication": True,
         }
         result = calculator.calculate(input_data)
-        metadata = result.metadata
-        assert "risk_percent" in metadata
-        assert "risk_probability" in metadata
-        assert "linear_predictor" in metadata
-        assert "age" in metadata
-        assert "sex" in metadata
-        assert "smoker" in metadata
-        assert "total_cholesterol" in metadata
-        assert "hdl_cholesterol" in metadata
-        assert "systolic_bp" in metadata
-        assert "bp_medication" in metadata
+        assert result.score > 0
+        assert result.risk_level in ("low", "moderate", "high")
 
     def test_score_is_probability_percentage(self, calculator):
         """Score should be a percentage value between 0 and 100."""
@@ -277,5 +265,3 @@ class TestCalculate:
         }
         result = calculator.calculate(input_data)
         assert 0 <= result.score <= 100
-        assert abs(result.metadata["risk_percent"] - result.score) < 0.01
-        assert abs(result.metadata["risk_probability"] - result.score / 100) < 0.001

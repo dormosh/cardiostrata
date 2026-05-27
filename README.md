@@ -62,7 +62,7 @@ cardiomcp/
 │   ├── cha2ds2_vasc.py        # CHA2DS2-VASc stroke risk
 │   ├── euroscore_ii.py        # EuroSCORE II surgical mortality
 │   ├── framingham_hard_chd.py # Framingham 10-year CHD risk
-│   ├── prevent_base.py        # PREVENT 10-year multi-event risk
+│   ├── prevent_base10y.py     # PREVENT 10-year multi-event risk
 │   ├── qrisk3.py              # QRISK3 UK CVD risk
 │   ├── score2.py              # SCORE2 coronary risk (40-69)
 │   ├── score2_op.py           # SCORE2-OP risk (70+)

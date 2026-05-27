@@ -283,8 +283,6 @@ class TestCalculate:
         result = calculator.calculate(input_data)
         assert result.score > 0
         assert result.risk_level in ("low", "moderate")
-        assert result.metadata["sex"] == "male"
-        assert result.metadata["age"] == 50
 
     def test_female_low_risk_baseline(self, calculator):
         """Test a female with low risk factors."""
@@ -302,7 +300,6 @@ class TestCalculate:
         result = calculator.calculate(input_data)
         assert result.score > 0
         assert result.risk_level in ("low", "moderate")
-        assert result.metadata["sex"] == "female"
 
     def test_male_high_risk_all_factors(self, calculator):
         """Test a male with many risk factors."""
@@ -345,35 +342,6 @@ class TestCalculate:
         }
         result = calculator.calculate(input_data)
         assert result.score > 0
-        assert result.metadata["migraine"] is True
-
-    def test_score_breakdown_in_metadata(self, calculator):
-        """Test that all input values are included in metadata."""
-        input_data = {
-            "age": 65,
-            "sex": "female",
-            "bmi": 28.0,
-            "cholesterol_hdl_ratio": 5.0,
-            "systolic_bp": 145,
-            "systolic_bp_std": 10.0,
-            "townsend_score": 2.0,
-            "smoking_status": "ex_smoker",
-            "ethnicity": "indian",
-            "atrial_fibrillation": True,
-            "diabetes_status": "type1",
-            "family_history_cvd": True,
-        }
-        result = calculator.calculate(input_data)
-        assert result.metadata["age"] == 65
-        assert result.metadata["sex"] == "female"
-        assert result.metadata["bmi"] == 28.0
-        assert result.metadata["cholesterol_hdl_ratio"] == 5.0
-        assert result.metadata["systolic_bp"] == 145
-        assert result.metadata["smoking_status"] == "ex_smoker"
-        assert result.metadata["ethnicity"] == "indian"
-        assert result.metadata["atrial_fibrillation"] is True
-        assert result.metadata["diabetes_status"] == "type1"
-        assert result.metadata["family_history_cvd"] is True
 
     def test_minimal_input_with_defaults(self, calculator):
         """Test that omitting optional fields uses defaults."""

@@ -6,10 +6,12 @@ cardiovascular events using the base model.
 
 References:
     - PREVENT equations for total CVD, ASCVD, heart failure, CHD, and stroke.
-    - Published coefficients from the original PREVENT validation study.
+      Khan, Sadiya S., et al. "Development and validation of the American Heart Association’s PREVENT equations." Circulation 149.6 (2024): 430-449.
+    - Published coefficients from the original PREVENT study.
 """
 
 import math
+from enum import StrEnum
 from typing import Any, Dict, Literal, Annotated
 
 from pydantic import Field, BeforeValidator
@@ -143,14 +145,35 @@ def _normalize_chol_unit(v: Any) -> Literal["mg/dl", "mmol/l"]:
 
 
 # =========================================================
+# Prevent Outcome Enum
+# =========================================================
+
+class PreventOutcome(StrEnum):
+    """Cardiovascular outcome types predicted by the PREVENT base model."""
+    TOTAL_CVD = "total_cvd"
+    ASCVD = "ascvd"
+    HEART_FAILURE = "heart_failure"
+    CHD = "chd"
+    STROKE = "stroke"
+
+
+def _normalize_outcome(value: str | PreventOutcome) -> PreventOutcome:
+    """Normalize incoming outcome values."""
+    if isinstance(value, PreventOutcome):
+        return value
+    normalized = value.strip().lower().replace("-", "_").replace(" ", "_")
+    return PreventOutcome(normalized)
+
+
+# =========================================================
 # PREVENT Base Input Model
 # =========================================================
 
-class PreventBaseInput(CalculatorInput):
+class PreventBase10yInput(CalculatorInput):
     """Input model for PREVENT 10-year base cardiovascular risk calculator.
 
     Valid for ages 30-79. Calculates 10-year risk for total CVD, ASCVD,
-    heart failure, CHD, and stroke.
+    heart failure, CHD, and stroke. Includes optional outcome selection (defaults to total CVD).
     """
 
     age: float = Field(..., ge=30, le=79, description="Patient age in years (30-79)")
@@ -171,6 +194,20 @@ class PreventBaseInput(CalculatorInput):
         default="mg/dl",
         description="Cholesterol unit: mg/dL or mmol/L",
     )
+    outcome: Annotated[PreventOutcome, BeforeValidator(_normalize_outcome)] = Field(
+        default=PreventOutcome.TOTAL_CVD,
+        description=(
+            "Cardiovascular outcome to predict.\n\n"
+            "Allowed values:\n"
+            "- total_cvd: Total cardiovascular disease (primary composite endpoint)\n"
+            "- ascvd: Atherosclerotic cardiovascular disease\n"
+            "- heart_failure: Heart failure\n"
+            "- chd: Coronary heart disease\n"
+            "- stroke: Stroke\n\n"
+            "Defaults to 'total_cvd' if not specified."
+        ),
+        examples=["total_cvd", "ascvd", "heart_failure", "chd", "stroke"],
+    )
 
 
 # =========================================================
@@ -178,7 +215,7 @@ class PreventBaseInput(CalculatorInput):
 # =========================================================
 
 @register_calculator("prevent_cvd_base10y")
-class PreventBaseCalculator(BaseCalculator[PreventBaseInput]):
+class PreventBase10yCalculator(BaseCalculator[PreventBase10yInput]):
     """PREVENT 10-year base cardiovascular risk calculator.
 
     Calculates the 10-year risk of total cardiovascular disease, ASCVD,
@@ -195,19 +232,20 @@ class PreventBaseCalculator(BaseCalculator[PreventBaseInput]):
     @property
     def description(self) -> str:
         return (
-            "PREVENT base model calculates 10-year risk of total CVD, ASCVD, "
-            "heart failure, CHD, and stroke. Valid for ages 30-79. Uses sex, age, "
-            "BMI, cholesterol, blood pressure, diabetes, smoking, eGFR, and statin "
-            "status. Returns risk as probability (0-1) for each event type."
+            "Predicts 10-year risk of CVD and CVD subtypes (ASCVD, heart failure, CHD, stroke) in patients aged 30-79 without known CVD."
         )
 
-    def get_input_model(self) -> type[PreventBaseInput]:
-        return PreventBaseInput
+    def get_input_model(self) -> type[PreventBase10yInput]:
+        return PreventBase10yInput
 
     def _calculate_from_validated(
-        self, validated_input: PreventBaseInput
+        self, validated_input: PreventBase10yInput
     ) -> CalculatorResult:
-        """Compute the PREVENT 10-year base risk scores from validated input."""
+        """Compute the PREVENT 10-year base risk score from validated input.
+
+        Parameters:
+            validated_input: Validated input including the selected outcome.
+        """
         sex = validated_input.sex
         age = validated_input.age
         sbp = validated_input.sbp
@@ -220,8 +258,9 @@ class PreventBaseCalculator(BaseCalculator[PreventBaseInput]):
         egfr = validated_input.egfr
         bmi = validated_input.bmi
         chol_unit = validated_input.chol_unit
+        outcome = validated_input.outcome
 
-        # Calculate risk scores
+        # Calculate all risk scores (internal computation is negligible)
         risk_scores = self._calculate_risk_scores(
             age=age,
             sex=sex,
@@ -237,17 +276,14 @@ class PreventBaseCalculator(BaseCalculator[PreventBaseInput]):
             chol_unit=chol_unit,
         )
 
-        # Primary score is total_cvd
-        primary_score = risk_scores['total_cvd']
+        # Return the selected outcome score
+        primary_score = risk_scores[outcome]
 
-        # Determine risk level based on PREVENT-ASCVD thresholds
-        ascvd_prob = risk_scores['ascvd']
-        risk_level = self._get_risk_level(ascvd_prob)
+        risk_level = self._get_risk_level(primary_score, outcome)
 
         return CalculatorResult(
-            score=round(primary_score, 6),
+            score=round(primary_score * 100, 2),
             risk_level=risk_level,
-           
         )
 
     @staticmethod
@@ -346,9 +382,10 @@ class PreventBaseCalculator(BaseCalculator[PreventBaseInput]):
         return results
 
     @staticmethod
-    def _get_risk_level(prob: float) -> str:
-        """Determine risk level based on PREVENT-ASCVD probability thresholds.
+    def _get_risk_level(prob: float, outcome: PreventOutcome) -> str:
+        """Determine risk level based on PREVENT probability thresholds and outcome.
 
+        # ASCVD
         Uses PREVENT-ASCVD 10-year risk categories:
             - low: < 3%
             - borderline: 3% to < 5%
@@ -356,11 +393,15 @@ class PreventBaseCalculator(BaseCalculator[PreventBaseInput]):
             - high: >= 10%
         """
         prob_pct = prob * 100
-        if prob_pct >= 10.0:
-            return "high"
-        elif prob_pct >= 5.0:
-            return "intermediate"
-        elif prob_pct >= 3.0:
-            return "borderline"
+        
+        if outcome == PreventOutcome.ASCVD:
+            if prob_pct >= 10.0:
+                return "high"
+            elif prob_pct >= 5.0:
+                return "intermediate"
+            elif prob_pct >= 3.0:
+                return "borderline"
+            else:
+                return "low"
         else:
-            return "low"
+            return "Not provided by the original SMART paper. Implement thresholds based on clinical guidelines or data distribution."

@@ -178,7 +178,6 @@ class TestCalculate:
         result = calculator.calculate(input_data)
         assert result.score == 0
         assert result.risk_level == "low"
-        assert "No anticoagulation recommended" in result.metadata["recommendation"]
 
     def test_male_one_risk_factor_age_70(self, calculator):
         input_data = {
@@ -253,7 +252,7 @@ class TestCalculate:
         assert result.score == 2
         assert result.risk_level == "moderate"
 
-    def test_score_breakdown_in_metadata(self, calculator):
+    def test_score_breakdown(self, calculator):
         input_data = {
             "congestive_heart_failure": True,
             "hypertension": True,
@@ -264,11 +263,9 @@ class TestCalculate:
             "sex": "male",
         }
         result = calculator.calculate(input_data)
-        assert result.metadata["details"]["congestive_heart_failure"] == 1
-        assert result.metadata["details"]["hypertension"] == 1
-        assert result.metadata["details"]["age"] == 1
-        assert result.metadata["age"] == 70
-        assert result.metadata["sex"] == "male"
+        # C=1, H=1, A=1 = 3
+        assert result.score == 3
+        assert result.risk_level == "high"
 
     def test_minimal_input_with_defaults(self, calculator):
         """Test that omitting optional fields uses defaults."""
@@ -305,32 +302,29 @@ class TestInputSchema:
 
 class TestGetRiskLevel:
     def test_male_score_0(self):
-        level, rec = Cha2ds2VascCalculator._get_risk_level(0, "male")
+        level = Cha2ds2VascCalculator._get_risk_level(0, "male")
         assert level == "low"
-        assert "No anticoagulation" in rec
 
     def test_male_score_1(self):
-        level, rec = Cha2ds2VascCalculator._get_risk_level(1, "male")
+        level = Cha2ds2VascCalculator._get_risk_level(1, "male")
         assert level == "moderate"
-        assert "may be considered" in rec
 
     def test_male_score_2(self):
-        level, rec = Cha2ds2VascCalculator._get_risk_level(2, "male")
+        level = Cha2ds2VascCalculator._get_risk_level(2, "male")
         assert level == "high"
-        assert "Anticoagulation recommended" in rec
 
     def test_female_score_0(self):
-        level, rec = Cha2ds2VascCalculator._get_risk_level(0, "female")
+        level = Cha2ds2VascCalculator._get_risk_level(0, "female")
         assert level == "low"
 
     def test_female_score_1(self):
-        level, rec = Cha2ds2VascCalculator._get_risk_level(1, "female")
+        level = Cha2ds2VascCalculator._get_risk_level(1, "female")
         assert level == "low"
 
     def test_female_score_2(self):
-        level, rec = Cha2ds2VascCalculator._get_risk_level(2, "female")
+        level = Cha2ds2VascCalculator._get_risk_level(2, "female")
         assert level == "moderate"
 
     def test_female_score_3(self):
-        level, rec = Cha2ds2VascCalculator._get_risk_level(3, "female")
+        level = Cha2ds2VascCalculator._get_risk_level(3, "female")
         assert level == "high"

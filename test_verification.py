@@ -15,8 +15,6 @@ def test_score2_diabetes_example():
         diabetes=True,
         age_diabetes_diagnosis=60,
         region="low",
-        cholesterol_units="mmol/L",
-        hba1c_units="mmol/mol"
     )
     
     # We need to call the internal _calculate_from_validated for testing purposes
@@ -28,10 +26,9 @@ def test_score2_diabetes_example():
     
     print(f"Score: {result.score}")
     print(f"Risk Level: {result.risk_level}")
-    print(f"Metadata: {result.metadata}")
 
     assert round(result.score, 1) == 8.4
-    assert result.risk_level == "Moderate risk"
+    assert result.risk_level == "moderate"
     print("Verification successful!")
 
 if __name__ == "__main__":

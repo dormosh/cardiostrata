@@ -13,7 +13,7 @@ from cardiomcp.core.registry import CalculatorRegistry
 from cardiomcp.calculators.cha2ds2_vasc import Cha2ds2VascCalculator  # noqa: F401
 from cardiomcp.calculators.euroscore_ii import EuroscoreIICalculator  # noqa: F401
 from cardiomcp.calculators.framingham_hard_chd import FraminghamHardCHDCalculator  # noqa: F401
-from cardiomcp.calculators.prevent_base import PreventBaseCalculator  # noqa: F401
+from cardiomcp.calculators.prevent_base10y import PreventBase10yCalculator  # noqa: F401
 from cardiomcp.calculators.qrisk3 import QRISK3Calculator  # noqa: F401
 from cardiomcp.calculators.score2 import SCORE2Calculator  # noqa: F401
 from cardiomcp.calculators.score2_op import SCORE2OPCalculator  # noqa: F401
