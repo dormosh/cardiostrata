@@ -1,9 +1,11 @@
 """Abstract base class for cardiovascular risk calculators."""
 
 from abc import ABC, abstractmethod
-from typing import Any, Dict, Generic, Optional, TypeVar
+from typing import Any, Dict, Generic, Literal, Optional, TypeVar
 
 from pydantic import BaseModel, ConfigDict
+
+ScoreType = Literal["points", "percentage"]
 
 
 def normalize_sex(v: Any) -> str:
@@ -31,6 +33,8 @@ class CalculatorResult(BaseModel):
 
     """The calculated risk score. Interpretation depends on the specific calculator."""
     score: float
+    """Type of score: 'points' for point-based scores (e.g., CHA2DS2-VASc), 'percentage' for risk percentages."""
+    score_type: ScoreType
     """Optional risk level/category (e.g., 'low', 'moderate', 'high') if the calculator defines such categories."""
     risk_level: Optional[str] = None
 
@@ -55,6 +59,16 @@ class BaseCalculator(ABC, Generic[I]):
     @abstractmethod
     def description(self) -> str:
         """Return a description of the calculator."""
+        ...
+
+    @property
+    @abstractmethod
+    def score_unit(self) -> ScoreType:
+        """Return the type of score this calculator produces.
+
+        Either 'points' (e.g., CHA2DS2-VASc integer points) or
+        'percentage' (e.g., SCORE2 10-year risk percent).
+        """
         ...
 
     def calculate(self, input_data: Dict[str, Any]) -> CalculatorResult:

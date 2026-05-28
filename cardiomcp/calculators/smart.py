@@ -13,7 +13,7 @@ from typing import Any, Dict, Literal, Annotated
 
 from pydantic import Field, BeforeValidator
 
-from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, normalize_sex
+from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
 from cardiomcp.core.registry import register_calculator
 
 
@@ -101,6 +101,10 @@ class SmartCalculator(BaseCalculator[SmartInput]):
             "patients with established cardiovascular disease."
         )
 
+    @property
+    def score_unit(self) -> ScoreType:
+        return "percentage"
+
     def get_input_model(self) -> type[SmartInput]:
         return SmartInput
 
@@ -160,6 +164,7 @@ class SmartCalculator(BaseCalculator[SmartInput]):
 
         return CalculatorResult(
             score=round(risk_percent, 2),
+            score_type=self.score_unit,
             risk_level=risk_level,
         )
 
@@ -169,4 +174,4 @@ class SmartCalculator(BaseCalculator[SmartInput]):
 
         Note: Thresholds for SMART were not provided in the original publication.
         """
-        return "Not provided by the original SMART paper. Implement thresholds based on clinical guidelines or data distribution."
+        return "Implement thresholds based on clinical guidelines or data distribution."

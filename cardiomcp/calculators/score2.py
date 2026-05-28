@@ -8,7 +8,7 @@ from enum import StrEnum
 import math
 from typing import Any, Dict, Literal, Annotated
 from pydantic import Field, BeforeValidator
-from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, normalize_sex
+from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
 from cardiomcp.core.registry import register_calculator
 
 
@@ -154,6 +154,10 @@ class SCORE2Calculator(BaseCalculator[Score2Input]):
             "40-69."
         )
 
+    @property
+    def score_unit(self) -> ScoreType:
+        return "percentage"
+
     def get_input_model(self) -> type[Score2Input]:
         return Score2Input
 
@@ -217,8 +221,8 @@ class SCORE2Calculator(BaseCalculator[Score2Input]):
 
         return CalculatorResult(
             score=round(risk_percent, 2),
+            score_type=self.score_unit,
             risk_level=risk_level,
-            
         )
 
     @staticmethod

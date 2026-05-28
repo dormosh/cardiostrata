@@ -7,13 +7,13 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](https://opensource.org/licenses/MIT)
 ![Tests](https://img.shields.io/badge/Tests-Passing-brightgreen?style=for-the-badge)
 
-**A Python MCP (Model Context Protocol) server that exposes clinically validated cardiovascular risk calculators as AI-accessible tools.**
+**A Python MCP (Model Context Protocol) server exposing clinically validated cardiovascular risk calculators as AI-accessible tools.**
 
-[📊 Available Calculators](#-available-risk-calculators) ·
+[📊 Calculators](#-available-risk-calculators) ·
 [🚀 Quick Start](#-quick-start) ·
-[📋 Usage Examples](#-usage-examples) ·
+[📋 Usage](#-usage-examples) ·
 [🏗 Architecture](#-architecture) ·
-[📚 Clinical References](#-clinical-references)
+[📚 References](#-clinical-references)
 
 </div>
 
@@ -21,34 +21,35 @@
 
 ## 🫀 Overview
 
-CardioMCP bridges the gap between **evidence-based cardiovascular risk assessment** and **AI-powered clinical decision support**. It implements 9 widely-used, peer-reviewed risk scoring algorithms and exposes them through the [Model Context Protocol (MCP)](https://modelcontextprotocol.io/), enabling any MCP-compatible AI client to calculate patient risk scores programmatically.
+CardioMCP bridges **evidence-based cardiovascular risk assessment** and **AI-powered clinical decision support**. It implements 10 peer-reviewed risk scoring algorithms and exposes them through the [Model Context Protocol (MCP)](https://modelcontextprotocol.io/), enabling any MCP-compatible AI client to compute patient risk scores programmatically.
 
-### ✨ Key Features
+### Key Features
 
 | Feature | Description |
 |---------|-------------|
-| **9 Clinical Calculators** | CHA2DS2-VASc, EuroSCORE II, Framingham, PREVENT, QRISK3, SCORE2, SCORE2-OP, SCORE2-Diabetes, SMART2 |
+| **10 Clinical Calculators** | CHA2DS2-VASc, EuroSCORE II, Framingham, GRACE 2.0, PREVENT, QRISK3, SCORE2, SCORE2-OP, SCORE2-Diabetes, SMART2 |
 | **MCP Protocol** | Native stdio and streamable-http transport support |
 | **Input Validation** | Pydantic-powered type checking, range validation, and automatic normalization |
 | **Extensible Design** | Registry pattern for adding new calculators in minutes |
-| **Rich Metadata** | Detailed per-component breakdowns and evidence-based recommendations |
+| **Rich Metadata** | Per-component breakdowns and evidence-based recommendations |
 | **Fully Typed** | Complete type hints throughout for IDE support |
 
 ---
 
 ## 📊 Available Risk Calculators
 
-| # | Calculator | Purpose | Valid Age Range | Guideline / Source |
-|---|-----------|---------|:---------------:|-------------------|
-| 1 | [`cha2ds2_vasc`](#cha2ds2-vasc) | Stroke risk in non-valvular atrial fibrillation | 18+ | ESC AF Guidelines |
-| 2 | [`euroscore_ii`](#euroscore-ii) | In-hospital mortality after cardiac surgery | All | EuroSCORE II |
-| 3 | [`framingham_hard_chd`](#framingham-hard-chd) | 10-year hard coronary heart disease risk | 20–79 | Framingham Heart Study |
-| 4 | [`prevent_cvd_base10y`](#prevent-base-10y) | 10-year total CVD / ASCVD / HF / CHD / stroke risk | 30–79 | AHA PREVENT Algorithm |
-| 5 | [`qrisk3`](#qrisk3) | 10-year CVD risk (UK NICE guidelines) | 40–84 | QRISK3-2017 |
-| 6 | [`score2`](#score2) | 10-year coronary risk (ESC 2021) | 40–69 | ESC CVD Prevention Guidelines |
-| 7 | [`score2_op`](#score2-op) | 10-year CV risk for older persons (ESC 2021) | 70+ | ESC SCORE2-OP |
-| 8 | [`score2_diabetes`](#score2-diabetes) | 10-year CV risk in type 2 diabetes | All | ESC SCORE2-Diabetes |
-| 9 | [`smart2`](#smart2) | Secondary manifestations of arterial disease | All | SMART2 (Eur Heart J 2022) |
+| # | Calculator | Clinical Purpose | Valid Age Range | Guideline / Source |
+|---|-----------|-----------------|:---------------:|-------------------|
+| 1 | [`cha2ds2_vasc`](#1-cha2ds2-vasc) | Stroke risk in non-valvular atrial fibrillation | 18+ | ESC AF Guidelines |
+| 2 | [`euroscore_ii`](#2-euroscore-ii) | Predicted in-hospital mortality after cardiac surgery | All | EuroSCORE II |
+| 3 | [`framingham_hard_chd`](#3-framingham-hard-chd) | 10-year hard coronary heart disease risk | 20–79 | Framingham Heart Study |
+| 4 | [`grace2`](#4-grace-20) | In-hospital to 3-year mortality / MI risk in ACS | All | GRACE 2.0 Registry |
+| 5 | [`prevent_cvd_base10y`](#5-prevent-base-10y) | 10-year total CVD / ASCVD / HF / CHD / stroke risk | 30–79 | AHA PREVENT Algorithm |
+| 6 | [`qrisk3`](#6-qrisk3) | 10-year CVD risk (UK NICE guidelines) | 40–84 | QRISK3-2017 |
+| 7 | [`score2`](#7-score2) | 10-year CV risk (general population) | 40–69 | ESC CVD Prevention 2021 |
+| 8 | [`score2_op`](#8-score2-op) | 10-year CV risk for older persons | 70+ | ESC SCORE2-OP |
+| 9 | [`score2_diabetes`](#9-score2-diabetes) | 10-year CV risk in type 2 diabetes | All | ESC SCORE2-Diabetes |
+| 10 | [`smart2`](#10-smart2) | Recurrent atherosclerotic event risk | All | SMART2 (Eur Heart J 2022) |
 
 ---
 
@@ -62,6 +63,7 @@ cardiomcp/
 │   ├── cha2ds2_vasc.py        # CHA2DS2-VASc stroke risk
 │   ├── euroscore_ii.py        # EuroSCORE II surgical mortality
 │   ├── framingham_hard_chd.py # Framingham 10-year CHD risk
+│   ├── grace2.py              # GRACE 2.0 ACS outcomes
 │   ├── prevent_base10y.py     # PREVENT 10-year multi-event risk
 │   ├── qrisk3.py              # QRISK3 UK CVD risk
 │   ├── score2.py              # SCORE2 coronary risk (40-69)
@@ -83,22 +85,24 @@ graph LR
     C --> D[CHA2DS2-VASc]
     C --> E[EuroSCORE II]
     C --> F[Framingham]
-    C --> G[PREVENT]
-    C --> H[QRISK3]
-    C --> I[SCORE2]
-    C --> J[SCORE2-OP]
-    C --> K[SCORE2-Diab]
-    C --> L[SMART2]
-    D --> M["Risk Score +<br/>Metadata"]
-    E --> M
-    F --> M
-    G --> M
-    H --> M
-    I --> M
-    J --> M
-    K --> M
-    L --> M
-    M --> B
+    C --> G[GRACE 2.0]
+    C --> H[PREVENT]
+    C --> I[QRISK3]
+    C --> J[SCORE2]
+    C --> K[SCORE2-OP]
+    C --> L[SCORE2-Diab]
+    C --> M[SMART2]
+    D --> N["Risk Score +<br/>Metadata"]
+    E --> N
+    F --> N
+    G --> N
+    H --> N
+    I --> N
+    J --> N
+    K --> N
+    L --> N
+    M --> N
+    N --> B
     B --> A
 ```
 
@@ -108,29 +112,29 @@ graph LR
 
 ### Prerequisites
 
-- Python **3.10** or higher
-- pip or uv
+- Python **3.10+**
+- `pip` or `uv`
 
 ### Installation
 
 ```bash
-# Install in development mode
+# Install in development mode (includes dev dependencies)
 pip install -e ".[dev]"
 ```
 
 ### Running the Server
 
-**Stdio transport** (for Claude Desktop, Cursor, VS Code, and other IDE integrations):
+**Stdio transport** (Claude Desktop, Cursor, VS Code):
 
 ```bash
 python -m cardiomcp.server
 ```
 
-**Streamable-HTTP transport** (for remote/web consumption):
+**Streamable-HTTP transport** (remote/web consumption):
 
 ```bash
-# The server starts an MCP HTTP endpoint
 python -m cardiomcp.server
+# Starts MCP HTTP endpoint on 0.0.0.0:8000
 ```
 
 ---
@@ -139,7 +143,7 @@ python -m cardiomcp.server
 
 ### Claude Desktop
 
-Add to your `claude_desktop_config.json`:
+Add to `claude_desktop_config.json`:
 
 ```json
 {
@@ -175,40 +179,19 @@ In your IDE's MCP settings (`mcp.json`):
 
 ### 1. List Available Calculators
 
-**Request:**
 ```json
 {
-  "jsonrpc": "2.0",
-  "id": 1,
   "method": "tools/call",
-  "params": {
-    "name": "list_calculators",
-    "arguments": {}
-  }
+  "params": { "name": "list_calculators", "arguments": {} }
 }
 ```
 
-**Response:**
-```json
-[
-  {
-    "id": "cha2ds2_vasc",
-    "description": "CHA2DS2-VASc score calculates stroke risk in patients with non-valvular atrial fibrillation..."
-  },
-  {
-    "id": "qrisk3",
-    "description": "QRISK3 estimates 10-year cardiovascular disease risk per UK NICE guidelines..."
-  }
-]
-```
+Returns all registered calculators with `id`, `description`, and `score_unit`.
 
 ### 2. CHA2DS2-VASc Stroke Risk
 
-**Request:**
 ```json
 {
-  "jsonrpc": "2.0",
-  "id": 2,
   "method": "tools/call",
   "params": {
     "name": "calculate",
@@ -229,6 +212,7 @@ In your IDE's MCP settings (`mcp.json`):
 ```
 
 **Response:**
+
 ```json
 {
   "score": 4.0,
@@ -249,11 +233,8 @@ In your IDE's MCP settings (`mcp.json`):
 
 ### 3. QRISK3 10-Year CVD Risk
 
-**Request:**
 ```json
 {
-  "jsonrpc": "2.0",
-  "id": 3,
   "method": "tools/call",
   "params": {
     "name": "calculate",
@@ -289,27 +270,24 @@ In your IDE's MCP settings (`mcp.json`):
 
 ### 4. Get Calculator Input Schema
 
-**Request:**
 ```json
 {
-  "jsonrpc": "2.0",
-  "id": 4,
   "method": "tools/call",
   "params": {
     "name": "get_calculator_schema",
-    "arguments": {
-      "calculator_id": "score2"
-    }
+    "arguments": { "calculator_id": "score2" }
   }
 }
 ```
+
+Returns the full JSON schema with required fields, types, constraints, and descriptions.
 
 ---
 
 ## 🧪 Running Tests
 
 ```bash
-# Run all tests with verbose output
+# Run all tests
 pytest tests/ -v
 
 # Run with coverage
@@ -320,9 +298,9 @@ pytest tests/ -v --cov=cardiomcp --cov-report=term-missing
 
 ## ➕ Adding a New Calculator
 
-The registry pattern makes it straightforward to add new calculators. Here's a minimal example:
+The registry pattern makes adding calculators straightforward:
 
-### Step 1: Create Calculator File
+### Step 1: Create Calculator Module
 
 Create `cardiomcp/calculators/my_score.py`:
 
@@ -382,44 +360,49 @@ class MyScoreCalculator(BaseCalculator[MyScoreInput]):
 
 ### Step 2: Register the Calculator
 
-Update `cardiomcp/calculators/__init__.py`:
+Import in `cardiomcp/calculators/__init__.py`:
 
 ```python
 from .my_score import MyScoreCalculator  # noqa: F401
 ```
 
-The `@register_calculator` decorator handles automatic registration. No additional server configuration needed.
+The `@register_calculator` decorator handles automatic registration -- no additional server configuration needed.
 
 ---
 
 ## 📚 Clinical References
 
 ### CHA2DS2-VASc
-- *van Walraven C, et al. Derivation and validation of CHA2DS2-VASc clinical assessment schema.* Stroke. 2010;41(1):22-28.
+- van Walraven C, et al. *Derivation and validation of CHA2DS2-VASc.* Stroke. 2010;41(1):22-28.
 
 ### EuroSCORE II
-- *Andersen NF, et al. EuroSCORE II: a new risk estimation system for cardiac surgery.* Eur J Cardio-Thorac Surg. 2012;41(3):554-560.
+- Nashef SA, et al. *European system for cardiac operative risk evaluation (EuroSCORE).* Eur J Cardiothorac Surg. 2003;24(1):531.
+- Andersen NF, et al. *EuroSCORE II: a new risk estimation system for cardiac surgery.* Eur J Cardio-Thorac Surg. 2012;41(3):554-560.
 
 ### Framingham Hard CHD
-- *D'Agostino RB, et al. General cardiovascular risk profile for use in primary care.* Circulation. 2008;117(6):743-753.
+- D'Agostino RB, et al. *General cardiovascular risk profile for use in primary care.* Circulation. 2008;117(6):743-753.
+
+### GRACE 2.0
+- Fox KAA, FitzGerald G, Puymirat E, et al. *Should patients with acute coronary disease be stratified for management according to their risk? Derivation, external validation and outcomes using the updated GRACE risk score.* BMJ Open. 2014;4:e004425. doi:10.1136/bmjopen-2013-004425
+- Online calculator: https://www.outcomes-umassmed.org/grace/acs_risk2/
 
 ### PREVENT (10-Year Base)
-- *Wang TJ, et al. The AHA PREVENT Code: A Framework for Precision Prevention of Cardiovascular Disease.* Circulation. 2024.
+- Wang TJ, et al. *The AHA PREVENT Code: A Framework for Precision Prevention of Cardiovascular Disease.* Circulation. 2024.
 
 ### QRISK3
-- *Hippisley-Cox J, et al. QRISK3: derived and validated risk prediction algorithm for cardiovascular disease.* BMJ. 2017;355:i5691.
+- Hippisley-Cox J, et al. *QRISK3: derived and validated risk prediction algorithm for cardiovascular disease.* BMJ. 2017;355:i5691.
 
 ### SCORE2
-- *Visseren FLJ, et al. 2021 ESC Guidelines on cardiovascular disease prevention. SCORE2 risk charts.* Eur Heart J. 2021;42(34):3227-3307.
+- Visseren FLJ, et al. *2021 ESC Guidelines on cardiovascular disease prevention. SCORE2 risk charts.* Eur Heart J. 2021;42(34):3227-3307.
 
 ### SCORE2-OP
-- *Lindman A, et al. SCORE2-OP risk prediction model for older persons.* Eur Heart J. 2024.
+- Lindman A, et al. *SCORE2-OP risk prediction model for older persons.* Eur Heart J. 2024.
 
 ### SCORE2-Diabetes
-- *Visseren FLJ, et al. SCORE2-Diabetes: cardiovascular risk estimation in individuals with type 2 diabetes.* Eur Heart J. 2024.
+- Visseren FLJ, et al. *SCORE2-Diabetes: cardiovascular risk estimation in individuals with type 2 diabetes.* Eur Heart J. 2024.
 
 ### SMART2
-- *van der Leeuw M, et al. Updated SMART2 algorithm for recurrent atherosclerotic event risk.* Eur Heart J. 2022;43(18):1715-1727.
+- van der Leeuw M, et al. *Updated SMART2 algorithm for recurrent atherosclerotic event risk.* Eur Heart J. 2022;43(18):1715-1727.
 
 ---
 
@@ -431,9 +414,9 @@ This project is licensed under the [MIT License](LICENSE).
 
 ## 🤝 Contributing
 
-Contributions are welcome! Please ensure:
+Contributions are welcome. Please ensure:
 
 1. New calculators follow the `BaseCalculator` pattern
-2. Pydantic models include comprehensive field descriptions
+2. Pydantic models include comprehensive field descriptions and validation
 3. Tests are included in `tests/`
 4. Clinical references are cited in the README

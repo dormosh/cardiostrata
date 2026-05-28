@@ -54,7 +54,7 @@ from typing import Dict, Literal, Annotated
 
 from pydantic import Field, BeforeValidator, model_validator
 
-from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, normalize_sex
+from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
 from cardiomcp.core.registry import register_calculator
 
 
@@ -273,6 +273,10 @@ class SCORE2DiabetesCalculator(BaseCalculator[Score2DiabetesInput]):
             "guidelines for European patients aged 18-69 with diabetes."
         )
 
+    @property
+    def score_unit(self) -> ScoreType:
+        return "percentage"
+
     def get_input_model(self) -> type[Score2DiabetesInput]:
         return Score2DiabetesInput
 
@@ -353,6 +357,7 @@ class SCORE2DiabetesCalculator(BaseCalculator[Score2DiabetesInput]):
 
         return CalculatorResult(
             score=round(calibrated_risk_percent, 2),
+            score_type=self.score_unit,
             risk_level=risk_level,
         )
 

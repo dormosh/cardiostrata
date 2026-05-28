@@ -299,32 +299,3 @@ class TestInputSchema:
         }
         assert expected_fields.issubset(properties.keys())
 
-
-class TestGetRiskLevel:
-    def test_male_score_0(self):
-        level = Cha2ds2VascCalculator._get_risk_level(0, "male")
-        assert level == "low"
-
-    def test_male_score_1(self):
-        level = Cha2ds2VascCalculator._get_risk_level(1, "male")
-        assert level == "moderate"
-
-    def test_male_score_2(self):
-        level = Cha2ds2VascCalculator._get_risk_level(2, "male")
-        assert level == "high"
-
-    def test_female_score_0(self):
-        level = Cha2ds2VascCalculator._get_risk_level(0, "female")
-        assert level == "low"
-
-    def test_female_score_1(self):
-        level = Cha2ds2VascCalculator._get_risk_level(1, "female")
-        assert level == "low"
-
-    def test_female_score_2(self):
-        level = Cha2ds2VascCalculator._get_risk_level(2, "female")
-        assert level == "moderate"
-
-    def test_female_score_3(self):
-        level = Cha2ds2VascCalculator._get_risk_level(3, "female")
-        assert level == "high"

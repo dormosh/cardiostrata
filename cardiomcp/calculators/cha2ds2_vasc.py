@@ -4,7 +4,7 @@ from typing import Any, Dict, Literal, Annotated
 
 from pydantic import Field, BeforeValidator
 
-from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, normalize_sex
+from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
 from cardiomcp.core.registry import register_calculator
 
 
@@ -52,6 +52,10 @@ class Cha2ds2VascCalculator(BaseCalculator[Cha2ds2VascInput]):
             "non-valvular atrial fibrillation. Score ranges from 0 to 9. "
             "Higher scores indicate higher stroke risk."
         )
+
+    @property
+    def score_unit(self) -> ScoreType:
+        return "points"
 
     def get_input_model(self) -> type[Cha2ds2VascInput]:
         return Cha2ds2VascInput
@@ -106,6 +110,7 @@ class Cha2ds2VascCalculator(BaseCalculator[Cha2ds2VascInput]):
 
         return CalculatorResult(
             score=score,
+            score_type=self.score_unit,
             risk_level=risk_level,
         )
 

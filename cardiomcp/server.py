@@ -19,6 +19,7 @@ from cardiomcp.calculators.score2 import SCORE2Calculator  # noqa: F401
 from cardiomcp.calculators.score2_op import SCORE2OPCalculator  # noqa: F401
 from cardiomcp.calculators.score2_diabetes import SCORE2DiabetesCalculator  # noqa: F401
 from cardiomcp.calculators.smart2 import Smart2Calculator  # noqa: F401
+from cardiomcp.calculators.grace2 import Grace2Calculator  # noqa: F401
 
 # Create the MCP server instance
 server = FastMCP("cardiomcp")
@@ -51,6 +52,7 @@ def list_calculators() -> str:
         calculators_info.append({
             "id": calc.name,
             "description": calc.description,
+            "score_unit": calc.score_unit,
         })
     return json.dumps(calculators_info, indent=2)
 
@@ -77,7 +79,9 @@ def get_calculator_schema(calculator_id: str) -> str:
     """
     try:
         calc = registry.get_calculator(calculator_id)
-        return json.dumps(calc.get_input_schema(), indent=2)
+        schema = calc.get_input_schema()
+        schema["score_unit"] = calc.score_unit
+        return json.dumps(schema, indent=2)
     except ValueError as e:
         return json.dumps({
             "error": str(e),

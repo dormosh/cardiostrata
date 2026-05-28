@@ -17,7 +17,7 @@ from typing import Dict, Literal, Annotated
 
 from pydantic import Field, BeforeValidator
 
-from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, normalize_sex
+from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
 from cardiomcp.core.registry import register_calculator
 
 
@@ -222,6 +222,10 @@ class SCORE2OPCalculator(BaseCalculator[Score2OPInput]):
             "ages 70 and older."
         )
 
+    @property
+    def score_unit(self) -> ScoreType:
+        return "percentage"
+
     def get_input_model(self) -> type[Score2OPInput]:
         return Score2OPInput
 
@@ -291,9 +295,10 @@ class SCORE2OPCalculator(BaseCalculator[Score2OPInput]):
 
         return CalculatorResult(
             score=round(calibrated_risk_percent, 2),
+            score_type=self.score_unit,
             risk_level=risk_level,
         )
-        
+
     @staticmethod
     def _get_risk_level(
         risk_percent: float,

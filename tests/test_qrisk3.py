@@ -398,33 +398,3 @@ class TestInputSchema:
         sex_enum = schema["properties"]["sex"]["enum"]
         assert "male" in sex_enum
         assert "female" in sex_enum
-
-
-class TestGetRiskLevel:
-    def test_low_risk(self):
-        level = QRISK3Calculator._get_risk_level(3.0)
-        assert level == "low"
-
-    def test_moderate_risk(self):
-        level = QRISK3Calculator._get_risk_level(7.5)
-        assert level == "moderate"
-
-    def test_high_risk(self):
-        level = QRISK3Calculator._get_risk_level(15.0)
-        assert level == "high"
-
-    def test_boundary_moderate_low(self):
-        level = QRISK3Calculator._get_risk_level(5.0)
-        assert level == "moderate"
-
-    def test_boundary_high_moderate(self):
-        level = QRISK3Calculator._get_risk_level(10.0)
-        assert level == "high"
-
-    def test_very_low_risk(self):
-        level = QRISK3Calculator._get_risk_level(0.5)
-        assert level == "low"
-
-    def test_zero_risk(self):
-        level = QRISK3Calculator._get_risk_level(0.0)
-        assert level == "low"

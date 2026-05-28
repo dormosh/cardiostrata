@@ -5,7 +5,7 @@ a patient's 10-year risk of developing cardiovascular disease. It is widely
 used in UK primary care to support decisions about risk reduction, including
 lifestyle advice and statin therapy.
 
-Based on the original QRISK3-2017 algorithm developed by ClinRisk Ltd.
+Based on the implementation provided by https://github.com/emilyherrett/qrisk_cprd_gold/
 """
 
 import math
@@ -13,7 +13,7 @@ from typing import Any, Dict, Literal, Annotated
 
 from pydantic import Field, BeforeValidator
 
-from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, normalize_sex
+from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
 from cardiomcp.core.registry import register_calculator
 
 
@@ -242,6 +242,10 @@ class QRISK3Calculator(BaseCalculator[QRISK3Input]):
             "and probability."
         )
 
+    @property
+    def score_unit(self) -> ScoreType:
+        return "percentage"
+
     def get_input_model(self) -> type[QRISK3Input]:
         return QRISK3Input
 
@@ -262,8 +266,8 @@ class QRISK3Calculator(BaseCalculator[QRISK3Input]):
 
         return CalculatorResult(
             score=round(risk_pct, 2),
+            score_type=self.score_unit,
             risk_level=risk_level,
-            
         )
 
     @staticmethod

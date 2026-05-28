@@ -9,7 +9,7 @@ from typing import Any, Dict, Literal, Annotated
 
 from pydantic import Field, BeforeValidator
 
-from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, normalize_sex
+from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
 from cardiomcp.core.registry import register_calculator
 
 
@@ -113,6 +113,10 @@ class FraminghamHardCHDCalculator(BaseCalculator[FraminghamHardCHDInput]):
             "using a log-linear regression model. Validated for ages 20-79."
         )
 
+    @property
+    def score_unit(self) -> ScoreType:
+        return "percentage"
+
     def get_input_model(self) -> type[FraminghamHardCHDInput]:
         return FraminghamHardCHDInput
 
@@ -171,8 +175,8 @@ class FraminghamHardCHDCalculator(BaseCalculator[FraminghamHardCHDInput]):
 
         return CalculatorResult(
             score=round(risk_percent, 2),
+            score_type=self.score_unit,
             risk_level=risk_level,
-           
         )
 
     @staticmethod

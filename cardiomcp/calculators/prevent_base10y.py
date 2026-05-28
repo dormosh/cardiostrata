@@ -16,7 +16,7 @@ from typing import Any, Dict, Literal, Annotated
 
 from pydantic import Field, BeforeValidator
 
-from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, normalize_sex
+from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
 from cardiomcp.core.registry import register_calculator
 
 
@@ -235,6 +235,10 @@ class PreventBase10yCalculator(BaseCalculator[PreventBase10yInput]):
             "Predicts 10-year risk of CVD and CVD subtypes (ASCVD, heart failure, CHD, stroke) in patients aged 30-79 without known CVD."
         )
 
+    @property
+    def score_unit(self) -> ScoreType:
+        return "percentage"
+
     def get_input_model(self) -> type[PreventBase10yInput]:
         return PreventBase10yInput
 
@@ -283,6 +287,7 @@ class PreventBase10yCalculator(BaseCalculator[PreventBase10yInput]):
 
         return CalculatorResult(
             score=round(primary_score * 100, 2),
+            score_type=self.score_unit,
             risk_level=risk_level,
         )
 

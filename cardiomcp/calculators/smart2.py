@@ -11,7 +11,7 @@ from enum import StrEnum
 from typing import Any, Dict, Literal, Annotated
 
 from pydantic import Field, BeforeValidator
-from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, normalize_sex
+from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
 from cardiomcp.core.registry import register_calculator
 
 
@@ -149,6 +149,10 @@ class Smart2Calculator(BaseCalculator[Smart2Input]):
             "or lifetime horizon for patients with established cardiovascular disease."
         )
 
+    @property
+    def score_unit(self) -> ScoreType:
+        return "percentage"
+
     def get_input_model(self) -> type[Smart2Input]:
         return Smart2Input
 
@@ -197,15 +201,15 @@ class Smart2Calculator(BaseCalculator[Smart2Input]):
 
         return CalculatorResult(
             score=round(risk_percent, 2),
+            score_type=self.score_unit,
             risk_level=risk_level,
-            
         )
 
     @staticmethod
     def _get_risk_level(risk_percent: float) -> str:
         """Determine risk level based on risk percentage.
-        
+
         Note: Thresholds for SMART2 were not provided in the specification.
         return SMART2 Paper
         """
-        return "Not provided by the original SMART2 paper https://doi.org/10.1093/eurheartj/ehac056. Implement thresholds based on clinical guidelines or data distribution."
+        return "Implement thresholds based on clinical guidelines or data distribution."
