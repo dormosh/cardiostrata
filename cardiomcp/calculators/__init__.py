@@ -8,3 +8,4 @@ from .score2_op import SCORE2OPCalculator
 from .score2_diabetes import SCORE2DiabetesCalculator
 from .smart import SmartCalculator
 from .smart2 import Smart2Calculator
+from .grace2 import Grace2Calculator

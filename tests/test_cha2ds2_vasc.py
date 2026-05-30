@@ -112,40 +112,59 @@ class TestInputModel:
         field_errors = [e["loc"][0] for e in errors]
         assert "sex" in field_errors
 
-    def test_defaults_all_false(self):
-        """Test that all optional fields default to False."""
-        data = {
-            "age": 70,
-            "sex": "male",
-        }
-        result = Cha2ds2VascInput.model_validate(data)
-        assert result.congestive_heart_failure is False
-        assert result.hypertension is False
-        assert result.diabetes is False
-        assert result.stroke_tia_thromboembolism is False
-        assert result.vascular_disease is False
-
     def test_sex_normalization_male(self):
         """Test that 'm' is normalized to 'male'."""
-        data = {"age": 70, "sex": "m"}
+        data = {
+            "age": 70,
+            "sex": "m",
+            "congestive_heart_failure": False,
+            "hypertension": False,
+            "diabetes": False,
+            "stroke_tia_thromboembolism": False,
+            "vascular_disease": False,
+        }
         result = Cha2ds2VascInput.model_validate(data)
         assert result.sex == "male"
 
     def test_sex_normalization_female(self):
         """Test that 'f' is normalized to 'female'."""
-        data = {"age": 70, "sex": "f"}
+        data = {
+            "age": 70,
+            "sex": "f",
+            "congestive_heart_failure": False,
+            "hypertension": False,
+            "diabetes": False,
+            "stroke_tia_thromboembolism": False,
+            "vascular_disease": False,
+        }
         result = Cha2ds2VascInput.model_validate(data)
         assert result.sex == "female"
 
     def test_sex_case_insensitive(self):
         """Test that sex is case-insensitive."""
-        data = {"age": 70, "sex": "MALE"}
+        data = {
+            "age": 70,
+            "sex": "MALE",
+            "congestive_heart_failure": False,
+            "hypertension": False,
+            "diabetes": False,
+            "stroke_tia_thromboembolism": False,
+            "vascular_disease": False,
+        }
         result = Cha2ds2VascInput.model_validate(data)
         assert result.sex == "male"
 
     def test_invalid_sex(self):
         """Test that invalid sex raises ValidationError."""
-        data = {"age": 70, "sex": "other"}
+        data = {
+            "age": 70,
+            "sex": "other",
+            "congestive_heart_failure": False,
+            "hypertension": False,
+            "diabetes": False,
+            "stroke_tia_thromboembolism": False,
+            "vascular_disease": False,
+        }
         with pytest.raises(ValidationError):
             Cha2ds2VascInput.model_validate(data)
 
@@ -267,11 +286,16 @@ class TestCalculate:
         assert result.score == 3
         assert result.risk_level == "high"
 
-    def test_minimal_input_with_defaults(self, calculator):
-        """Test that omitting optional fields uses defaults."""
+    def test_minimal_input_all_risk_factors_false(self, calculator):
+        """Test calculation with all risk factors explicitly set to False."""
         input_data = {
             "age": 70,
             "sex": "male",
+            "congestive_heart_failure": False,
+            "hypertension": False,
+            "diabetes": False,
+            "stroke_tia_thromboembolism": False,
+            "vascular_disease": False,
         }
         result = calculator.calculate(input_data)
         assert result.score == 1  # Age 65-74 = 1 point

@@ -6,6 +6,7 @@ from typing import Any, Dict
 from pydantic import ValidationError
 
 from fastmcp import FastMCP
+from cardiomcp.core.base import BaseCalculator, CalculatorResult
 from cardiomcp.core.registry import CalculatorRegistry
 
 # Explicit imports to register all calculators via the @register_calculator decorator.
@@ -20,6 +21,7 @@ from cardiomcp.calculators.score2_op import SCORE2OPCalculator  # noqa: F401
 from cardiomcp.calculators.score2_diabetes import SCORE2DiabetesCalculator  # noqa: F401
 from cardiomcp.calculators.smart2 import Smart2Calculator  # noqa: F401
 from cardiomcp.calculators.grace2 import Grace2Calculator  # noqa: F401
+from cardiomcp.calculators.has_bled import HasBledCalculator  # noqa: F401
 
 # Create the MCP server instance
 server = FastMCP("cardiomcp")
@@ -30,7 +32,7 @@ registry = CalculatorRegistry()
 
 
 @server.tool()
-def list_calculators() -> str:
+def list_calculators() -> dict[str, Any]:
     """
     List all available cardiovascular risk calculators.
 
@@ -47,18 +49,20 @@ def list_calculators() -> str:
         JSON string with calculator names and descriptions.
     """
     
-    calculators_info = []
-    for calc in registry.list_calculators():
-        calculators_info.append({
-            "id": calc.name,
-            "description": calc.description,
-            "score_unit": calc.score_unit,
-        })
-    return json.dumps(calculators_info, indent=2)
+    return {
+        "calculators": [
+            {
+                "id": calc.name,
+                "description": calc.description,
+                "score_unit": str(calc.score_unit),
+            }
+            for calc in registry.list_calculators()
+        ]
+    }
 
 
 @server.tool()
-def get_calculator_schema(calculator_id: str) -> str:
+def get_calculator_schema(calculator_id: str) -> dict:
     """
     Retrieve the required input parameters for a cardiovascular calculator.
 
@@ -80,17 +84,22 @@ def get_calculator_schema(calculator_id: str) -> str:
     try:
         calc = registry.get_calculator(calculator_id)
         schema = calc.get_input_schema()
-        schema["score_unit"] = calc.score_unit
-        return json.dumps(schema, indent=2)
+        
+        return {
+            "calculator_id": calculator_id,
+            "schema": schema,
+            "meta": {
+                "score_unit": str(calc.score_unit),
+            }
+            }
     except ValueError as e:
-        return json.dumps({
-            "error": str(e),
-            "available_calculators": [calc.name for calc in registry.list_calculators()]
-        }, indent=2)
+        raise ValueError(f"Calculator '{calculator_id}' not found. Available calculators: {[calc.name for calc in registry.list_calculators()]}") from e
+    except Exception as e:
+        raise ValueError(f"Internal server error while retrieving schema for calculator '{calculator_id}': {e}") from e
 
 
 @server.tool()
-def calculate(calculator_id: str, parameters: Dict[str, Any]) -> str:
+def calculate(calculator_id: str, parameters: Dict[str, Any]) -> CalculatorResult:
     """
     Execute a cardiovascular risk calculation.
 
@@ -116,26 +125,15 @@ def calculate(calculator_id: str, parameters: Dict[str, Any]) -> str:
     try:
         calc = registry.get_calculator(calculator_id)
     except ValueError as e:
-        return json.dumps({
-            "error": str(e),
-            "calculator_id": calculator_id,
-            "available_calculators": [c.name for c in registry.list_calculators()]
-        }, indent=2)
+        raise ValueError(f"Calculator '{calculator_id}' not found. Available calculators: {[calc.name for calc in registry.list_calculators()]}") from e
 
     try:
         result = calc.calculate(parameters)
-        return json.dumps(result.model_dump(), indent=2)
+        return result
     except ValidationError as e:
-        return json.dumps({
-            "error": "Input validation failed",
-            "details": e.errors(),
-            "calculator_id": calculator_id
-        }, indent=2)
+        raise ValueError(f"Input validation error for calculator '{calculator_id}': {e}") from e
     except Exception as e:
-        return json.dumps({
-            "error": str(e),
-            "calculator_id": calculator_id
-        }, indent=2)
+        raise ValueError(f"Unexpected error for calculator '{calculator_id}': {e}") from e
 
 
 def run_streamable_http(host: str = "0.0.0.0", port: int = 8000):
