@@ -18,7 +18,6 @@ from typing import Dict, Literal, Annotated
 from pydantic import Field, BeforeValidator
 
 from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
-from cardiomcp.core.registry import register_calculator
 
 
 # =========================================================
@@ -200,7 +199,6 @@ class Score2OPInput(CalculatorInput):
 # Calculator
 # =========================================================
 
-@register_calculator("score2_op")
 class SCORE2OPCalculator(BaseCalculator[Score2OPInput]):
     """SCORE2-OP cardiovascular risk calculator for older persons (≥70 years).
 

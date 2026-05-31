@@ -10,7 +10,6 @@ from typing import Any, Dict, Literal, Annotated
 from pydantic import Field, BeforeValidator
 
 from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
-from cardiomcp.core.registry import register_calculator
 
 
 # =========================================================
@@ -94,7 +93,6 @@ class FraminghamHardCHDInput(CalculatorInput):
 # FRAMINGHAM HARD CHD CALCULATOR
 # =========================================================
 
-@register_calculator("framingham_hard_chd")
 class FraminghamHardCHDCalculator(BaseCalculator[FraminghamHardCHDInput]):
     """Framingham Risk Score for hard coronary heart disease.
 

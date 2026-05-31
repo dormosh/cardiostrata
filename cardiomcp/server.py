@@ -1,33 +1,18 @@
 """FastMCP server for cardiovascular risk calculators."""
 
-import json
 from typing import Any, Dict
 
 from pydantic import ValidationError
 
 from fastmcp import FastMCP
-from cardiomcp.core.base import BaseCalculator, CalculatorResult
+from cardiomcp.core.base import CalculatorResult
 from cardiomcp.core.registry import CalculatorRegistry
-
-# Explicit imports to register all calculators via the @register_calculator decorator.
-# These imports must be kept to ensure calculators are discovered at startup.
-from cardiomcp.calculators.cha2ds2_vasc import Cha2ds2VascCalculator  # noqa: F401
-from cardiomcp.calculators.euroscore_ii import EuroscoreIICalculator  # noqa: F401
-from cardiomcp.calculators.framingham_hard_chd import FraminghamHardCHDCalculator  # noqa: F401
-from cardiomcp.calculators.prevent_base10y import PreventBase10yCalculator  # noqa: F401
-from cardiomcp.calculators.qrisk3 import QRISK3Calculator  # noqa: F401
-from cardiomcp.calculators.score2 import SCORE2Calculator  # noqa: F401
-from cardiomcp.calculators.score2_op import SCORE2OPCalculator  # noqa: F401
-from cardiomcp.calculators.score2_diabetes import SCORE2DiabetesCalculator  # noqa: F401
-from cardiomcp.calculators.smart2 import Smart2Calculator  # noqa: F401
-from cardiomcp.calculators.grace2 import Grace2Calculator  # noqa: F401
-from cardiomcp.calculators.has_bled import HasBledCalculator  # noqa: F401
 
 # Create the MCP server instance
 server = FastMCP("cardiomcp")
 
 # Initialize the registry
-# Importing .calculators above ensures all calculators are registered
+# CalculatorRegistry auto-discovers calculator modules at startup.
 registry = CalculatorRegistry()
 
 
@@ -62,7 +47,7 @@ def list_calculators() -> dict[str, Any]:
 
 
 @server.tool()
-def get_calculator_schema(calculator_id: str) -> dict:
+def get_calculator_schema(calculator_id: str) -> dict[str, Any]:
     """
     Retrieve the required input parameters for a cardiovascular calculator.
 
@@ -99,7 +84,7 @@ def get_calculator_schema(calculator_id: str) -> dict:
 
 
 @server.tool()
-def calculate(calculator_id: str, parameters: Dict[str, Any]) -> CalculatorResult:
+def calculate(calculator_id: str, parameters: Dict[str, Any]) -> dict[str, Any]:
     """
     Execute a cardiovascular risk calculation.
 

@@ -27,7 +27,6 @@ from cardiomcp.core.base import (
     CalculatorResult,
     ScoreType,
 )
-from cardiomcp.core.registry import register_calculator
 
 
 # ============================================================
@@ -969,7 +968,6 @@ _OUTCOME_CALCULATORS = {
 }
 
 
-@register_calculator("grace2")
 class Grace2Calculator(BaseCalculator[Grace2Input]):
     """GRACE 2.0 ACS risk calculator.
 

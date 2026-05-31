@@ -667,8 +667,10 @@ class TestInputSchema:
 
 class TestCalculatorRegistration:
     def test_calculator_is_registered(self):
-        from cardiomcp.core.registry import _calculator_registry
-        assert "score2_op" in _calculator_registry
+        from cardiomcp.core.registry import CalculatorRegistry
+
+        registry = CalculatorRegistry()
+        assert registry.has_calculator("score2_op")
 
     def test_get_input_model_returns_score2_op_input(self, calculator):
         model_class = calculator.get_input_model()

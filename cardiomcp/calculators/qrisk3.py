@@ -14,7 +14,6 @@ from typing import Any, Dict, Literal, Annotated
 from pydantic import Field, BeforeValidator
 
 from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
-from cardiomcp.core.registry import register_calculator
 
 
 # =========================================================
@@ -217,7 +216,6 @@ class QRISK3Input(CalculatorInput):
 # QRISK3 CALCULATOR
 # =========================================================
 
-@register_calculator("qrisk3")
 class QRISK3Calculator(BaseCalculator[QRISK3Input]):
     """QRISK3 cardiovascular disease risk calculator.
 

@@ -9,7 +9,6 @@ from typing import Any, Dict, Literal, Annotated
 from pydantic import Field, BeforeValidator
 
 from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
-from cardiomcp.core.registry import register_calculator
 
 
 # =========================================================
@@ -228,7 +227,6 @@ class EuroscoreIIInput(CalculatorInput):
 # EUROSCORE II CALCULATOR
 # =========================================================
 
-@register_calculator("euroscore_ii")
 class EuroscoreIICalculator(BaseCalculator[EuroscoreIIInput]):
     """EuroSCORE II risk calculator.
 

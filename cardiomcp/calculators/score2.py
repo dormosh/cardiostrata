@@ -9,7 +9,6 @@ import math
 from typing import Any, Dict, Literal, Annotated
 from pydantic import Field, BeforeValidator
 from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
-from cardiomcp.core.registry import register_calculator
 
 
 
@@ -133,7 +132,6 @@ class Score2Input(CalculatorInput):
     )
 
 
-@register_calculator("score2")
 class SCORE2Calculator(BaseCalculator[Score2Input]):
     """SCORE2 coronary heart disease risk calculator (ESC 2021).
 

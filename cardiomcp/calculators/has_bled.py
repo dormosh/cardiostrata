@@ -5,7 +5,6 @@ from typing import Any, Dict
 from pydantic import Field
 
 from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType
-from cardiomcp.core.registry import register_calculator
 
 
 class HasBledInput(CalculatorInput):
@@ -54,7 +53,6 @@ class HasBledInput(CalculatorInput):
     )
 
 
-@register_calculator("has_bled")
 class HasBledCalculator(BaseCalculator[HasBledInput]):
     """HAS-BLED major bleeding risk calculator for patients on anticoagulation."""
 

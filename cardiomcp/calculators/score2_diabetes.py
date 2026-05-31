@@ -55,7 +55,6 @@ from typing import Dict, Literal, Annotated
 from pydantic import Field, BeforeValidator, model_validator
 
 from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
-from cardiomcp.core.registry import register_calculator
 
 
 # =========================================================
@@ -252,7 +251,6 @@ class Score2DiabetesInput(CalculatorInput):
 # Calculator
 # =========================================================
 
-@register_calculator("score2_diabetes")
 class SCORE2DiabetesCalculator(BaseCalculator[Score2DiabetesInput]):
     """SCORE2-Diabetes cardiovascular risk calculator for patients with diabetes.
 

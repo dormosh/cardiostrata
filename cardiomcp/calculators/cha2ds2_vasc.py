@@ -5,7 +5,6 @@ from typing import Any, Dict, Literal, Annotated
 from pydantic import Field, BeforeValidator
 
 from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
-from cardiomcp.core.registry import register_calculator
 
 
 class Cha2ds2VascInput(CalculatorInput):
@@ -35,7 +34,6 @@ class Cha2ds2VascInput(CalculatorInput):
     )
 
 
-@register_calculator("cha2ds2_vasc")
 class Cha2ds2VascCalculator(BaseCalculator[Cha2ds2VascInput]):
     """CHA2DS2-VASc stroke risk calculator for non-valvular atrial fibrillation."""
 

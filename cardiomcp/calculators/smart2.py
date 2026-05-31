@@ -12,7 +12,6 @@ from typing import Any, Dict, Literal, Annotated
 
 from pydantic import Field, BeforeValidator
 from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
-from cardiomcp.core.registry import register_calculator
 
 
 # =========================================================
@@ -130,7 +129,6 @@ class Smart2Input(CalculatorInput):
 # SMART2 CALCULATOR
 # =========================================================
 
-@register_calculator("smart2")
 class Smart2Calculator(BaseCalculator[Smart2Input]):
     """SMART2 (Secondary Manifestations of ARTerial disease) risk calculator.
 

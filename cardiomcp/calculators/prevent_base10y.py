@@ -17,7 +17,6 @@ from typing import Any, Dict, Literal, Annotated
 from pydantic import Field, BeforeValidator
 
 from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
-from cardiomcp.core.registry import register_calculator
 
 
 # =========================================================
@@ -214,7 +213,6 @@ class PreventBase10yInput(CalculatorInput):
 # PREVENT Base Calculator
 # =========================================================
 
-@register_calculator("prevent_cvd_base10y")
 class PreventBase10yCalculator(BaseCalculator[PreventBase10yInput]):
     """PREVENT 10-year base cardiovascular risk calculator.
 
