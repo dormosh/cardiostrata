@@ -9,21 +9,23 @@ Reference:
 """
 
 import math
-from typing import Any, Dict
+from typing import Dict
 
 from pydantic import Field
 
 from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType
 
 # Model coefficients from the published algorithm
-_COEFF_MAX_WALL_THICKNESS = 0.15939858
-_COEFF_MAX_WALL_THICKNESS_SQ = -0.00294271
-_COEFF_LA_DIAMETER = 0.0259082
-_COEFF_MAX_LVOT_GRADIENT = 0.00446131
-_COEFF_FAMILY_HISTORY_SCD = 0.4583082
-_COEFF_NSVT = 0.82639195
-_COEFF_UNEXPLAINED_SYNOPE = 0.71650361
-_COEFF_AGE = -0.01799934
+_HCM_RISK_SCD_COEFFICIENTS: Dict[str, float] = {
+    "max_wall_thickness": 0.15939858,
+    "max_wall_thickness_sq": -0.00294271,
+    "la_diameter": 0.0259082,
+    "max_lvot_gradient": 0.00446131,
+    "family_history_scd": 0.4583082,
+    "nsvt": 0.82639195,
+    "unexplained_syncope": 0.71650361,
+    "age": -0.01799934,
+}
 
 # Baseline survival constant
 _BASELINE_SURVIVAL = 0.998
@@ -87,15 +89,16 @@ class HcmRiskScdCalculator(BaseCalculator[HcmRiskScdInput]):
         mwt = min(validated_input.max_wall_thickness, _MAX_WALL_THICKNESS_CAP)
 
         # Calculate prognostic index
+        c = _HCM_RISK_SCD_COEFFICIENTS
         prognostic_index = (
-            _COEFF_MAX_WALL_THICKNESS * mwt
-            + _COEFF_MAX_WALL_THICKNESS_SQ * (mwt ** 2)
-            + _COEFF_LA_DIAMETER * validated_input.la_diameter
-            + _COEFF_MAX_LVOT_GRADIENT * validated_input.max_lvot_gradient
-            + _COEFF_FAMILY_HISTORY_SCD * int(validated_input.family_history_scd)
-            + _COEFF_NSVT * int(validated_input.nsvt)
-            + _COEFF_UNEXPLAINED_SYNOPE * int(validated_input.unexplained_syncope)
-            + _COEFF_AGE * validated_input.age
+            c["max_wall_thickness"] * mwt
+            + c["max_wall_thickness_sq"] * (mwt ** 2)
+            + c["la_diameter"] * validated_input.la_diameter
+            + c["max_lvot_gradient"] * validated_input.max_lvot_gradient
+            + c["family_history_scd"] * int(validated_input.family_history_scd)
+            + c["nsvt"] * int(validated_input.nsvt)
+            + c["unexplained_syncope"] * int(validated_input.unexplained_syncope)
+            + c["age"] * validated_input.age
         )
 
         # Calculate 5-year risk of SCD

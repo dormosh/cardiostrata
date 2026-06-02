@@ -1,3 +1,5 @@
+from .dapt import DaptCalculator
+from .duke_treadmill import DukeTreadmillCalculator
 from .cha2ds2_vasc import Cha2ds2VascCalculator
 from .euroscore_ii import EuroscoreIICalculator
 from .framingham_hard_chd import FraminghamHardCHDCalculator
@@ -6,6 +8,7 @@ from .has_bled import HasBledCalculator
 from .hcm_risk_scd import HcmRiskScdCalculator
 from .khorana import KhoranaCalculator
 from .lmna_risk_vta import LmnaRiskVtaCalculator
+from .pesi import PesiCalculator
 from .pln_risk import PlnRiskCalculator
 from .prevent_base10y import PreventBase10yCalculator
 from .qrisk3 import QRISK3Calculator
@@ -16,3 +19,5 @@ from .score2_op import SCORE2OPCalculator
 from .score2_diabetes import SCORE2DiabetesCalculator
 from .smart import SmartCalculator
 from .smart2 import Smart2Calculator
+from .precise_dapt import PreciseDaptCalculator
+from .spesi import SpesiiCalculator

@@ -6,6 +6,8 @@ from cardiomcp.core.registry import CalculatorRegistry
 
 
 EXPECTED_CALCULATOR_IDS = {
+    "dapt",
+    "duke_treadmill",
     "cha2ds2_vasc",
     "euroscore_ii",
     "framingham_hard_chd",
@@ -14,6 +16,7 @@ EXPECTED_CALCULATOR_IDS = {
     "hcm_risk_scd",
     "khorana",
     "lmna_risk_vta",
+    "pesi",
     "pln_risk",
     "prevent_cvd_base10y",
     "qrisk3",
@@ -22,8 +25,10 @@ EXPECTED_CALCULATOR_IDS = {
     "score2",
     "score2_diabetes",
     "score2_op",
+    "precise_dapt",
     "smart",
     "smart2",
+    "spesi",
 }
 
 
