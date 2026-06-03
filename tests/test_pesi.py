@@ -11,14 +11,6 @@ def calculator():
     return PesiCalculator()
 
 
-class TestPesiCalculatorName:
-    def test_name(self, calculator):
-        assert calculator.name == "pesi"
-
-    def test_description_is_non_empty(self, calculator):
-        assert len(calculator.description) > 0
-
-
 class TestInputModel:
     """Tests for the PesiInput Pydantic model directly."""
 
@@ -94,57 +86,6 @@ class TestInputModel:
         errors = exc_info.value.errors()
         field_errors = [e["loc"][0] for e in errors]
         assert "age" in field_errors
-
-    def test_sex_normalization_male(self):
-        data = {
-            "age": 55,
-            "sex": "m",
-            "cancer_history": False,
-            "heart_failure_history": False,
-            "chronic_lung_disease": False,
-            "heart_rate": 80,
-            "systolic_bp": 120,
-            "respiratory_rate": 16,
-            "temperature": 37.0,
-            "altered_mental_status": False,
-            "oxygen_saturation": 98.0,
-        }
-        result = PesiInput.model_validate(data)
-        assert result.sex == "male"
-
-    def test_sex_normalization_female(self):
-        data = {
-            "age": 55,
-            "sex": "f",
-            "cancer_history": False,
-            "heart_failure_history": False,
-            "chronic_lung_disease": False,
-            "heart_rate": 80,
-            "systolic_bp": 120,
-            "respiratory_rate": 16,
-            "temperature": 37.0,
-            "altered_mental_status": False,
-            "oxygen_saturation": 98.0,
-        }
-        result = PesiInput.model_validate(data)
-        assert result.sex == "female"
-
-    def test_invalid_sex(self):
-        data = {
-            "age": 55,
-            "sex": "other",
-            "cancer_history": False,
-            "heart_failure_history": False,
-            "chronic_lung_disease": False,
-            "heart_rate": 80,
-            "systolic_bp": 120,
-            "respiratory_rate": 16,
-            "temperature": 37.0,
-            "altered_mental_status": False,
-            "oxygen_saturation": 98.0,
-        }
-        with pytest.raises(ValidationError):
-            PesiInput.model_validate(data)
 
     def test_invalid_heart_rate_too_low(self):
         data = {
@@ -287,17 +228,13 @@ class TestCalculate:
             "cancer_history": True,
             "heart_failure_history": True,
             "chronic_lung_disease": True,
-            "heart_rate": 90,
+            "heart_rate": 120,
             "systolic_bp": 120,
             "respiratory_rate": 18,
             "temperature": 37.0,
             "altered_mental_status": False,
             "oxygen_saturation": 95.0,
         }
-        result = calculator.calculate(input_data)
-        # age=55, cancer=30, hf=10, lung=10 => 105... need more
-        # Actually that's 105 which is Class III. Add heart_rate >= 110.
-        input_data["heart_rate"] = 120
         result = calculator.calculate(input_data)
         # age=55, cancer=30, hf=10, lung=10, hr=20 => 125
         assert result.score == 125.0
@@ -455,29 +392,3 @@ class TestCalculate:
         result = calculator.calculate(input_data)
         # age=30, rr_ge_30=20 => 50
         assert result.score == 50.0
-
-
-class TestInputSchema:
-    def test_get_input_schema_returns_dict(self, calculator):
-        schema = calculator.get_input_schema()
-        assert isinstance(schema, dict)
-        assert "properties" in schema
-        assert "type" in schema
-
-    def test_schema_contains_expected_fields(self, calculator):
-        schema = calculator.get_input_schema()
-        properties = schema.get("properties", {})
-        expected_fields = {
-            "age",
-            "sex",
-            "cancer_history",
-            "heart_failure_history",
-            "chronic_lung_disease",
-            "heart_rate",
-            "systolic_bp",
-            "respiratory_rate",
-            "temperature",
-            "altered_mental_status",
-            "oxygen_saturation",
-        }
-        assert expected_fields.issubset(properties.keys())

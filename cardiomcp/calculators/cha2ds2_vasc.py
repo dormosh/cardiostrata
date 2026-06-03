@@ -95,7 +95,7 @@ class Cha2ds2VascCalculator(BaseCalculator[Cha2ds2VascInput]):
             score += 1
 
         # Determine risk level and recommendation
-        risk_level = self._get_risk_level(score, validated_input.sex)  # type: ignore[arg-type]
+        risk_level = self._get_risk_level(score, validated_input=validated_input)
 
         return CalculatorResult(
             score=score,
@@ -103,9 +103,10 @@ class Cha2ds2VascCalculator(BaseCalculator[Cha2ds2VascInput]):
             risk_level=risk_level,
         )
 
-    @staticmethod
-    def _get_risk_level(score: float, sex: Literal["male", "female"]) -> str:
+    def _get_risk_level(self, score: float, *, validated_input: Cha2ds2VascInput | None = None) -> str:
         """Determine risk level based on score and sex."""
+        assert validated_input is not None
+        sex = validated_input.sex
         if sex == "male":
             if score == 0:
                 return "low"

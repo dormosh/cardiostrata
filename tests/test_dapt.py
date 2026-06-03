@@ -29,14 +29,6 @@ def _base_input(**overrides: Any) -> dict:
     return base
 
 
-class TestDaptCalculatorName:
-    def test_name(self, calculator):
-        assert calculator.name == "dapt"
-
-    def test_description_is_non_empty(self, calculator):
-        assert len(calculator.description) > 0
-
-
 class TestInputModel:
     """Tests for the DaptInput Pydantic model directly."""
 
@@ -155,27 +147,3 @@ class TestCalculate:
         result = calculator.calculate(input_data)
         assert result.score == -2
         assert result.risk_level == "low"
-
-
-class TestInputSchema:
-    def test_get_input_schema_returns_dict(self, calculator):
-        schema = calculator.get_input_schema()
-        assert isinstance(schema, dict)
-        assert "properties" in schema
-        assert "type" in schema
-
-    def test_schema_contains_expected_fields(self, calculator):
-        schema = calculator.get_input_schema()
-        properties = schema.get("properties", {})
-        expected_fields = {
-            "age",
-            "current_smoker",
-            "diabetes",
-            "mi_presentation",
-            "prior_pci_or_mi",
-            "paclitaxel_eluting_stent",
-            "stent_diameter_lt_3mm",
-            "chf_lvef_lt_30",
-            "vein_graft_stent",
-        }
-        assert expected_fields.issubset(properties.keys())

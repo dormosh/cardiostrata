@@ -301,20 +301,20 @@ class TestPlnRiskCalculate:
 
 class TestGetRiskLevel:
     def test_low_risk(self, calculator):
-        assert calculator._get_risk_level(1.0) == "low"
-        assert calculator._get_risk_level(4.9) == "low"
+        assert calculator._get_risk_level(1.0, validated_input=None) == "low"
+        assert calculator._get_risk_level(4.9, validated_input=None) == "low"
 
     def test_intermediate_risk(self, calculator):
-        assert calculator._get_risk_level(5.0) == "intermediate"
-        assert calculator._get_risk_level(10.0) == "intermediate"
-        assert calculator._get_risk_level(15.0) == "intermediate"
+        assert calculator._get_risk_level(5.0, validated_input=None) == "intermediate"
+        assert calculator._get_risk_level(10.0, validated_input=None) == "intermediate"
+        assert calculator._get_risk_level(15.0, validated_input=None) == "intermediate"
 
     def test_high_risk(self, calculator):
-        assert calculator._get_risk_level(15.1) == "high"
-        assert calculator._get_risk_level(30.0) == "high"
+        assert calculator._get_risk_level(15.1, validated_input=None) == "high"
+        assert calculator._get_risk_level(30.0, validated_input=None) == "high"
 
     def test_boundary_exact_5(self, calculator):
-        assert calculator._get_risk_level(5.0) == "intermediate"
+        assert calculator._get_risk_level(5.0, validated_input=None) == "intermediate"
 
     def test_boundary_exact_15(self, calculator):
-        assert calculator._get_risk_level(15.0) == "intermediate"
+        assert calculator._get_risk_level(15.0, validated_input=None) == "intermediate"

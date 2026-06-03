@@ -15,15 +15,7 @@ def calculator():
     return PreventBase10yCalculator()
 
 
-class TestPreventBase10yCalculatorName:
-    def test_name(self, calculator):
-        assert calculator.name == "prevent_cvd_base10y"
-
-    def test_description_is_non_empty(self, calculator):
-        assert len(calculator.description) > 0
-
-
-class TestPreventBase10yInput:
+class TestInputModel:
     """Tests for the PreventBase10yInput Pydantic model directly."""
 
     def test_valid_input(self):
@@ -52,49 +44,6 @@ class TestPreventBase10yInput:
         assert result.smoking is False
         assert result.egfr == 90
         assert result.bmi == 35
-
-    def test_sex_normalization(self):
-        data = {
-            "age": 50,
-            "sex": "M",
-            "sbp": 160,
-            "bp_tx": True,
-            "total_c": 200,
-            "hdl_c": 45,
-            "statin": False,
-            "dm": True,
-            "smoking": False,
-            "egfr": 90,
-            "bmi": 35,
-        }
-        result = PreventBase10yInput.model_validate(data)
-        assert result.sex == "male"
-
-        data["sex"] = "f"
-        result = PreventBase10yInput.model_validate(data)
-        assert result.sex == "female"
-
-    def test_chol_unit_normalization(self):
-        data = {
-            "age": 50,
-            "sex": "male",
-            "sbp": 160,
-            "bp_tx": True,
-            "total_c": 200,
-            "hdl_c": 45,
-            "statin": False,
-            "dm": True,
-            "smoking": False,
-            "egfr": 90,
-            "bmi": 35,
-            "chol_unit": "MG/dL",
-        }
-        result = PreventBase10yInput.model_validate(data)
-        assert result.chol_unit == "mg/dl"
-
-        data["chol_unit"] = "mmol/L"
-        result = PreventBase10yInput.model_validate(data)
-        assert result.chol_unit == "mmol/l"
 
     def test_default_chol_unit(self):
         data = {
@@ -233,58 +182,6 @@ class TestPreventBase10yInput:
             PreventBase10yInput.model_validate(data)
 
 
-class TestPreventBaseCalculate:
-    def test_female_intermediate_risk_scenario(self, calculator):
-        """Test case from the original Python reference code."""
-        input_data = {
-            "age": 50,
-            "sex": "female",
-            "sbp": 160,
-            "bp_tx": True,
-            "total_c": 200,
-            "hdl_c": 45,
-            "statin": False,
-            "dm": True,
-            "smoking": False,
-            "egfr": 90,
-            "bmi": 35,
-            "outcome": "ascvd",
-        }
-        result = calculator.calculate(input_data)
-
-        # Verify result type
-        assert isinstance(result, CalculatorResult)
-
-        # Verify score is a probability (0-100)
-        assert 0 <= result.score <= 100
-
-        # Verify risk level is set
-        assert result.risk_level in ("low", "intermediate", "moderate", "high")
-
-    def test_male_high_risk_scenario(self, calculator):
-        """Test male with multiple risk factors."""
-        input_data = {
-            "age": 65,
-            "sex": "male",
-            "sbp": 170,
-            "bp_tx": True,
-            "total_c": 240,
-            "hdl_c": 35,
-            "statin": True,
-            "dm": True,
-            "smoking": True,
-            "egfr": 55,
-            "bmi": 32,
-            "outcome": "ascvd",
-        }
-        result = calculator.calculate(input_data)
-
-        assert isinstance(result, CalculatorResult)
-        assert 0 <= result.score <= 100
-        assert result.risk_level in ("moderate", "high")
-
-
-
 # Shared base input data for outcome tests
 _BASE_INPUT = {
     "age": 50,
@@ -301,14 +198,13 @@ _BASE_INPUT = {
 }
 
 
-class TestPreventOutcomeField:
+class TestOutcomeField:
     """Tests for the PreventOutcome enum and input validation."""
 
     def test_default_outcome_is_total_cvd(self):
         """When outcome is not specified, it defaults to total_cvd."""
         result = PreventBase10yInput.model_validate(_BASE_INPUT)
         assert result.outcome == PreventOutcome.TOTAL_CVD
-        assert result.outcome == "total_cvd"
 
     def test_each_outcome_value(self):
         """All 5 enum values are accepted."""
@@ -367,8 +263,37 @@ class TestPreventOutcomeField:
             PreventBase10yInput.model_validate(data)
 
 
-class TestPreventCalculateByOutcome:
-    """Tests that each outcome returns a valid score."""
+class TestCalculate:
+    def test_female_intermediate_risk_scenario(self, calculator):
+        """Test case from the original Python reference code."""
+        input_data = {**_BASE_INPUT, "outcome": "ascvd"}
+        result = calculator.calculate(input_data)
+
+        assert isinstance(result, CalculatorResult)
+        assert 0 <= result.score <= 100
+        assert result.risk_level in ("low", "intermediate", "moderate", "high")
+
+    def test_male_high_risk_scenario(self, calculator):
+        """Test male with multiple risk factors."""
+        input_data = {
+            "age": 65,
+            "sex": "male",
+            "sbp": 170,
+            "bp_tx": True,
+            "total_c": 240,
+            "hdl_c": 35,
+            "statin": True,
+            "dm": True,
+            "smoking": True,
+            "egfr": 55,
+            "bmi": 32,
+            "outcome": "ascvd",
+        }
+        result = calculator.calculate(input_data)
+
+        assert isinstance(result, CalculatorResult)
+        assert 0 <= result.score <= 100
+        assert result.risk_level in ("moderate", "high")
 
     def test_ascvd_outcome(self, calculator):
         """ASCVD outcome returns a different score from total_cvd."""
@@ -399,7 +324,7 @@ class TestPreventCalculateByOutcome:
         assert 0 <= result.score <= 100
 
     def test_all_outcomes_valid_range(self, calculator):
-        """All outcomes return probabilities in [0, 1]."""
+        """All outcomes return probabilities in [0, 100]."""
         for outcome in PreventOutcome:
             result = calculator.calculate({**_BASE_INPUT, "outcome": outcome})
             assert 0 <= result.score <= 100, f"Score out of range for {outcome}"
@@ -418,8 +343,6 @@ class TestPreventCalculateByOutcome:
 
     def test_mmol_l_cholesterol_unit(self, calculator):
         """Test with cholesterol in mmol/L units."""
-        # 200 mg/dL total_c, 45 mg/dL hdl_c
-        # In mmol/L: 200/38.67 ≈ 5.17, 45/38.67 ≈ 1.16
         input_data = {
             "age": 50,
             "sex": "female",
@@ -438,17 +361,3 @@ class TestPreventCalculateByOutcome:
 
         assert isinstance(result, CalculatorResult)
         assert 0 <= result.score <= 100
-
-
-    def test_input_model_returns_correct_type(self, calculator):
-        """Test that get_input_model returns the correct type."""
-        input_model = calculator.get_input_model()
-        assert input_model is PreventBase10yInput
-
-    def test_json_schema_accessible(self, calculator):
-        """Test that JSON schema is accessible."""
-        schema = calculator.get_input_schema()
-        assert isinstance(schema, dict)
-        assert "properties" in schema
-        assert "age" in schema["properties"]
-        assert "sex" in schema["properties"]

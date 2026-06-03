@@ -46,8 +46,8 @@ def test_get_calculator_schema_unknown_id_raises_value_error():
 def test_calculate_success_returns_typed_result():
     result = calculate("cha2ds2_vasc", BASE_CHA2DS2_VASC_INPUT)
 
-    assert result.score >= 0
-    assert result.score_type == "points"
+    assert result["score"] >= 0
+    assert result["score_type"] == "points"
 
 
 def test_calculate_validation_error_is_wrapped_with_calculator_context():

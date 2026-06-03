@@ -195,7 +195,7 @@ class Smart2Calculator(BaseCalculator[Smart2Input]):
         risk_percent = risk * 100
 
         # Determine risk level (Placeholder as thresholds are not provided)
-        risk_level = self._get_risk_level(risk_percent)
+        risk_level = self._get_risk_level(risk_percent, validated_input=validated_input)
 
         return CalculatorResult(
             score=round(risk_percent, 2),
@@ -203,11 +203,9 @@ class Smart2Calculator(BaseCalculator[Smart2Input]):
             risk_level=risk_level,
         )
 
-    @staticmethod
-    def _get_risk_level(risk_percent: float) -> str:
+    def _get_risk_level(self, score: float, *, validated_input: Smart2Input | None = None) -> str:
         """Determine risk level based on risk percentage.
 
         Note: Thresholds for SMART2 were not provided in the specification.
-        return SMART2 Paper
         """
-        return "Implement thresholds based on clinical guidelines or data distribution."
+        return "Not available"

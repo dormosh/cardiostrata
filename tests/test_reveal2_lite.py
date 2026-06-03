@@ -471,25 +471,29 @@ class TestCalculate:
 class TestGetRiskLevel:
     """Tests for _get_risk_level static method."""
 
-    def test_low_risk(self):
-        assert Reveal2LiteCalculator._get_risk_level(1.0) == "low"
-        assert Reveal2LiteCalculator._get_risk_level(5.0) == "low"
+    @pytest.fixture
+    def calc(self):
+        return Reveal2LiteCalculator()
 
-    def test_intermediate_risk(self):
-        assert Reveal2LiteCalculator._get_risk_level(6.0) == "intermediate"
-        assert Reveal2LiteCalculator._get_risk_level(7.0) == "intermediate"
+    def test_low_risk(self, calc):
+        assert calc._get_risk_level(1.0, validated_input=None) == "low"
+        assert calc._get_risk_level(5.0, validated_input=None) == "low"
 
-    def test_high_risk(self):
-        assert Reveal2LiteCalculator._get_risk_level(8.0) == "high"
-        assert Reveal2LiteCalculator._get_risk_level(14.0) == "high"
+    def test_intermediate_risk(self, calc):
+        assert calc._get_risk_level(6.0, validated_input=None) == "intermediate"
+        assert calc._get_risk_level(7.0, validated_input=None) == "intermediate"
 
-    def test_boundary_low_to_intermediate(self):
-        assert Reveal2LiteCalculator._get_risk_level(5.0) == "low"
-        assert Reveal2LiteCalculator._get_risk_level(6.0) == "intermediate"
+    def test_high_risk(self, calc):
+        assert calc._get_risk_level(8.0, validated_input=None) == "high"
+        assert calc._get_risk_level(14.0, validated_input=None) == "high"
 
-    def test_boundary_intermediate_to_high(self):
-        assert Reveal2LiteCalculator._get_risk_level(7.0) == "intermediate"
-        assert Reveal2LiteCalculator._get_risk_level(8.0) == "high"
+    def test_boundary_low_to_intermediate(self, calc):
+        assert calc._get_risk_level(5.0, validated_input=None) == "low"
+        assert calc._get_risk_level(6.0, validated_input=None) == "intermediate"
+
+    def test_boundary_intermediate_to_high(self, calc):
+        assert calc._get_risk_level(7.0, validated_input=None) == "intermediate"
+        assert calc._get_risk_level(8.0, validated_input=None) == "high"
 
 
 class TestCalculatorMetadata:

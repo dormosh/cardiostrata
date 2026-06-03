@@ -260,7 +260,7 @@ class QRISK3Calculator(BaseCalculator[QRISK3Input]):
             risk_pct = self._cvd_male_raw(validated_input, survivor_10)
 
         # Determine risk level based on NICE guideline thresholds
-        risk_level = self._get_risk_level(risk_pct)
+        risk_level = self._get_risk_level(risk_pct, validated_input=validated_input)
 
         return CalculatorResult(
             score=round(risk_pct, 2),
@@ -483,15 +483,14 @@ class QRISK3Calculator(BaseCalculator[QRISK3Input]):
         score = 100.0 * (1 - math.pow(surv, math.exp(a)))
         return score
 
-    @staticmethod
-    def _get_risk_level(risk_percent: float) -> str:
+    def _get_risk_level(self, score: float, *, validated_input: QRISK3Input | None = None) -> str:
         """Determine risk level based on QRISK3 risk percentage.
 
         Uses NICE guideline thresholds for cardiovascular disease risk.
         """
-        if risk_percent >= 10.0:
+        if score >= 10.0:
             return "high"
-        elif risk_percent >= 5.0:
+        elif score >= 5.0:
             return "moderate"
         else:
             return "low"

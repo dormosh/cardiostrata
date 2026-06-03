@@ -149,7 +149,7 @@ class LmnaRiskVtaCalculator(BaseCalculator[LmnaRiskVtaInput]):
         risk_percentage = risk_5yr * 100.0
 
         # Determine risk level
-        risk_level = self._get_risk_level(risk_percentage)
+        risk_level = self._get_risk_level(risk_percentage, validated_input=validated_input)
 
         return CalculatorResult(
             score=round(risk_percentage, 2),
@@ -157,8 +157,7 @@ class LmnaRiskVtaCalculator(BaseCalculator[LmnaRiskVtaInput]):
             risk_level=risk_level,
         )
 
-    @staticmethod
-    def _get_risk_level(risk_percentage: float) -> str:
+    def _get_risk_level(self, score: float, *, validated_input: LmnaRiskVtaInput | None = None) -> str:
         """Determine risk level based on 5-year VTA risk percentage.
 
         Risk categories for ICD implantation consideration in laminopathies:
@@ -166,9 +165,9 @@ class LmnaRiskVtaCalculator(BaseCalculator[LmnaRiskVtaInput]):
         - Intermediate risk (5-15%): ICD may be considered
         - High risk (>15%): ICD should be considered
         """
-        if risk_percentage < 5.0:
+        if score < 5.0:
             return "low"
-        elif risk_percentage <= 15.0:
+        elif score <= 15.0:
             return "intermediate"
         else:
             return "high"

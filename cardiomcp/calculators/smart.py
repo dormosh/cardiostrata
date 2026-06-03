@@ -158,7 +158,7 @@ class SmartCalculator(BaseCalculator[SmartInput]):
         # Clamp to valid range
         risk_percent = max(0.0, min(100.0, risk_percent))
 
-        risk_level = self._get_risk_level(risk_percent)
+        risk_level = self._get_risk_level(risk_percent, validated_input=validated_input)
 
         return CalculatorResult(
             score=round(risk_percent, 2),
@@ -166,10 +166,9 @@ class SmartCalculator(BaseCalculator[SmartInput]):
             risk_level=risk_level,
         )
 
-    @staticmethod
-    def _get_risk_level(risk_percent: float) -> str:
+    def _get_risk_level(self, score: float, *, validated_input: SmartInput | None = None) -> str:
         """Determine risk level based on risk percentage.
 
         Note: Thresholds for SMART were not provided in the original publication.
         """
-        return "Implement thresholds based on clinical guidelines or data distribution."
+        return "Not available"

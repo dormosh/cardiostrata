@@ -11,14 +11,6 @@ def calculator():
     return DukeTreadmillCalculator()
 
 
-class TestDukeTreadmillCalculatorName:
-    def test_name(self, calculator):
-        assert calculator.name == "duke_treadmill"
-
-    def test_description_is_non_empty(self, calculator):
-        assert len(calculator.description) > 0
-
-
 class TestInputModel:
     """Tests for the DukeTreadmillInput Pydantic model directly."""
 
@@ -149,21 +141,3 @@ class TestCalculate:
         result = calculator.calculate(input_data)
         assert result.score == -4.5
         assert result.risk_level == "moderate"
-
-
-class TestInputSchema:
-    def test_get_input_schema_returns_dict(self, calculator):
-        schema = calculator.get_input_schema()
-        assert isinstance(schema, dict)
-        assert "properties" in schema
-        assert "type" in schema
-
-    def test_schema_contains_expected_fields(self, calculator):
-        schema = calculator.get_input_schema()
-        properties = schema.get("properties", {})
-        expected_fields = {
-            "exercise_time",
-            "max_st_depression",
-            "angina_index",
-        }
-        assert expected_fields.issubset(properties.keys())

@@ -183,11 +183,10 @@ class KhoranaCalculator(BaseCalculator[KhoranaInput]):
         return CalculatorResult(
             score=score,
             score_type=self.score_unit,
-            risk_level=self._get_risk_level(score),
+            risk_level=self._get_risk_level(score, validated_input=validated_input),
         )
 
-    @staticmethod
-    def _get_risk_level(score: float) -> str:
+    def _get_risk_level(self, score: float, *, validated_input: KhoranaInput | None = None) -> str:
         """Determine risk level based on Khorana score.
 
         Risk Groups:

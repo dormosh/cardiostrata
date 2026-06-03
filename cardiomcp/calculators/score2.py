@@ -215,7 +215,7 @@ class SCORE2Calculator(BaseCalculator[Score2Input]):
         # DETERMINE RISK LEVEL
         # =====================================================
         risk_percent = recalibrated_risk * 100
-        risk_level = self._get_risk_level(validated_input.age, risk_percent)
+        risk_level = self._get_risk_level(risk_percent, validated_input=validated_input)
 
         return CalculatorResult(
             score=round(risk_percent, 2),
@@ -223,11 +223,7 @@ class SCORE2Calculator(BaseCalculator[Score2Input]):
             risk_level=risk_level,
         )
 
-    @staticmethod
-    def _get_risk_level(
-        age: float,
-        risk_percent: float,
-    ) -> str:
+    def _get_risk_level(self, score: float, *, validated_input: Score2Input | None = None) -> str:
         """Determine risk level based on patient age and SCORE2 risk percentage.
 
         Risk categories per ESC 2021 guidelines:
@@ -242,17 +238,19 @@ class SCORE2Calculator(BaseCalculator[Score2Input]):
         - High risk: 5% to <10%
         - Very high risk: ≥10%
         """
+        assert validated_input is not None
+        age = validated_input.age
         if age < 50:
-            if risk_percent >= 7.5:
+            if score >= 7.5:
                 return "very high"
-            elif risk_percent >= 2.5:
+            elif score >= 2.5:
                 return "high"
             else:
                 return "low to moderate"
         else:  # age 50-69
-            if risk_percent >= 10.0:
+            if score >= 10.0:
                 return "very high"
-            elif risk_percent >= 5.0:
+            elif score >= 5.0:
                 return "high"
             else:
                 return "low to moderate"

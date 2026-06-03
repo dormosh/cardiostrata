@@ -214,7 +214,7 @@ class Reveal2Calculator(BaseCalculator[Reveal2Input]):
         if validated_input.pvr_lt_5:
             score -= 1
 
-        risk_level = self._get_risk_level(score)
+        risk_level = self._get_risk_level(score, validated_input=validated_input)
 
         return CalculatorResult(
             score=score,
@@ -222,8 +222,7 @@ class Reveal2Calculator(BaseCalculator[Reveal2Input]):
             risk_level=risk_level,
         )
 
-    @staticmethod
-    def _get_risk_level(score: float) -> str:
+    def _get_risk_level(self, score: float, *, validated_input: Reveal2Input | None = None) -> str:
         """Determine risk level based on REVEAL 2.0 score.
 
         Low risk: <= 6 (12-month mortality < 2.6%)

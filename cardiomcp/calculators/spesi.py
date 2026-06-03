@@ -83,10 +83,17 @@ class SpesiiCalculator(BaseCalculator[SpesiiInput]):
             score += _SPESI_COEFFS["oxygen_saturation_lt_90"]
 
         # Determine risk level
-        risk_level = "low" if score == 0 else "high"
+        risk_level = self._get_risk_level(score, validated_input=validated_input)
 
         return CalculatorResult(
             score=float(score),
             score_type=self.score_unit,
             risk_level=risk_level,
         )
+
+    def _get_risk_level(self, score: float, *, validated_input: SpesiiInput | None = None) -> str:
+        """Determine risk level based on sPESI score.
+
+        sPESI: 0 = low risk, >=1 = high risk.
+        """
+        return "low" if score == 0 else "high"

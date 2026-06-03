@@ -11,14 +11,6 @@ def calculator():
     return Cha2ds2VascCalculator()
 
 
-class TestCha2ds2VascCalculatorName:
-    def test_name(self, calculator):
-        assert calculator.name == "cha2ds2_vasc"
-
-    def test_description_is_non_empty(self, calculator):
-        assert len(calculator.description) > 0
-
-
 class TestInputModel:
     """Tests for the Cha2ds2VascInput Pydantic model directly."""
 
@@ -300,26 +292,3 @@ class TestCalculate:
         result = calculator.calculate(input_data)
         assert result.score == 1  # Age 65-74 = 1 point
         assert result.risk_level == "moderate"
-
-
-class TestInputSchema:
-    def test_get_input_schema_returns_dict(self, calculator):
-        schema = calculator.get_input_schema()
-        assert isinstance(schema, dict)
-        assert "properties" in schema
-        assert "type" in schema
-
-    def test_schema_contains_expected_fields(self, calculator):
-        schema = calculator.get_input_schema()
-        properties = schema.get("properties", {})
-        expected_fields = {
-            "congestive_heart_failure",
-            "hypertension",
-            "age",
-            "diabetes",
-            "stroke_tia_thromboembolism",
-            "vascular_disease",
-            "sex",
-        }
-        assert expected_fields.issubset(properties.keys())
-

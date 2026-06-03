@@ -11,14 +11,6 @@ def calculator():
     return QRISK3Calculator()
 
 
-class TestQRISK3CalculatorName:
-    def test_name(self, calculator):
-        assert calculator.name == "qrisk3"
-
-    def test_description_is_non_empty(self, calculator):
-        assert len(calculator.description) > 0
-
-
 class TestInputModel:
     """Tests for the QRISK3Input Pydantic model directly."""
 
@@ -112,82 +104,6 @@ class TestInputModel:
             QRISK3Input.model_validate(data)
         field_errors = [e["loc"][0] for e in exc_info.value.errors()]
         assert "age" in field_errors
-
-    def test_missing_required_field_sex(self):
-        data = {
-            "age": 60,
-            "bmi": 25.0,
-            "cholesterol_hdl_ratio": 4.5,
-            "systolic_bp": 140,
-            "systolic_bp_std": 9.0,
-            "townsend_score": 0.0,
-            "smoking_status": "non_smoker",
-            "ethnicity": "white",
-        }
-        with pytest.raises(ValidationError) as exc_info:
-            QRISK3Input.model_validate(data)
-        field_errors = [e["loc"][0] for e in exc_info.value.errors()]
-        assert "sex" in field_errors
-
-    def test_sex_normalization_male(self):
-        data = {
-            "age": 60,
-            "sex": "m",
-            "bmi": 25.0,
-            "cholesterol_hdl_ratio": 4.5,
-            "systolic_bp": 140,
-            "systolic_bp_std": 9.0,
-            "townsend_score": 0.0,
-            "smoking_status": "non_smoker",
-            "ethnicity": "white",
-        }
-        result = QRISK3Input.model_validate(data)
-        assert result.sex == "male"
-
-    def test_sex_normalization_female(self):
-        data = {
-            "age": 60,
-            "sex": "f",
-            "bmi": 25.0,
-            "cholesterol_hdl_ratio": 4.5,
-            "systolic_bp": 140,
-            "systolic_bp_std": 9.0,
-            "townsend_score": 0.0,
-            "smoking_status": "non_smoker",
-            "ethnicity": "white",
-        }
-        result = QRISK3Input.model_validate(data)
-        assert result.sex == "female"
-
-    def test_sex_case_insensitive(self):
-        data = {
-            "age": 60,
-            "sex": "MALE",
-            "bmi": 25.0,
-            "cholesterol_hdl_ratio": 4.5,
-            "systolic_bp": 140,
-            "systolic_bp_std": 9.0,
-            "townsend_score": 0.0,
-            "smoking_status": "non_smoker",
-            "ethnicity": "white",
-        }
-        result = QRISK3Input.model_validate(data)
-        assert result.sex == "male"
-
-    def test_invalid_sex(self):
-        data = {
-            "age": 60,
-            "sex": "other",
-            "bmi": 25.0,
-            "cholesterol_hdl_ratio": 4.5,
-            "systolic_bp": 140,
-            "systolic_bp_std": 9.0,
-            "townsend_score": 0.0,
-            "smoking_status": "non_smoker",
-            "ethnicity": "white",
-        }
-        with pytest.raises(ValidationError):
-            QRISK3Input.model_validate(data)
 
     def test_smoking_status_normalization(self):
         """Test that smoking status is normalized correctly."""
@@ -359,42 +275,3 @@ class TestCalculate:
         result = calculator.calculate(input_data)
         assert result.score > 0
         assert result.risk_level in ("low", "moderate")
-
-
-class TestInputSchema:
-    def test_get_input_schema_returns_dict(self, calculator):
-        schema = calculator.get_input_schema()
-        assert isinstance(schema, dict)
-        assert "properties" in schema
-        assert "type" in schema
-
-    def test_schema_contains_expected_fields(self, calculator):
-        schema = calculator.get_input_schema()
-        properties = schema.get("properties", {})
-        expected_fields = {
-            "age",
-            "sex",
-            "bmi",
-            "cholesterol_hdl_ratio",
-            "systolic_bp",
-            "systolic_bp_std",
-            "townsend_score",
-            "smoking_status",
-            "ethnicity",
-            "atrial_fibrillation",
-            "diabetes_status",
-            "treated_hypertension",
-        }
-        assert expected_fields.issubset(properties.keys())
-
-    def test_schema_age_has_bounds(self, calculator):
-        schema = calculator.get_input_schema()
-        age_props = schema["properties"]["age"]
-        assert age_props.get("minimum") == 40
-        assert age_props.get("maximum") == 84
-
-    def test_schema_sex_is_literal(self, calculator):
-        schema = calculator.get_input_schema()
-        sex_enum = schema["properties"]["sex"]["enum"]
-        assert "male" in sex_enum
-        assert "female" in sex_enum

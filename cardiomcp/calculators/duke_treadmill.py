@@ -62,7 +62,7 @@ class DukeTreadmillCalculator(BaseCalculator[DukeTreadmillInput]):
         )
         score = round(score, 1)
 
-        risk_level = self._get_risk_level(score)
+        risk_level = self._get_risk_level(score, validated_input=validated_input)
 
         return CalculatorResult(
             score=score,
@@ -70,8 +70,7 @@ class DukeTreadmillCalculator(BaseCalculator[DukeTreadmillInput]):
             risk_level=risk_level,
         )
 
-    @staticmethod
-    def _get_risk_level(score: float) -> str:
+    def _get_risk_level(self, score: float, *, validated_input: DukeTreadmillInput | None = None) -> str:
         """Determine risk level based on Duke Treadmill Score."""
         if score >= 5:
             return "low"

@@ -281,7 +281,7 @@ class PreventBase10yCalculator(BaseCalculator[PreventBase10yInput]):
         # Return the selected outcome score
         primary_score = risk_scores[outcome]
 
-        risk_level = self._get_risk_level(primary_score, outcome)
+        risk_level = self._get_risk_level(primary_score, validated_input=validated_input)
 
         return CalculatorResult(
             score=round(primary_score * 100, 2),
@@ -384,8 +384,7 @@ class PreventBase10yCalculator(BaseCalculator[PreventBase10yInput]):
 
         return results
 
-    @staticmethod
-    def _get_risk_level(prob: float, outcome: PreventOutcome) -> str:
+    def _get_risk_level(self, score: float, *, validated_input: PreventBase10yInput | None = None) -> str:
         """Determine risk level based on PREVENT probability thresholds and outcome.
 
         # ASCVD
@@ -395,7 +394,9 @@ class PreventBase10yCalculator(BaseCalculator[PreventBase10yInput]):
             - intermediate: 5% to < 10%
             - high: >= 10%
         """
-        prob_pct = prob * 100
+        assert validated_input is not None
+        outcome = validated_input.outcome
+        prob_pct = score * 100
         
         if outcome == PreventOutcome.ASCVD:
             if prob_pct >= 10.0:
@@ -407,4 +408,4 @@ class PreventBase10yCalculator(BaseCalculator[PreventBase10yInput]):
             else:
                 return "low"
         else:
-            return "Not provided by the original SMART paper. Implement thresholds based on clinical guidelines or data distribution."
+            return "Not available"

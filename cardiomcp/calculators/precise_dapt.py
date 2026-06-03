@@ -114,7 +114,7 @@ class PreciseDaptCalculator(BaseCalculator[PreciseDaptInput]):
         if validated_input.prior_spontaneous_bleeding:
             score += _PRIOR_BLEEDING_POINTS
 
-        risk_level = self._get_risk_level(score)
+        risk_level = self._get_risk_level(score, validated_input=validated_input)
 
         return CalculatorResult(
             score=score,
@@ -122,8 +122,7 @@ class PreciseDaptCalculator(BaseCalculator[PreciseDaptInput]):
             risk_level=risk_level,
         )
 
-    @staticmethod
-    def _get_risk_level(score: float) -> str:
+    def _get_risk_level(self, score: float, *, validated_input: PreciseDaptInput | None = None) -> str:
         """Determine risk level based on PRECISE-DAPT Score."""
         if score >= 25:
             return "high_bleeding_risk"

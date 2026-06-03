@@ -137,6 +137,11 @@ class PesiCalculator(BaseCalculator[PesiInput]):
             risk_level=risk_level,
         )
 
+    def _get_risk_level(self, score: float, *, validated_input: PesiInput | None = None) -> str:
+        """Determine risk level based on PESI score via risk class mapping."""
+        risk_class = self._get_risk_class(score)
+        return _PESI_RISK_LEVEL_MAP[risk_class]
+
     @staticmethod
     def _get_risk_class(score: float) -> str:
         """Determine PESI risk class based on score."""

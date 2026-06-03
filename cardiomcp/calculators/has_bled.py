@@ -116,7 +116,7 @@ class HasBledCalculator(BaseCalculator[HasBledInput]):
             score += 1
 
         # Determine risk level
-        risk_level = self._get_risk_level(score)
+        risk_level = self._get_risk_level(score, validated_input=validated_input)
 
         return CalculatorResult(
             score=score,
@@ -124,8 +124,7 @@ class HasBledCalculator(BaseCalculator[HasBledInput]):
             risk_level=risk_level,
         )
 
-    @staticmethod
-    def _get_risk_level(score: float) -> str:
+    def _get_risk_level(self, score: float, *, validated_input: HasBledInput | None = None) -> str:
         """Determine bleeding risk level based on HAS-BLED score."""
         if score <= 1:
             return "low"

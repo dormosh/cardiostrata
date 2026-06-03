@@ -281,7 +281,7 @@ class SCORE2OPCalculator(BaseCalculator[Score2OPInput]):
 
         # Clamp to [0, 100]
         calibrated_risk_percent = max(0.0, min(100.0, calibrated_risk_percent))
-        risk_level = self._get_risk_level(calibrated_risk_percent)
+        risk_level = self._get_risk_level(calibrated_risk_percent, validated_input=validated_input)
 
         # --- Risk category ---
         if calibrated_risk_percent < 7.5:
@@ -297,10 +297,7 @@ class SCORE2OPCalculator(BaseCalculator[Score2OPInput]):
             risk_level=risk_level,
         )
 
-    @staticmethod
-    def _get_risk_level(
-        risk_percent: float,
-    ) -> str:
+    def _get_risk_level(self, score: float, *, validated_input: Score2OPInput | None = None) -> str:
         """Determine risk level based on patient age and SCORE2-OP risk percentage.
 
         Risk categories per ESC 2021 guidelines:
@@ -309,9 +306,9 @@ class SCORE2OPCalculator(BaseCalculator[Score2OPInput]):
         - High risk: 7.5% to <15%
         - Very High risk: ≥15%
         """
-        if risk_percent >= 15.0:
+        if score >= 15.0:
             return "very high"
-        elif risk_percent >= 7.5:
+        elif score >= 7.5:
             return "high"
         else:
             return "low to moderate"

@@ -363,7 +363,7 @@ class EuroscoreIICalculator(BaseCalculator[EuroscoreIIInput]):
         risk_percent = predicted_mortality * 100
 
         # Determine risk level
-        risk_level = self._get_risk_level(risk_percent)
+        risk_level = self._get_risk_level(risk_percent, validated_input=validated_input)
 
         return CalculatorResult(
             score=round(risk_percent, 2),
@@ -371,8 +371,7 @@ class EuroscoreIICalculator(BaseCalculator[EuroscoreIIInput]):
             risk_level=risk_level,
         )
 
-    @staticmethod
-    def _get_risk_level(risk_percent: float) -> str:
+    def _get_risk_level(self, score: float, *, validated_input: EuroscoreIIInput | None = None) -> str:
         """Determine risk level based on the ESC guidelines for the management of valvular heart disease (2025 ESC/EACTS Guidelines, Praz et al. 2025).
         Praz, Fabien, et al. "2025 ESC/EACTS Guidelines for the management of valvular heart disease: Developed by the task force for the management of valvular heart disease of the European Society of Cardiology (ESC) and the European Association for Cardio-Thoracic Surgery (EACTS)." European Heart Journal-Valvular and Structural Heart Disease 1.1 (2025): xwag001.
 
@@ -380,9 +379,9 @@ class EuroscoreIICalculator(BaseCalculator[EuroscoreIIInput]):
         
         """
         # Determine risk category
-        if risk_percent > 8:
+        if score > 8:
             level = "high"
-        elif risk_percent >= 4.0:
+        elif score >= 4.0:
             level = "moderate"
         else:
             level = "low"

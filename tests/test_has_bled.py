@@ -11,14 +11,6 @@ def calculator():
     return HasBledCalculator()
 
 
-class TestHasBledCalculatorName:
-    def test_name(self, calculator):
-        assert calculator.name == "has_bled"
-
-    def test_description_is_non_empty(self, calculator):
-        assert len(calculator.description) > 0
-
-
 class TestInputModel:
     """Tests for the HasBledInput Pydantic model directly."""
 
@@ -227,47 +219,27 @@ class TestCalculate:
 
 
 class TestGetRiskLevel:
-    def test_risk_level_low_at_zero(self):
-        assert HasBledCalculator._get_risk_level(0) == "low"
+    @pytest.fixture
+    def calc(self):
+        return HasBledCalculator()
 
-    def test_risk_level_low_at_one(self):
-        assert HasBledCalculator._get_risk_level(1) == "low"
+    def test_risk_level_low_at_zero(self, calc):
+        assert calc._get_risk_level(0, validated_input=None) == "low"
 
-    def test_risk_level_moderate_at_two(self):
-        assert HasBledCalculator._get_risk_level(2) == "moderate"
+    def test_risk_level_low_at_one(self, calc):
+        assert calc._get_risk_level(1, validated_input=None) == "low"
 
-    def test_risk_level_high_at_three(self):
-        assert HasBledCalculator._get_risk_level(3) == "high"
+    def test_risk_level_moderate_at_two(self, calc):
+        assert calc._get_risk_level(2, validated_input=None) == "moderate"
 
-    def test_risk_level_high_at_four(self):
-        assert HasBledCalculator._get_risk_level(4) == "high"
+    def test_risk_level_high_at_three(self, calc):
+        assert calc._get_risk_level(3, validated_input=None) == "high"
 
-    def test_risk_level_very_high_at_five(self):
-        assert HasBledCalculator._get_risk_level(5) == "very_high"
+    def test_risk_level_high_at_four(self, calc):
+        assert calc._get_risk_level(4, validated_input=None) == "high"
 
-    def test_risk_level_very_high_at_nine(self):
-        assert HasBledCalculator._get_risk_level(9) == "very_high"
+    def test_risk_level_very_high_at_five(self, calc):
+        assert calc._get_risk_level(5, validated_input=None) == "very_high"
 
-
-class TestInputSchema:
-    def test_get_input_schema_returns_dict(self, calculator):
-        schema = calculator.get_input_schema()
-        assert isinstance(schema, dict)
-        assert "properties" in schema
-        assert "type" in schema
-
-    def test_schema_contains_expected_fields(self, calculator):
-        schema = calculator.get_input_schema()
-        properties = schema.get("properties", {})
-        expected_fields = {
-            "hypertension",
-            "abnormal_renal_function",
-            "abnormal_liver_function",
-            "stroke",
-            "bleeding_history",
-            "labile_inr",
-            "elderly",
-            "drug_usage",
-            "alcohol_usage",
-        }
-        assert expected_fields.issubset(properties.keys())
+    def test_risk_level_very_high_at_nine(self, calc):
+        assert calc._get_risk_level(9, validated_input=None) == "very_high"

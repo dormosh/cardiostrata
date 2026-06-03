@@ -169,7 +169,7 @@ class FraminghamHardCHDCalculator(BaseCalculator[FraminghamHardCHDInput]):
         risk_percent = risk_probability * 100.0
 
         # Determine risk level
-        risk_level = self._get_risk_level(risk_percent)
+        risk_level = self._get_risk_level(risk_percent, validated_input=validated_input)
 
         return CalculatorResult(
             score=round(risk_percent, 2),
@@ -177,8 +177,7 @@ class FraminghamHardCHDCalculator(BaseCalculator[FraminghamHardCHDInput]):
             risk_level=risk_level,
         )
 
-    @staticmethod
-    def _get_risk_level(risk_percent: float) -> str:
+    def _get_risk_level(self, score: float, *, validated_input: FraminghamHardCHDInput | None = None) -> str:
         """Determine risk level based on Framingham 10-year hard CHD risk percentage inaccordance with the NCEP ATP III guidelines.
 
         Thresholds:
@@ -186,9 +185,9 @@ class FraminghamHardCHDCalculator(BaseCalculator[FraminghamHardCHDInput]):
             - Moderate: 10-20%
             - High: >= 20%
         """
-        if risk_percent >= 20.0:
+        if score >= 20.0:
             return "high"
-        elif risk_percent >= 10.0:
+        elif score >= 10.0:
             return "moderate"
         else:
             return "low"

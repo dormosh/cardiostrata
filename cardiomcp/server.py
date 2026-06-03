@@ -114,7 +114,7 @@ def calculate(calculator_id: str, parameters: Dict[str, Any]) -> dict[str, Any]:
 
     try:
         result = calc.calculate(parameters)
-        return result
+        return result.model_dump()
     except ValidationError as e:
         raise ValueError(f"Input validation error for calculator '{calculator_id}': {e}") from e
     except Exception as e:

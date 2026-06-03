@@ -351,7 +351,7 @@ class SCORE2DiabetesCalculator(BaseCalculator[Score2DiabetesInput]):
         calibrated_risk_percent = max(0.0, min(100.0, calibrated_risk_percent))
 
         # --- Risk category ---
-        risk_level = self._get_risk_level(calibrated_risk_percent)
+        risk_level = self._get_risk_level(calibrated_risk_percent, validated_input=validated_input)
 
         return CalculatorResult(
             score=round(calibrated_risk_percent, 2),
@@ -359,8 +359,7 @@ class SCORE2DiabetesCalculator(BaseCalculator[Score2DiabetesInput]):
             risk_level=risk_level,
         )
 
-    @staticmethod
-    def _get_risk_level(risk_percent: float) -> str:
+    def _get_risk_level(self, score: float, *, validated_input: Score2DiabetesInput | None = None) -> str:
         """Determine risk level based on SCORE2-Diabetes risk percentage.
 
         Risk categories per ESC 2021 guidelines:
@@ -369,11 +368,11 @@ class SCORE2DiabetesCalculator(BaseCalculator[Score2DiabetesInput]):
         - High risk: 10% to <20%
         - Very high risk: >=20%
         """
-        if risk_percent >= 20.0:
+        if score >= 20.0:
             return "very high"
-        elif risk_percent >= 10.0:
+        elif score >= 10.0:
             return "high"
-        elif risk_percent >= 5.0:
+        elif score >= 5.0:
             return "moderate"
         else:
             return "low"

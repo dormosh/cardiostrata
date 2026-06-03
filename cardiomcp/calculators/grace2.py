@@ -750,11 +750,11 @@ def _calc_one_year_death(i: 'Grace2Input') -> float:
         xbhat_age = _age_xbhat_substituted(i.age)
         xbhat_pulse = _pulse_xbhat_substituted(i.heart_rate)
         xbhat_sbp = _sbp_xbhat_substituted(i.systolic_bp)
-        xbhat_creatine = _creatine_xbhat_substituted(i.renal_failure)
+        xbhat_creatine = _creatine_xbhat_substituted(i.renal_failure or False)
         xbhat_cardiac = _cardiac_xbhat_substituted(i.cardiac_arrest)
         xbhat_enzymes = _enzymes_xbhat_substituted(i.elevated_cardiac_enzymes)
         xbhat_stemi = _stemi_xbhat_substituted(i.st_segment_deviation)
-        xbhat_killip = _killip_xbhat_substituted(i.diuretic_usage)
+        xbhat_killip = _killip_xbhat_substituted(i.diuretic_usage or False)
         s_zero_t = _S_ZERO_T_SUBSTITUTED
     else:
         xbhat_age = _age_xbhat(i.age)
@@ -1029,7 +1029,7 @@ class Grace2Calculator(BaseCalculator[Grace2Input]):
         # Ensure non-negative
         risk_percent = max(0.0, risk_percent)
         
-        risk_level = self._get_risk_level(risk_percent, outcome)
+        risk_level = self._get_risk_level(risk_percent, validated_input=validated_input)
         
         return CalculatorResult(
             score=risk_percent,
@@ -1037,18 +1037,19 @@ class Grace2Calculator(BaseCalculator[Grace2Input]):
             risk_level=risk_level,
         )
 
-    @staticmethod
-    def _get_risk_level(risk_percent: float, outcome: str = "one_year_death") -> str:
+    def _get_risk_level(self, score: float, *, validated_input: Grace2Input | None = None) -> str:
         """Determine risk level based on outcome-specific thresholds."""
+        assert validated_input is not None
+        outcome = validated_input.outcome
         low_thresh, high_thresh = _RISK_LEVEL_THRESHOLDS.get(outcome, (0, 0))
         
         # For outcomes without defined thresholds, default to not providing risk levels
         if low_thresh == 0 and high_thresh == 0:
-            return "Implement thresholds based on clinical guidelines or data distribution."
+            return "Not applicable"
         
-        if risk_percent < low_thresh:
+        if score < low_thresh:
             return "low"
-        elif risk_percent <= high_thresh:
+        elif score <= high_thresh:
             return "intermediate"
         else:
             return "high"

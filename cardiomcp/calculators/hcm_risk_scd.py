@@ -106,7 +106,7 @@ class HcmRiskScdCalculator(BaseCalculator[HcmRiskScdInput]):
         risk_percentage = risk_scd_5yr * 100
 
         # Determine risk level
-        risk_level = self._get_risk_level(risk_percentage)
+        risk_level = self._get_risk_level(risk_percentage, validated_input=validated_input)
 
         return CalculatorResult(
             score=round(risk_percentage, 2),
@@ -114,8 +114,7 @@ class HcmRiskScdCalculator(BaseCalculator[HcmRiskScdInput]):
             risk_level=risk_level,
         )
 
-    @staticmethod
-    def _get_risk_level(risk_percentage: float) -> str:
+    def _get_risk_level(self, score: float, *, validated_input: HcmRiskScdInput | None = None) -> str:
         """Determine risk level based on 5-year SCD risk percentage.
 
         Risk categories:
@@ -123,9 +122,9 @@ class HcmRiskScdCalculator(BaseCalculator[HcmRiskScdInput]):
         - Intermediate risk (4-6%): ICD may be considered
         - High risk (≥6%): ICD should be considered
         """
-        if risk_percentage < 4.0:
+        if score < 4.0:
             return "low"
-        elif risk_percentage < 6.0:
+        elif score < 6.0:
             return "intermediate"
         else:
             return "high"

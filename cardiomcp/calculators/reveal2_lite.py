@@ -134,7 +134,7 @@ class Reveal2LiteCalculator(BaseCalculator[Reveal2LiteInput]):
         # Final score = raw sum + 6
         score = raw_score + 6
 
-        risk_level = self._get_risk_level(score)
+        risk_level = self._get_risk_level(score, validated_input=validated_input)
 
         return CalculatorResult(
             score=score,
@@ -142,8 +142,7 @@ class Reveal2LiteCalculator(BaseCalculator[Reveal2LiteInput]):
             risk_level=risk_level,
         )
 
-    @staticmethod
-    def _get_risk_level(score: float) -> str:
+    def _get_risk_level(self, score: float, *, validated_input: Reveal2LiteInput | None = None) -> str:
         """Determine risk level based on REVEAL Lite 2 score.
 
         Low risk: <= 5

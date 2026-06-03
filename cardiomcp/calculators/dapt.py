@@ -107,7 +107,7 @@ class DaptCalculator(BaseCalculator[DaptInput]):
         if validated_input.vein_graft_stent:
             score += _FEATURE_COEFFS["vein_graft_stent"]
 
-        risk_level = self._get_risk_level(score)
+        risk_level = self._get_risk_level(score, validated_input=validated_input)
 
         return CalculatorResult(
             score=score,
@@ -115,8 +115,7 @@ class DaptCalculator(BaseCalculator[DaptInput]):
             risk_level=risk_level,
         )
 
-    @staticmethod
-    def _get_risk_level(score: int) -> str:
+    def _get_risk_level(self, score: float, *, validated_input: DaptInput | None = None) -> str:
         """Determine risk level based on DAPT Score."""
         if score >= 2:
             return "high"

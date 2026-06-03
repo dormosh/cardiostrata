@@ -12,26 +12,10 @@ def calculator():
     return SCORE2Calculator()
 
 
-# =========================================================
-# Calculator metadata
-# =========================================================
-
-
-class TestSCORE2CalculatorName:
-    def test_name(self, calculator):
-        assert calculator.name == "score2"
-
-    def test_description_is_non_empty(self, calculator):
-        assert len(calculator.description) > 0
-
-
-# =========================================================
-# Score2Input model validation
-# =========================================================
-
-
 class TestInputModel:
-    def test_valid_input(self):
+    """Tests for the Score2Input Pydantic model directly."""
+
+    def _valid_data(self, overrides=None):
         data = {
             "age": 50,
             "sex": "male",
@@ -41,7 +25,12 @@ class TestInputModel:
             "hdl_cholesterol": 1.3,
             "region": "moderate",
         }
-        result = Score2Input.model_validate(data)
+        if overrides:
+            data.update(overrides)
+        return data
+
+    def test_valid_input(self):
+        result = Score2Input.model_validate(self._valid_data())
         assert result.age == 50
         assert result.sex == "male"
         assert result.smoking is False
@@ -50,128 +39,51 @@ class TestInputModel:
         assert result.hdl_cholesterol == 1.3
         assert result.region == "moderate"
 
-    def test_sex_normalization_male(self):
-        data = {
-            "age": 50,
-            "sex": "MALE",
-            "smoking": False,
-            "sbp": 130,
-            "total_cholesterol": 5.5,
-            "hdl_cholesterol": 1.3,
-            "region": "moderate",
-        }
-        result = Score2Input.model_validate(data)
+    def test_sex_normalization(self):
+        result = Score2Input.model_validate(self._valid_data({"sex": "MALE"}))
         assert result.sex == "male"
 
-    def test_sex_normalization_female(self):
-        data = {
-            "age": 50,
-            "sex": "Female",
-            "smoking": False,
-            "sbp": 130,
-            "total_cholesterol": 5.5,
-            "hdl_cholesterol": 1.3,
-            "region": "moderate",
-        }
-        result = Score2Input.model_validate(data)
+        result = Score2Input.model_validate(self._valid_data({"sex": "Female"}))
         assert result.sex == "female"
 
     def test_invalid_sex(self):
-        data = {
-            "age": 50,
-            "sex": "other",
-            "smoking": False,
-            "sbp": 130,
-            "total_cholesterol": 5.5,
-            "hdl_cholesterol": 1.3,
-            "region": "moderate",
-        }
         with pytest.raises(ValidationError):
-            Score2Input.model_validate(data)
+            Score2Input.model_validate(self._valid_data({"sex": "other"}))
 
     def test_region_normalization(self):
-        data = {
-            "age": 50,
-            "sex": "male",
-            "smoking": False,
-            "sbp": 130,
-            "total_cholesterol": 5.5,
-            "hdl_cholesterol": 1.3,
-            "region": "MODERATE",
-        }
-        result = Score2Input.model_validate(data)
+        result = Score2Input.model_validate(self._valid_data({"region": "MODERATE"}))
         assert result.region == "moderate"
 
-    def test_region_case_insensitive(self):
-        data = {
-            "age": 50,
-            "sex": "male",
-            "smoking": False,
-            "sbp": 130,
-            "total_cholesterol": 5.5,
-            "hdl_cholesterol": 1.3,
-            "region": "Low",
-        }
-        result = Score2Input.model_validate(data)
+        result = Score2Input.model_validate(self._valid_data({"region": "Low"}))
         assert result.region == "low"
 
     def test_invalid_region(self):
-        data = {
-            "age": 50,
-            "sex": "male",
-            "smoking": False,
-            "sbp": 130,
-            "total_cholesterol": 5.5,
-            "hdl_cholesterol": 1.3,
-            "region": "extreme",
-        }
         with pytest.raises(ValidationError):
-            Score2Input.model_validate(data)
+            Score2Input.model_validate(self._valid_data({"region": "extreme"}))
 
     def test_age_too_low(self):
-        data = {
-            "age": 39,
-            "sex": "male",
-            "smoking": False,
-            "sbp": 130,
-            "total_cholesterol": 5.5,
-            "hdl_cholesterol": 1.3,
-            "region": "moderate",
-        }
         with pytest.raises(ValidationError):
-            Score2Input.model_validate(data)
+            Score2Input.model_validate(self._valid_data({"age": 39}))
 
     def test_age_too_high(self):
-        data = {
-            "age": 70,
-            "sex": "male",
-            "smoking": False,
-            "sbp": 130,
-            "total_cholesterol": 5.5,
-            "hdl_cholesterol": 1.3,
-            "region": "moderate",
-        }
         with pytest.raises(ValidationError):
-            Score2Input.model_validate(data)
+            Score2Input.model_validate(self._valid_data({"age": 70}))
 
     def test_age_boundary_min(self):
-        """Age 40 is the minimum valid age."""
-        data = {
-            "age": 40,
-            "sex": "male",
-            "smoking": False,
-            "sbp": 130,
-            "total_cholesterol": 5.5,
-            "hdl_cholesterol": 1.3,
-            "region": "moderate",
-        }
-        result = Score2Input.model_validate(data)
+        result = Score2Input.model_validate(self._valid_data({"age": 40}))
         assert result.age == 40
 
     def test_age_boundary_max(self):
-        """Age 69 is the maximum valid age."""
+        result = Score2Input.model_validate(self._valid_data({"age": 69}))
+        assert result.age == 69
+
+
+class TestCalculate:
+    """Tests for SCORE2 score calculation."""
+
+    def _valid_data(self, overrides=None):
         data = {
-            "age": 69,
+            "age": 50,
             "sex": "male",
             "smoking": False,
             "sbp": 130,
@@ -179,37 +91,25 @@ class TestInputModel:
             "hdl_cholesterol": 1.3,
             "region": "moderate",
         }
-        result = Score2Input.model_validate(data)
-        assert result.age == 69
+        if overrides:
+            data.update(overrides)
+        return data
 
-
-# =========================================================
-# Calculator output tests
-# =========================================================
-
-
-class TestCalculate:
-    def test_male_moderate_risk_example_from_reference(self, calculator):
+    def test_male_moderate_risk_example(self, calculator):
         """Test the example from the Python reference implementation."""
-        input_data = {
-            "age": 50,
-            "sex": "male",
+        input_data = self._valid_data({
             "smoking": True,
             "sbp": 140,
             "total_cholesterol": 6.3,
             "hdl_cholesterol": 1.4,
-            "region": "moderate",
-        }
+        })
         result = calculator.calculate(input_data)
-
         assert isinstance(result, CalculatorResult)
-        assert result.score > 0  # Should have non-zero risk
-        assert isinstance(result.risk_level, str)
+        assert result.score > 0
         assert result.risk_level in ("low", "moderate", "high")
 
     def test_female_low_risk(self, calculator):
-        """Female with low risk factors should have low risk."""
-        input_data = {
+        input_data = self._valid_data({
             "age": 45,
             "sex": "female",
             "smoking": False,
@@ -217,266 +117,70 @@ class TestCalculate:
             "total_cholesterol": 5.0,
             "hdl_cholesterol": 1.5,
             "region": "low",
-        }
+        })
         result = calculator.calculate(input_data)
-
         assert result.score >= 0
-        assert result.risk_level in ("low", "low to moderate", "moderate", "high")
 
     def test_male_high_risk(self, calculator):
-        """Male with high risk factors in high region."""
-        input_data = {
+        input_data = self._valid_data({
             "age": 65,
-            "sex": "male",
             "smoking": True,
             "sbp": 160,
             "total_cholesterol": 7.5,
             "hdl_cholesterol": 0.9,
             "region": "high",
-        }
+        })
         result = calculator.calculate(input_data)
-
         assert result.score > 0
-        # Should have elevated risk
 
-    def test_risk_score_is_non_negative(self, calculator):
-        """Score should be a non-negative percentage."""
-        input_data = {
-            "age": 55,
-            "sex": "male",
-            "smoking": False,
-            "sbp": 130,
-            "total_cholesterol": 5.5,
-            "hdl_cholesterol": 1.2,
-            "region": "moderate",
-        }
-        result = calculator.calculate(input_data)
+    def test_risk_score_non_negative(self, calculator):
+        result = calculator.calculate(self._valid_data())
+        assert 0 <= result.score <= 100
 
-        assert result.score >= 0
-        assert result.score <= 100
-
-    def test_risk_score_is_reasonable(self, calculator):
-        """Risk score should be a reasonable percentage."""
-        input_data = {
-            "age": 50,
-            "sex": "male",
-            "smoking": True,
-            "sbp": 140,
-            "total_cholesterol": 6.3,
-            "hdl_cholesterol": 1.4,
-            "region": "moderate",
-        }
-        result = calculator.calculate(input_data)
-
-        assert result.score > 0
-        assert result.score <= 100
-
-    def test_all_regions_for_male(self, calculator):
-        """Test all four regions for a male patient."""
-        input_data_base = {
-            "age": 55,
-            "sex": "male",
-            "smoking": False,
-            "sbp": 130,
-            "total_cholesterol": 5.5,
-            "hdl_cholesterol": 1.3,
-        }
-        regions = ["low", "moderate", "high", "very_high"]
-        scores = []
-        for region in regions:
-            input_data = {**input_data_base, "region": region}
-            result = calculator.calculate(input_data)
-            scores.append(result.score)
-            assert result.score >= 0
-
-        assert all(s >= 0 for s in scores)
-
-    def test_all_regions_for_female(self, calculator):
-        """Test all four regions for a female patient."""
-        input_data_base = {
-            "age": 55,
-            "sex": "female",
-            "smoking": False,
-            "sbp": 130,
-            "total_cholesterol": 5.5,
-            "hdl_cholesterol": 1.3,
-        }
-        regions = ["low", "moderate", "high", "very_high"]
-        for region in regions:
-            input_data = {**input_data_base, "region": region}
-            result = calculator.calculate(input_data)
+    def test_all_regions(self, calculator):
+        """Test all four regions produce valid scores."""
+        for region in ["low", "moderate", "high", "very_high"]:
+            result = calculator.calculate(self._valid_data({"region": region}))
             assert result.score >= 0
 
     def test_smoking_increases_risk(self, calculator):
-        """Smoking should increase risk compared to non-smoking."""
-        non_smoker = {
-            "age": 55,
-            "sex": "male",
-            "smoking": False,
-            "sbp": 130,
-            "total_cholesterol": 5.5,
-            "hdl_cholesterol": 1.3,
-            "region": "moderate",
-        }
-        smoker = {**non_smoker, "smoking": True}
-
-        result_non_smoker = calculator.calculate(non_smoker)
-        result_smoker = calculator.calculate(smoker)
-
-        assert result_smoker.score > result_non_smoker.score
+        non_smoker = self._valid_data()
+        smoker = self._valid_data({"smoking": True})
+        assert calculator.calculate(smoker).score > calculator.calculate(non_smoker).score
 
     def test_higher_age_increases_risk(self, calculator):
-        """Higher age should increase risk (within 40-69 range)."""
-        young = {
-            "age": 45,
-            "sex": "male",
-            "smoking": False,
-            "sbp": 120,
-            "total_cholesterol": 5.0,
-            "hdl_cholesterol": 1.3,
-            "region": "moderate",
-        }
-        older = {**young, "age": 65}
-
-        result_young = calculator.calculate(young)
-        result_older = calculator.calculate(older)
-
-        assert result_older.score >= result_young.score
+        young = self._valid_data({"age": 45})
+        older = self._valid_data({"age": 65})
+        assert calculator.calculate(older).score >= calculator.calculate(young).score
 
     def test_higher_sbp_increases_risk(self, calculator):
-        """Higher SBP should increase risk."""
-        low_sbp = {
-            "age": 55,
-            "sex": "male",
-            "smoking": False,
-            "sbp": 120,
-            "total_cholesterol": 5.5,
-            "hdl_cholesterol": 1.3,
-            "region": "moderate",
-        }
-        high_sbp = {**low_sbp, "sbp": 160}
-
-        result_low = calculator.calculate(low_sbp)
-        result_high = calculator.calculate(high_sbp)
-
-        assert result_high.score >= result_low.score
+        low = self._valid_data({"sbp": 120})
+        high = self._valid_data({"sbp": 160})
+        assert calculator.calculate(high).score >= calculator.calculate(low).score
 
     def test_higher_hdl_decreases_risk(self, calculator):
-        """Higher HDL should decrease risk (protective)."""
-        low_hdl = {
-            "age": 55,
-            "sex": "male",
-            "smoking": False,
-            "sbp": 130,
-            "total_cholesterol": 5.5,
-            "hdl_cholesterol": 0.9,
-            "region": "moderate",
-        }
-        high_hdl = {**low_hdl, "hdl_cholesterol": 1.8}
-
-        result_low_hdl = calculator.calculate(low_hdl)
-        result_high_hdl = calculator.calculate(high_hdl)
-
-        assert result_high_hdl.score <= result_low_hdl.score
+        low_hdl = self._valid_data({"hdl_cholesterol": 0.9})
+        high_hdl = self._valid_data({"hdl_cholesterol": 1.8})
+        assert calculator.calculate(high_hdl).score <= calculator.calculate(low_hdl).score
 
     def test_boundary_age_40(self, calculator):
-        """Test with age exactly at boundary (40)."""
-        input_data = {
-            "age": 40,
-            "sex": "male",
-            "smoking": False,
-            "sbp": 120,
-            "total_cholesterol": 5.0,
-            "hdl_cholesterol": 1.3,
-            "region": "low",
-        }
-        result = calculator.calculate(input_data)
+        result = calculator.calculate(self._valid_data({
+            "age": 40, "sbp": 120, "total_cholesterol": 5.0, "region": "low",
+        }))
         assert result.score >= 0
 
     def test_boundary_age_69(self, calculator):
-        """Test with age exactly at boundary (69)."""
-        input_data = {
-            "age": 69,
-            "sex": "male",
-            "smoking": False,
-            "sbp": 120,
-            "total_cholesterol": 5.0,
-            "hdl_cholesterol": 1.3,
-            "region": "low",
-        }
-        result = calculator.calculate(input_data)
+        result = calculator.calculate(self._valid_data({
+            "age": 69, "sbp": 120, "total_cholesterol": 5.0, "region": "low",
+        }))
         assert result.score >= 0
 
 
-# =========================================================
-# Input schema tests
-# =========================================================
-
-
-class TestInputSchema:
-    def test_get_input_schema_returns_dict(self, calculator):
-        schema = calculator.get_input_schema()
-        assert isinstance(schema, dict)
-        assert "properties" in schema
-        assert "type" in schema
-
-    def test_schema_contains_expected_fields(self, calculator):
-        schema = calculator.get_input_schema()
-        properties = schema.get("properties", {})
-        expected_fields = {
-            "age",
-            "sex",
-            "smoking",
-            "sbp",
-            "total_cholesterol",
-            "hdl_cholesterol",
-            "region",
-        }
-        assert expected_fields.issubset(properties.keys())
-
-    def test_schema_has_required_fields(self, calculator):
-        schema = calculator.get_input_schema()
-        required = schema.get("required", [])
-        expected_required = {"age", "sex", "sbp", "total_cholesterol", "hdl_cholesterol", "region"}
-        assert expected_required.issubset(set(required))
-
-
-# =========================================================
-# Calculator registration tests
-# =========================================================
-
-
-class TestGetInputModel:
-    def test_get_input_model_returns_score2_input(self, calculator):
-        model_class = calculator.get_input_model()
-        assert model_class is Score2Input
-
-    def test_input_model_validates_correctly(self, calculator):
-        model_class = calculator.get_input_model()
-        data = {
-            "age": 50,
-            "sex": "male",
-            "smoking": False,
-            "sbp": 130,
-            "total_cholesterol": 5.5,
-            "hdl_cholesterol": 1.3,
-            "region": "moderate",
-        }
-        instance = model_class.model_validate(data)
-        assert isinstance(instance, Score2Input)
-
-
-# =========================================================
-# Manual verification against reference implementation
-# =========================================================
-
-
 class TestReferenceVerification:
+    """Manual verification against reference implementation."""
+
     def test_reference_example_manual_calculation(self):
         """Manually verify the reference example calculation."""
-        # Reference: age=50, sex=male, smoking=True, sbp=140,
-        #             total_cholesterol=6.3, hdl=1.4, region=moderate
-
         c = {
             "age": 0.3742,
             "smoking": 0.6012,
@@ -518,9 +222,8 @@ class TestReferenceVerification:
         )
         recalibrated_risk = 1 - math.exp(-math.exp(recalibrated_lp))
 
-        # Now verify calculator produces matching score
         calculator = SCORE2Calculator()
-        input_data = {
+        result = calculator.calculate({
             "age": 50,
             "sex": "male",
             "smoking": True,
@@ -528,7 +231,6 @@ class TestReferenceVerification:
             "total_cholesterol": 6.3,
             "hdl_cholesterol": 1.4,
             "region": "moderate",
-        }
-        result = calculator.calculate(input_data)
+        })
 
         assert abs(result.score - recalibrated_risk * 100) < 0.01

@@ -116,3 +116,20 @@ class BaseCalculator(ABC, Generic[I]):
     def get_input_model(self) -> type[I]:
         """Return the Pydantic model used for validation."""
         ...
+
+    @abstractmethod
+    def _get_risk_level(self, score: float, *, validated_input: "I | None" = None) -> str:
+        """Determine risk level based on score and optional context from validated input.
+
+        Most calculators only need the score. Some (e.g., CHA2DS2-VASc, SCORE2) need
+        additional fields from the validated input (sex, age, etc.).
+
+        Args:
+            score: The computed risk score.
+            validated_input: The validated input model, available if additional context
+                is needed to determine risk level thresholds. Keyword-only parameter.
+
+        Returns:
+            A string risk level (e.g., 'low', 'moderate', 'high', 'very high').
+        """
+        ...
