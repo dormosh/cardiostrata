@@ -95,7 +95,6 @@ def _normalize_string(v: Any) -> str:
 class EuroscoreIIInput(CalculatorInput):
     """Input model for EuroSCORE II risk calculator.
 
-    All clinical risk factors default to False (assume absent if not provided).
     """
 
     age: float = Field(..., ge=0, description="Patient age in years")

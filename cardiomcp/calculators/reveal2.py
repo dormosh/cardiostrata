@@ -1,6 +1,6 @@
 """REVEAL 2.0 Registry Risk Score calculator for Pulmonary Arterial Hypertension."""
 
-from typing import Any, Dict, Literal, Annotated, Optional
+from typing import Annotated, Any, Literal, Optional
 
 from pydantic import Field, BeforeValidator, model_validator
 

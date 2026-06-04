@@ -106,7 +106,7 @@ class KhoranaInput(CalculatorInput):
     )
 
     receiving_erythropoiesis_stimulating_agent: bool = Field(
-        default=False,
+        ...,
         description=(
             "True if patient is receiving erythropoiesis-stimulating agents "
             "(e.g. epoetin alfa, darbepoetin alfa). Scores 1 point."

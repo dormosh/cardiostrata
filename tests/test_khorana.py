@@ -25,6 +25,7 @@ class TestKhoranaInput:
             hemoglobin_g_dl=12,
             leukocyte_count_x10e9_per_l=8,
             bmi_kg_m2=25,
+            receiving_erythropoiesis_stimulating_agent=False,
         )
         assert input_data.cancer_type == CancerType.STOMACH
         assert input_data.receiving_erythropoiesis_stimulating_agent is False
@@ -50,6 +51,7 @@ class TestKhoranaInput:
             hemoglobin_g_dl=13,
             leukocyte_count_x10e9_per_l=7,
             bmi_kg_m2=22,
+            receiving_erythropoiesis_stimulating_agent=False,
         )
         assert input_data.cancer_type == CancerType.LUNG
 
@@ -61,6 +63,7 @@ class TestKhoranaInput:
             hemoglobin_g_dl=13,
             leukocyte_count_x10e9_per_l=7,
             bmi_kg_m2=22,
+            receiving_erythropoiesis_stimulating_agent=False,
         )
         assert input_data.cancer_type == CancerType.BLADDER
 
@@ -72,6 +75,7 @@ class TestKhoranaInput:
             hemoglobin_g_dl=13,
             leukocyte_count_x10e9_per_l=7,
             bmi_kg_m2=22,
+            receiving_erythropoiesis_stimulating_agent=False,
         )
         assert input_data.cancer_type == CancerType.LYMPHOMA
 
@@ -83,6 +87,7 @@ class TestKhoranaInput:
             hemoglobin_g_dl=13,
             leukocyte_count_x10e9_per_l=7,
             bmi_kg_m2=22,
+            receiving_erythropoiesis_stimulating_agent=False,
         )
         assert input_data.cancer_type == CancerType.GYNECOLOGIC
 
@@ -95,6 +100,7 @@ class TestKhoranaInput:
                 hemoglobin_g_dl=13,
                 leukocyte_count_x10e9_per_l=7,
                 bmi_kg_m2=22,
+                receiving_erythropoiesis_stimulating_agent=False,
             )
 
     def test_negative_platelet_count_raises_error(self):
@@ -106,6 +112,7 @@ class TestKhoranaInput:
                 hemoglobin_g_dl=13,
                 leukocyte_count_x10e9_per_l=7,
                 bmi_kg_m2=22,
+                receiving_erythropoiesis_stimulating_agent=False,
             )
 
     def test_negative_hemoglobin_raises_error(self):
@@ -117,6 +124,7 @@ class TestKhoranaInput:
                 hemoglobin_g_dl=-5,
                 leukocyte_count_x10e9_per_l=7,
                 bmi_kg_m2=22,
+                receiving_erythropoiesis_stimulating_agent=False,
             )
 
     def test_negative_leukocyte_count_raises_error(self):
@@ -128,6 +136,7 @@ class TestKhoranaInput:
                 hemoglobin_g_dl=13,
                 leukocyte_count_x10e9_per_l=-3,
                 bmi_kg_m2=22,
+                receiving_erythropoiesis_stimulating_agent=False,
             )
 
     def test_negative_bmi_raises_error(self):
@@ -139,6 +148,7 @@ class TestKhoranaInput:
                 hemoglobin_g_dl=13,
                 leukocyte_count_x10e9_per_l=7,
                 bmi_kg_m2=-20,
+                receiving_erythropoiesis_stimulating_agent=False,
             )
 
     def test_missing_required_field_raises_error(self):
@@ -208,6 +218,7 @@ class TestKhoranaScoring:
             "hemoglobin_g_dl": 13,
             "leukocyte_count_x10e9_per_l": 7,
             "bmi_kg_m2": 22,
+            "receiving_erythropoiesis_stimulating_agent": False,
         })
         assert result.score == 0
         assert result.risk_level == "low"
@@ -221,6 +232,7 @@ class TestKhoranaScoring:
             "hemoglobin_g_dl": 14,
             "leukocyte_count_x10e9_per_l": 8,
             "bmi_kg_m2": 25,
+            "receiving_erythropoiesis_stimulating_agent": False,
         })
         assert result.score == 1
         assert result.risk_level == "intermediate"
@@ -235,6 +247,7 @@ class TestKhoranaScoring:
             "hemoglobin_g_dl": 13,
             "leukocyte_count_x10e9_per_l": 7,
             "bmi_kg_m2": 22,
+            "receiving_erythropoiesis_stimulating_agent": False,
         })
         assert result.score == 2
         assert result.risk_level == "intermediate"
@@ -247,6 +260,7 @@ class TestKhoranaScoring:
             "hemoglobin_g_dl": 13,
             "leukocyte_count_x10e9_per_l": 7,
             "bmi_kg_m2": 22,
+            "receiving_erythropoiesis_stimulating_agent": False,
         })
         assert result.score == 2
         assert result.risk_level == "intermediate"
@@ -259,6 +273,7 @@ class TestKhoranaScoring:
             "hemoglobin_g_dl": 13,
             "leukocyte_count_x10e9_per_l": 7,
             "bmi_kg_m2": 22,
+            "receiving_erythropoiesis_stimulating_agent": False,
         })
         assert result.score == 1
         assert result.risk_level == "intermediate"
@@ -272,6 +287,7 @@ class TestKhoranaScoring:
                 "hemoglobin_g_dl": 13,
                 "leukocyte_count_x10e9_per_l": 7,
                 "bmi_kg_m2": 22,
+                "receiving_erythropoiesis_stimulating_agent": False,
             })
             assert result.score == 2, f"Expected 2 for {cancer.value}, got {result.score}"
 
@@ -284,6 +300,7 @@ class TestKhoranaScoring:
                 "hemoglobin_g_dl": 13,
                 "leukocyte_count_x10e9_per_l": 7,
                 "bmi_kg_m2": 22,
+                "receiving_erythropoiesis_stimulating_agent": False,
             })
             assert result.score == 1, f"Expected 1 for {cancer.value}, got {result.score}"
 
@@ -297,6 +314,7 @@ class TestKhoranaScoring:
             "hemoglobin_g_dl": 13,
             "leukocyte_count_x10e9_per_l": 7,
             "bmi_kg_m2": 22,
+            "receiving_erythropoiesis_stimulating_agent": False,
         })
         assert result.score == 1
 
@@ -308,6 +326,7 @@ class TestKhoranaScoring:
             "hemoglobin_g_dl": 13,
             "leukocyte_count_x10e9_per_l": 7,
             "bmi_kg_m2": 22,
+            "receiving_erythropoiesis_stimulating_agent": False,
         })
         assert result.score == 0
 
@@ -319,6 +338,7 @@ class TestKhoranaScoring:
             "hemoglobin_g_dl": 9.9,
             "leukocyte_count_x10e9_per_l": 7,
             "bmi_kg_m2": 22,
+            "receiving_erythropoiesis_stimulating_agent": False,
         })
         assert result.score == 1
 
@@ -330,6 +350,7 @@ class TestKhoranaScoring:
             "hemoglobin_g_dl": 10,
             "leukocyte_count_x10e9_per_l": 7,
             "bmi_kg_m2": 22,
+            "receiving_erythropoiesis_stimulating_agent": False,
         })
         assert result.score == 0
 
@@ -341,6 +362,7 @@ class TestKhoranaScoring:
             "hemoglobin_g_dl": 13,
             "leukocyte_count_x10e9_per_l": 11.1,
             "bmi_kg_m2": 22,
+            "receiving_erythropoiesis_stimulating_agent": False,
         })
         assert result.score == 1
 
@@ -352,6 +374,7 @@ class TestKhoranaScoring:
             "hemoglobin_g_dl": 13,
             "leukocyte_count_x10e9_per_l": 11,
             "bmi_kg_m2": 22,
+            "receiving_erythropoiesis_stimulating_agent": False,
         })
         assert result.score == 0
 
@@ -363,6 +386,7 @@ class TestKhoranaScoring:
             "hemoglobin_g_dl": 13,
             "leukocyte_count_x10e9_per_l": 7,
             "bmi_kg_m2": 35,
+            "receiving_erythropoiesis_stimulating_agent": False,
         })
         assert result.score == 1
 
@@ -374,6 +398,7 @@ class TestKhoranaScoring:
             "hemoglobin_g_dl": 13,
             "leukocyte_count_x10e9_per_l": 7,
             "bmi_kg_m2": 34.9,
+            "receiving_erythropoiesis_stimulating_agent": False,
         })
         assert result.score == 0
 
@@ -425,6 +450,7 @@ class TestKhoranaScoring:
             "hemoglobin_g_dl": 13,
             "leukocyte_count_x10e9_per_l": 7,
             "bmi_kg_m2": 22,
+            "receiving_erythropoiesis_stimulating_agent": False,
         })
         assert result.score == 1
         assert result.risk_level == "intermediate"
@@ -437,6 +463,7 @@ class TestKhoranaScoring:
             "hemoglobin_g_dl": 13,
             "leukocyte_count_x10e9_per_l": 7,
             "bmi_kg_m2": 22,
+            "receiving_erythropoiesis_stimulating_agent": False,
         })
         assert result.score == 2
         assert result.risk_level == "intermediate"
@@ -451,18 +478,20 @@ class TestKhoranaScoring:
             "hemoglobin_g_dl": 13,
             "leukocyte_count_x10e9_per_l": 7,
             "bmi_kg_m2": 22,
+            "receiving_erythropoiesis_stimulating_agent": False,
         })
         assert result.score == 3
         assert result.risk_level == "high"
 
     def test_score_4_high_risk(self, calculator):
-        """Score 4: high-risk cancer + two factors → high."""
+        """Score 3: high-risk cancer + two factors → high."""
         result = calculator.calculate({
             "cancer_type": "lung",
             "platelet_count_x10e9_per_l": 400,
             "hemoglobin_g_dl": 9,
             "leukocyte_count_x10e9_per_l": 7,
             "bmi_kg_m2": 22,
+            "receiving_erythropoiesis_stimulating_agent": False,
         })
         assert result.score == 3
         assert result.risk_level == "high"
@@ -475,6 +504,7 @@ class TestKhoranaScoring:
             "hemoglobin_g_dl": 9,
             "leukocyte_count_x10e9_per_l": 12,
             "bmi_kg_m2": 22,
+            "receiving_erythropoiesis_stimulating_agent": False,
         })
         assert result.score == 5
         assert result.risk_level == "high"
@@ -487,6 +517,7 @@ class TestKhoranaScoring:
             "hemoglobin_g_dl": 9,
             "leukocyte_count_x10e9_per_l": 12,
             "bmi_kg_m2": 38,
+            "receiving_erythropoiesis_stimulating_agent": False,
         })
         assert result.score == 6
         assert result.risk_level == "high"
@@ -514,6 +545,7 @@ class TestKhoranaScoring:
             "hemoglobin_g_dl": 13,
             "leukocyte_count_x10e9_per_l": 7,
             "bmi_kg_m2": 22,
+            "receiving_erythropoiesis_stimulating_agent": False,
         })
         assert result.risk_level == "low"
 
@@ -525,6 +557,7 @@ class TestKhoranaScoring:
             "hemoglobin_g_dl": 13,
             "leukocyte_count_x10e9_per_l": 7,
             "bmi_kg_m2": 22,
+            "receiving_erythropoiesis_stimulating_agent": False,
         })
         assert result.risk_level == "intermediate"
 
@@ -536,6 +569,7 @@ class TestKhoranaScoring:
             "hemoglobin_g_dl": 13,
             "leukocyte_count_x10e9_per_l": 7,
             "bmi_kg_m2": 22,
+            "receiving_erythropoiesis_stimulating_agent": False,
         })
         assert result.risk_level == "intermediate"
 
@@ -547,5 +581,6 @@ class TestKhoranaScoring:
             "hemoglobin_g_dl": 13,
             "leukocyte_count_x10e9_per_l": 7,
             "bmi_kg_m2": 22,
+            "receiving_erythropoiesis_stimulating_agent": False,
         })
         assert result.risk_level == "high"

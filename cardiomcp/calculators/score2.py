@@ -6,9 +6,17 @@ aged 40-69 years.
 
 from enum import StrEnum
 import math
-from typing import Any, Dict, Literal, Annotated
-from pydantic import Field, BeforeValidator
-from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
+from typing import Any, Annotated, Dict, Literal
+
+from pydantic import BeforeValidator, Field
+
+from cardiomcp.core.base import (
+    BaseCalculator,
+    CalculatorInput,
+    CalculatorResult,
+    ScoreType,
+    normalize_sex,
+)
 
 
 
@@ -132,7 +140,7 @@ class Score2Input(CalculatorInput):
     )
 
 
-class SCORE2Calculator(BaseCalculator[Score2Input]):
+class Score2Calculator(BaseCalculator[Score2Input]):
     """SCORE2 coronary heart disease risk calculator (ESC 2021).
 
     Estimates 10-year risk of fatal and non-fatal coronary events for

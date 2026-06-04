@@ -103,8 +103,7 @@ def _normalize_diabetes_status(v: Any) -> str:
 class QRISK3Input(CalculatorInput):
     """Input model for QRISK3 cardiovascular risk calculator.
 
-    Valid for ages 40-84 years. All clinical risk factors default to False
-    (assume absent if not provided).
+    Valid for ages 40-84 years. All clinical risk factors are required.
     """
 
     age: float = Field(..., ge=40, le=84, description="Patient age in years (40-84)")
@@ -160,19 +159,19 @@ class QRISK3Input(CalculatorInput):
         ),
     )
     atrial_fibrillation: bool = Field(
-        False,
+        ...,
         description="Atrial fibrillation diagnosis",
     )
     atypical_antipsychotic: bool = Field(
-        False,
+        ...,
         description="Atypical antipsychotic medication use",
     )
     corticosteroids: bool = Field(
-        False,
+        ...,
         description="Corticosteroid medication use",
     )
     chronic_kidney_disease: bool = Field(
-        False,
+        ...,
         description="Chronic kidney disease diagnosis",
     )
     diabetes_status: Annotated[
@@ -183,31 +182,31 @@ class QRISK3Input(CalculatorInput):
         description="Diabetes status: none, type1, or type2",
     )
     erectile_dysfunction: bool = Field(
-        False,
+        ...,
         description="Erectile dysfunction (males only)",
     )
     family_history_cvd: bool = Field(
-        False,
+        ...,
         description="Family history of cardiovascular disease",
     )
     migraine: bool = Field(
-        False,
+        ...,
         description="Migraine diagnosis (females only)",
     )
     rheumatoid_arthritis: bool = Field(
-        False,
+        ...,
         description="Rheumatoid arthritis diagnosis",
     )
     severe_mental_illness: bool = Field(
-        False,
+        ...,
         description="Severe mental illness (schizophrenia, bipolar, recurrent depression)",
     )
     systemic_lupus_erythematosus: bool = Field(
-        False,
+        ...,
         description="Systemic lupus erythematosus diagnosis",
     )
     treated_hypertension: bool = Field(
-        False,
+        ...,
         description="Treated hypertension diagnosis",
     )
 

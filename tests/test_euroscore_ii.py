@@ -1,3 +1,4 @@
+from pydantic import ValidationError
 import pytest
 from cardiomcp.calculators.euroscore_ii import EuroscoreIICalculator, EuroscoreIIInput
 
@@ -69,15 +70,15 @@ def test_euroscore_ii_validation_errors():
     calculator = EuroscoreIICalculator()
 
     # Invalid age
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         calculator.calculate({"age": -1, "gender": "male"})
 
     # Invalid gender
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         calculator.calculate({"age": 50, "gender": "unknown"})
 
     # Invalid nyha_class
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         calculator.calculate({"age": 50, "gender": "male", "nyha_class": 5})
 
 

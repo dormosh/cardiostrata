@@ -80,7 +80,7 @@ class DaptCalculator(BaseCalculator[DaptInput]):
 
     def _calculate_from_validated(self, validated_input: DaptInput) -> CalculatorResult:
         """Compute the DAPT Score from validated input."""
-        score = 0
+        score = 0.0
 
         # Age scoring
         if validated_input.age >= 75:

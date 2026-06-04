@@ -251,7 +251,7 @@ class Score2DiabetesInput(CalculatorInput):
 # Calculator
 # =========================================================
 
-class SCORE2DiabetesCalculator(BaseCalculator[Score2DiabetesInput]):
+class Score2DiabetesCalculator(BaseCalculator[Score2DiabetesInput]):
     """SCORE2-Diabetes cardiovascular risk calculator for patients with diabetes.
 
     Estimates 10-year risk of fatal and non-fatal cardiovascular events for

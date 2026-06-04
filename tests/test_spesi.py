@@ -2,17 +2,17 @@
 
 import pytest
 from pydantic import ValidationError
-from cardiomcp.calculators.spesi import SpesiiCalculator, SpesiiInput
+from cardiomcp.calculators.spesi import SpesiCalculator, SpesiInput
 from cardiomcp.core.base import CalculatorResult
 
 
 @pytest.fixture
 def calculator():
-    return SpesiiCalculator()
+    return SpesiCalculator()
 
 
 class TestInputModel:
-    """Tests for the SpesiiInput Pydantic model directly."""
+    """Tests for the SpesiInput Pydantic model directly."""
 
     def _valid_data(self, overrides=None):
         data = {
@@ -28,46 +28,46 @@ class TestInputModel:
         return data
 
     def test_valid_input(self):
-        result = SpesiiInput.model_validate(self._valid_data())
+        result = SpesiInput.model_validate(self._valid_data())
         assert result.age == 55
         assert result.heart_rate == 80
         assert result.systolic_bp == 120
 
     def test_invalid_age_too_low(self):
         with pytest.raises(ValidationError):
-            SpesiiInput.model_validate(self._valid_data({"age": 10}))
+            SpesiInput.model_validate(self._valid_data({"age": 10}))
 
     def test_invalid_age_too_high(self):
         with pytest.raises(ValidationError):
-            SpesiiInput.model_validate(self._valid_data({"age": 150}))
+            SpesiInput.model_validate(self._valid_data({"age": 150}))
 
     def test_missing_required_field(self):
         data = self._valid_data()
         del data["age"]
         with pytest.raises(ValidationError) as exc_info:
-            SpesiiInput.model_validate(data)
+            SpesiInput.model_validate(data)
         errors = exc_info.value.errors()
         field_errors = [e["loc"][0] for e in errors]
         assert "age" in field_errors
 
     def test_invalid_heart_rate_too_low(self):
         with pytest.raises(ValidationError):
-            SpesiiInput.model_validate(self._valid_data({"heart_rate": 10}))
+            SpesiInput.model_validate(self._valid_data({"heart_rate": 10}))
 
     def test_invalid_oxygen_saturation_above_100(self):
         with pytest.raises(ValidationError):
-            SpesiiInput.model_validate(self._valid_data({"oxygen_saturation": 101.0}))
+            SpesiInput.model_validate(self._valid_data({"oxygen_saturation": 101.0}))
 
     def test_invalid_systolic_bp_too_low(self):
         with pytest.raises(ValidationError):
-            SpesiiInput.model_validate(self._valid_data({"systolic_bp": 30}))
+            SpesiInput.model_validate(self._valid_data({"systolic_bp": 30}))
 
     def test_boolean_string_normalization(self):
         data = self._valid_data({
             "cancer_history": "1",
             "chronic_cardiopulmonary_disease": "true",
         })
-        result = SpesiiInput.model_validate(data)
+        result = SpesiInput.model_validate(data)
         assert result.cancer_history is True
         assert result.chronic_cardiopulmonary_disease is True
 

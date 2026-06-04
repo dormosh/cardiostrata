@@ -44,15 +44,18 @@ class HcmRiskScdInput(CalculatorInput):
     max_wall_thickness: float = Field(..., gt=0, description="Maximum wall thickness in mm")
     la_diameter: float = Field(..., gt=0, description="Left atrial diameter in mm")
     max_lvot_gradient: float = Field(..., ge=0, description="Maximal LVOT gradient in mmHg")
-    family_history_scd: bool = Field(False,
+    family_history_scd: bool = Field(
+        ...,
         description="Family history of SCD: >1 first-degree relative <40 years with SCD, "
                     "or SCD in any relative with confirmed HCM at any age"
     )
-    nsvt: bool = Field(False,
+    nsvt: bool = Field(
+        ...,
         description="Non-sustained ventricular tachycardia: ≥3 consecutive ventricular beats "
                     "at ≥120 bpm and <30s on Holter monitoring"
     )
-    unexplained_syncope: bool = Field(False,
+    unexplained_syncope: bool = Field(
+        ...,
         description="History of unexplained syncope at or prior to evaluation"
     )
 

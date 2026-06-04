@@ -119,38 +119,34 @@ CardioMCP bridges **evidence-based cardiovascular risk assessment** and **AI-pow
 ### Prerequisites
 
 - Python **3.10+**
-- `pip` or `uv`
+- `pip`
 
 ### Installation
 
 ```bash
-# Production install
-pip install cardiomcp
-
-# Development install (includes test dependencies)
-pip install -e ".[dev]"
+git clone https://github.com/yourusername/crisk.git
+cd crisk
+pip install -r requirements.txt
 ```
 
 ### Verify Installation
 
 ```bash
-python -c "from cardiomcp.core.registry import CalculatorRegistry; print(f'{len(CalculatorRegistry().list_calculators())} calculators loaded')"
+python -c "import sys; sys.path.insert(0, '.'); from cardiomcp.core.registry import CalculatorRegistry; print(f'{len(CalculatorRegistry().list_calculators())} calculators loaded')"
 # Expected output: 23 calculators loaded
 ```
 
 ### Running the Server
 
-**Stdio transport** (Claude Desktop, Cursor, VS Code):
-
 ```bash
-python -m cardiomcp.server
+python run.py
+# Starts MCP HTTP endpoint on 0.0.0.0:8000
 ```
 
-**Streamable-HTTP transport** (remote / web consumption):
+### Running Tests
 
 ```bash
-python -m cardiomcp.server
-# Starts MCP HTTP endpoint on 0.0.0.0:8000
+pytest tests/ -v
 ```
 
 ---
@@ -166,7 +162,7 @@ Add to `claude_desktop_config.json`:
   "mcpServers": {
     "cardiomcp": {
       "command": "python",
-      "args": ["/absolute/path/to/cardiomcp/server.py"]
+      "args": ["/absolute/path/to/crisk/run.py"]
     }
   }
 }
@@ -182,7 +178,7 @@ In your IDE's MCP settings (`mcp.json`):
     "servers": {
       "cardiomcp": {
         "command": "python",
-        "args": ["/absolute/path/to/cardiomcp/server.py"]
+        "args": ["/absolute/path/to/crisk/run.py"]
       }
     }
   }

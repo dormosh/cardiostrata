@@ -121,7 +121,7 @@ class TestCalculate:
         assert result.risk_level == "moderate"
 
     def test_score_just_below_boundary(self, calculator):
-        """Score -10.5 => high risk."""
+        """Score -10.5 => moderate risk."""
         input_data = {
             "exercise_time": 1.0,
             "max_st_depression": 2.2,

@@ -14,10 +14,10 @@ from .prevent_base10y import PreventBase10yCalculator
 from .qrisk3 import QRISK3Calculator
 from .reveal2 import Reveal2Calculator
 from .reveal2_lite import Reveal2LiteCalculator
-from .score2 import SCORE2Calculator
-from .score2_op import SCORE2OPCalculator
-from .score2_diabetes import SCORE2DiabetesCalculator
+from .score2 import Score2Calculator
+from .score2_op import Score2OPCalculator
+from .score2_diabetes import Score2DiabetesCalculator
 from .smart import SmartCalculator
 from .smart2 import Smart2Calculator
 from .precise_dapt import PreciseDaptCalculator
-from .spesi import SpesiiCalculator
+from .spesi import SpesiCalculator

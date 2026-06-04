@@ -199,7 +199,7 @@ class Score2OPInput(CalculatorInput):
 # Calculator
 # =========================================================
 
-class SCORE2OPCalculator(BaseCalculator[Score2OPInput]):
+class Score2OPCalculator(BaseCalculator[Score2OPInput]):
     """SCORE2-OP cardiovascular risk calculator for older persons (≥70 years).
 
     Estimates 10-year risk of fatal and non-fatal cardiovascular events for
@@ -282,14 +282,6 @@ class SCORE2OPCalculator(BaseCalculator[Score2OPInput]):
         # Clamp to [0, 100]
         calibrated_risk_percent = max(0.0, min(100.0, calibrated_risk_percent))
         risk_level = self._get_risk_level(calibrated_risk_percent, validated_input=validated_input)
-
-        # --- Risk category ---
-        if calibrated_risk_percent < 7.5:
-            risk_category = "low to moderate"
-        elif calibrated_risk_percent < 15.0:
-            risk_category = "high"
-        else:
-            risk_category = "very high"
 
         return CalculatorResult(
             score=round(calibrated_risk_percent, 2),

@@ -3,13 +3,13 @@
 import math
 import pytest
 from pydantic import ValidationError
-from cardiomcp.calculators.score2 import SCORE2Calculator, Score2Input
+from cardiomcp.calculators.score2 import Score2Calculator, Score2Input
 from cardiomcp.core.base import CalculatorResult
 
 
 @pytest.fixture
 def calculator():
-    return SCORE2Calculator()
+    return Score2Calculator()
 
 
 class TestInputModel:
@@ -222,7 +222,7 @@ class TestReferenceVerification:
         )
         recalibrated_risk = 1 - math.exp(-math.exp(recalibrated_lp))
 
-        calculator = SCORE2Calculator()
+        calculator = Score2Calculator()
         result = calculator.calculate({
             "age": 50,
             "sex": "male",

@@ -3,13 +3,13 @@
 import math
 import pytest
 from pydantic import ValidationError
-from cardiomcp.calculators.score2_op import SCORE2OPCalculator, Score2OPInput
+from cardiomcp.calculators.score2_op import Score2OPCalculator, Score2OPInput
 from cardiomcp.core.base import CalculatorResult
 
 
 @pytest.fixture
 def calculator():
-    return SCORE2OPCalculator()
+    return Score2OPCalculator()
 
 
 class TestInputModel:
@@ -203,7 +203,7 @@ class TestReferenceVerification:
         ln_term = math.log(-math.log(1.0 - uncalibrated_risk))
         calibrated_risk_percent = (1.0 - math.exp(-math.exp(0.01 + 1.25 * ln_term))) * 100.0
 
-        result = SCORE2OPCalculator().calculate({
+        result = Score2OPCalculator().calculate({
             "age": 75, "sex": "male", "diabetes": False, "smoking": True,
             "sbp": 140, "total_cholesterol": 6.3, "hdl_cholesterol": 1.4, "region": "moderate",
         })
@@ -228,7 +228,7 @@ class TestReferenceVerification:
         ln_term = math.log(-math.log(1.0 - uncalibrated_risk))
         calibrated_risk_percent = (1.0 - math.exp(-math.exp(-0.52 + 1.01 * ln_term))) * 100.0
 
-        result = SCORE2OPCalculator().calculate({
+        result = Score2OPCalculator().calculate({
             "age": 72, "sex": "female", "diabetes": False, "smoking": False,
             "sbp": 130, "total_cholesterol": 5.0, "hdl_cholesterol": 1.5, "region": "low",
         })
@@ -253,7 +253,7 @@ class TestReferenceVerification:
         ln_term = math.log(-math.log(1.0 - uncalibrated_risk))
         calibrated_risk_percent = (1.0 - math.exp(-math.exp(0.08 + 1.15 * ln_term))) * 100.0
 
-        result = SCORE2OPCalculator().calculate({
+        result = Score2OPCalculator().calculate({
             "age": 80, "sex": "male", "diabetes": True, "smoking": False,
             "sbp": 155, "total_cholesterol": 5.8, "hdl_cholesterol": 1.1, "region": "high",
         })

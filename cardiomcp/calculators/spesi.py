@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BeforeValidator, Field
 
-from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
+from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType
 
 # sPESI point coefficients (each criterion adds 1 point)
 _SPESI_COEFFS = {
@@ -17,7 +17,7 @@ _SPESI_COEFFS = {
 }
 
 
-class SpesiiInput(CalculatorInput):
+class SpesiInput(CalculatorInput):
     """Input model for Simplified Pulmonary Embolism Severity Index (sPESI) score calculator."""
 
     age: int = Field(..., ge=18, le=120, description="Patient age in years")
@@ -32,7 +32,7 @@ class SpesiiInput(CalculatorInput):
     )
 
 
-class SpesiiCalculator(BaseCalculator[SpesiiInput]):
+class SpesiCalculator(BaseCalculator[SpesiInput]):
     """Simplified Pulmonary Embolism Severity Index (sPESI) calculator for risk-stratifying acute PE."""
 
     @property
@@ -51,12 +51,12 @@ class SpesiiCalculator(BaseCalculator[SpesiiInput]):
     def score_unit(self) -> ScoreType:
         return "points"
 
-    def get_input_model(self) -> type[SpesiiInput]:
-        return SpesiiInput
+    def get_input_model(self) -> type[SpesiInput]:
+        return SpesiInput
 
-    def _calculate_from_validated(self, validated_input: SpesiiInput) -> CalculatorResult:
+    def _calculate_from_validated(self, validated_input: SpesiInput) -> CalculatorResult:
         """Compute the sPESI score from validated input."""
-        score = 0
+        score = 0.0
 
         # Age > 80: +1
         if validated_input.age > 80:
@@ -86,12 +86,12 @@ class SpesiiCalculator(BaseCalculator[SpesiiInput]):
         risk_level = self._get_risk_level(score, validated_input=validated_input)
 
         return CalculatorResult(
-            score=float(score),
+            score=score,
             score_type=self.score_unit,
             risk_level=risk_level,
         )
 
-    def _get_risk_level(self, score: float, *, validated_input: SpesiiInput | None = None) -> str:
+    def _get_risk_level(self, score: float, *, validated_input: SpesiInput | None = None) -> str:
         """Determine risk level based on sPESI score.
 
         sPESI: 0 = low risk, >=1 = high risk.

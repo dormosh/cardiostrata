@@ -1,5 +1,9 @@
 .vscode/
 __pycache__/
+*.egg-info/
+dist/
+build/
 .pytest_cache/
+.venv/
 **/.*/
 memory-bank/

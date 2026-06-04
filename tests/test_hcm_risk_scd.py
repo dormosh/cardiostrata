@@ -57,16 +57,14 @@ class TestInputModel:
         assert result.family_history_scd is True
         assert result.nsvt is True
 
-    def test_default_boolean_fields(self):
-        """Boolean risk factor fields default to False."""
+    def test_required_boolean_fields(self):
+        """Boolean risk factor fields are required."""
         data = self._valid_data()
         del data["family_history_scd"]
         del data["nsvt"]
         del data["unexplained_syncope"]
-        result = HcmRiskScdInput.model_validate(data)
-        assert result.family_history_scd is False
-        assert result.nsvt is False
-        assert result.unexplained_syncope is False
+        with pytest.raises(ValidationError):
+            HcmRiskScdInput.model_validate(data)
 
     def test_age_too_low(self):
         with pytest.raises(ValidationError):
@@ -221,7 +219,8 @@ class TestReferenceVerification:
         expected = self._manual_risk(30, 25, 45, 50, 0, 0, 1)
         result = HcmRiskScdCalculator().calculate({
             "age": 30, "max_wall_thickness": 25.0, "la_diameter": 45.0,
-            "max_lvot_gradient": 50.0, "unexplained_syncope": True,
+            "max_lvot_gradient": 50.0, "family_history_scd": False,
+            "nsvt": False, "unexplained_syncope": True,
         })
         assert abs(result.score - expected) < 0.01
 
@@ -238,6 +237,8 @@ class TestReferenceVerification:
         """Wall thickness > 35 is capped in manual calc too."""
         expected = self._manual_risk(30, 40, 40, 30, 0, 0, 0)
         result = HcmRiskScdCalculator().calculate({
-            "age": 30, "max_wall_thickness": 40.0, "la_diameter": 40.0, "max_lvot_gradient": 30.0,
+            "age": 30, "max_wall_thickness": 40.0, "la_diameter": 40.0,
+            "max_lvot_gradient": 30.0, "family_history_scd": False,
+            "nsvt": False, "unexplained_syncope": False,
         })
         assert abs(result.score - expected) < 0.01
