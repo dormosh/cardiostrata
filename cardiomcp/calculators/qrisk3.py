@@ -9,91 +9,252 @@ Based on the implementation provided by https://github.com/emilyherrett/qrisk_cp
 """
 
 import math
-from typing import Any, Dict, Literal, Annotated
+from typing import Any, Annotated, Dict, Literal
 
-from pydantic import Field, BeforeValidator
+from pydantic import BeforeValidator, Field
 
 from cardiomcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
+
+
+# =========================================================
+# NORMALIZER
+# =========================================================
+
+def _normalize_to_key(v: Any) -> str:
+    """Normalize a string value to a snake_case key."""
+    if isinstance(v, str):
+        return v.strip().lower().replace(" ", "_").replace("-", "_")
+    return str(v).lower()
 
 
 # =========================================================
 # QRISK3 MODEL COEFFICIENTS (QRISK3-2017)
 # =========================================================
 
-# Ethnicity risk coefficients for females
-_FEMALE_ETHNICITY_RISK: Dict[str, float] = {
-    "white": 0.0,
-    "indian": 0.28040314332995425,
-    "pakistani": 0.56298994142075398,
-    "bangladeshi": 0.29590000851116516,
-    "other_asian": 0.072785379877982545,
-    "black_caribbean": -0.17072135508857317,
-    "black_african": -0.39371043314874971,
-    "chinese": -0.32632495283530272,
-    "other": -0.17127056883241784,
-}
-
-# Ethnicity risk coefficients for males
-_MALE_ETHNICITY_RISK: Dict[str, float] = {
-    "white": 0.0,
-    "indian": 0.27719248760308279,
-    "pakistani": 0.47446360714931268,
-    "bangladeshi": 0.52961729919689371,
-    "other_asian": 0.035100159186299017,
-    "black_caribbean": -0.35807899669327919,
-    "black_african": -0.4005648523216514,
-    "chinese": -0.41522792889830173,
-    "other": -0.26321348134749967,
-}
-
-# Smoking risk coefficients for females
-_FEMALE_SMOKING_RISK: Dict[str, float] = {
-    "non_smoker": 0.0,
-    "ex_smoker": 0.13386833786546262,
-    "light_smoker": 0.56200858012438537,
-    "moderate_smoker": 0.66749593377502547,
-    "heavy_smoker": 0.84948177644830847,
-}
-
-# Smoking risk coefficients for males
-_MALE_SMOKING_RISK: Dict[str, float] = {
-    "non_smoker": 0.0,
-    "ex_smoker": 0.19128222863388983,
-    "light_smoker": 0.55241588192645552,
-    "moderate_smoker": 0.63835053027506072,
-    "heavy_smoker": 0.78983819881858019,
-}
-
-# Female baseline survival (10-year)
+# Baseline 10-year survival by sex
 _FEMALE_SURVIVOR_10 = 0.988876402378082
-
-# Male baseline survival (10-year)
 _MALE_SURVIVOR_10 = 0.977268040180206
 
+# Sex-specific coefficient tables
+_QRISK3_COEFFICIENTS: Dict[str, Dict[str, Any]] = {
+    "female": {
+        # Fractional polynomial exponents for age transforms
+        "transform": {"age_1": -2, "age_2": 1},
 
-# =========================================================
-# NORMALIZERS
-# =========================================================
+        # Centering means for continuous variables
+        "centre": {
+            "age_1": 0.053274843841791,
+            "age_2": 4.332503318786621,
+            "bmi_1": 0.154946178197861,
+            "bmi_2": 0.144462317228317,
+            "ratio": 3.47632646560669,
+            "sbp": 123.13001251220703,
+            "sbps5": 9.002537727355957,
+            "town": 0.392308831214905,
+        },
 
-def _normalize_smoking_status(v: Any) -> str:
-    """Normalize smoking status field."""
-    if isinstance(v, str):
-        return v.strip().lower().replace(" ", "_").replace("-", "_")
-    return str(v).lower()
+        # Continuous variable coefficients
+        "continuous": {
+            "age_1": -8.138810924772619,
+            "age_2": 0.797333766896991,
+            "bmi_1": 0.292360922754601,
+            "bmi_2": -4.151330021383767,
+            "ratio": 0.153380358208026,
+            "sbp": 0.013131488407103,
+            "sbps5": 0.007889454101459,
+            "town": 0.077223790588590,
+        },
 
+        # Boolean condition coefficients
+        "boolean": {
+            "atrial_fibrillation": 1.592335496926966,
+            "atypical_antipsychotic": 0.252376420701156,
+            "corticosteroids": 0.595207253046019,
+            "migraine": 0.301267260870345,
+            "rheumatoid_arthritis": 0.213648034351819,
+            "chronic_kidney_disease": 0.651945694938458,
+            "severe_mental_illness": 0.125553080588202,
+            "systemic_lupus_erythematosus": 0.758809386542677,
+            "treated_hypertension": 0.50931593683423,
+            "diabetes_type1": 1.726797751053735,
+            "diabetes_type2": 1.068877324461547,
+            "family_history_cvd": 0.454453190208962,
+            "erectile_dysfunction": 0.0,
+        },
 
-def _normalize_ethnicity(v: Any) -> str:
-    """Normalize ethnicity field."""
-    if isinstance(v, str):
-        return v.strip().lower().replace(" ", "_").replace("-", "_")
-    return str(v).lower()
+        # Interaction: age_1 x condition
+        "interaction_age_1": {
+            "smoking_ex_smoker": -4.705716178585189,
+            "smoking_light_smoker": -2.743038340357334,
+            "smoking_moderate_smoker": -0.866080888293922,
+            "smoking_heavy_smoker": 0.902415623697106,
+            "atrial_fibrillation": 19.93803488954656,
+            "corticosteroids": -0.984080452359363,
+            "migraine": 1.7634979587873,
+            "chronic_kidney_disease": -3.587404773169411,
+            "systemic_lupus_erythematosus": 19.69030373863829,
+            "treated_hypertension": 11.872809733921812,
+            "diabetes_type1": -1.244433271432075,
+            "diabetes_type2": 6.86523420000096,
+            "bmi_1": 23.80262341214174,
+            "bmi_2": -71.18494769208701,
+            "family_history_cvd": 0.994678079404351,
+            "sbp": 0.034131842338615,
+            "town": -1.030118080203564,
+        },
 
+        # Interaction: age_2 x condition
+        "interaction_age_2": {
+            "smoking_ex_smoker": -0.075589244643193,
+            "smoking_light_smoker": -0.119511928748671,
+            "smoking_moderate_smoker": -0.103663063975719,
+            "smoking_heavy_smoker": -0.139918535917184,
+            "atrial_fibrillation": -0.076182651011163,
+            "corticosteroids": -0.120053649467425,
+            "migraine": -0.0655869178987,
+            "chronic_kidney_disease": -0.226888730864425,
+            "systemic_lupus_erythematosus": 0.077347949679016,
+            "treated_hypertension": 0.000968578235882,
+            "diabetes_type1": -0.287240646244889,
+            "diabetes_type2": -0.097112252590695,
+            "bmi_1": 0.523699589336644,
+            "bmi_2": 0.045744190122324,
+            "family_history_cvd": -0.076885051698423,
+            "sbp": -0.001508250142327,
+            "town": -0.031593414674962,
+        },
+    },
 
-def _normalize_diabetes_status(v: Any) -> str:
-    """Normalize diabetes status field."""
-    if isinstance(v, str):
-        return v.strip().lower().replace(" ", "_").replace("-", "_")
-    return str(v).lower()
+    "male": {
+        # Fractional polynomial exponents for age transforms
+        "transform": {"age_1": -1, "age_2": 3},
+
+        # Centering means for continuous variables
+        "centre": {
+            "age_1": 0.234766781330109,
+            "age_2": 77.28408050537109,
+            "bmi_1": 0.149176135659218,
+            "bmi_2": 0.141913309693336,
+            "ratio": 4.300998687744141,
+            "sbp": 128.57157897949219,
+            "sbps5": 8.756621360778809,
+            "town": 0.52630490064621,
+        },
+
+        # Continuous variable coefficients
+        "continuous": {
+            "age_1": -17.839781666005575,
+            "age_2": 0.002296488060577,
+            "bmi_1": 2.456277666053636,
+            "bmi_2": -8.301112231471135,
+            "ratio": 0.173401968563271,
+            "sbp": 0.012910126542553,
+            "sbps5": 0.01025191429129,
+            "town": 0.033268201277287,
+        },
+
+        # Boolean condition coefficients
+        "boolean": {
+            "atrial_fibrillation": 0.882092369280547,
+            "atypical_antipsychotic": 0.130468798551735,
+            "corticosteroids": 0.454853997504455,
+            "erectile_dysfunction": 0.222518590867054,
+            "migraine": 0.255841780741599,
+            "rheumatoid_arthritis": 0.209706580139566,
+            "chronic_kidney_disease": 0.718532612882744,
+            "severe_mental_illness": 0.121330398820472,
+            "systemic_lupus_erythematosus": 0.440157217445752,
+            "treated_hypertension": 0.516598710826955,
+            "diabetes_type1": 1.234342552167518,
+            "diabetes_type2": 0.859420714309322,
+            "family_history_cvd": 0.540554690093902,
+        },
+
+        # Interaction: age_1 x condition
+        "interaction_age_1": {
+            "smoking_ex_smoker": -0.210111339335163,
+            "smoking_light_smoker": 0.752686764475032,
+            "smoking_moderate_smoker": 0.993158875564058,
+            "smoking_heavy_smoker": 2.133116341438908,
+            "atrial_fibrillation": 3.489667553062321,
+            "corticosteroids": 1.170813365348911,
+            "erectile_dysfunction": -1.506400985745431,
+            "migraine": 2.349115987140244,
+            "chronic_kidney_disease": -0.506567163272237,
+            "treated_hypertension": 6.511458109853267,
+            "diabetes_type1": 5.337986487800653,
+            "diabetes_type2": 3.646181740622131,
+            "bmi_1": 31.004952956033886,
+            "bmi_2": -111.29157184391643,
+            "family_history_cvd": 2.780862850853189,
+            "sbp": 0.018858524469866,
+            "town": -0.100755487006373,
+        },
+
+        # Interaction: age_2 x condition
+        "interaction_age_2": {
+            "smoking_ex_smoker": -0.000498548702753,
+            "smoking_light_smoker": -0.000798756333174,
+            "smoking_moderate_smoker": -0.000837061842663,
+            "smoking_heavy_smoker": -0.000784003191556,
+            "atrial_fibrillation": -0.000349956083406,
+            "corticosteroids": -0.00024960450953,
+            "erectile_dysfunction": -0.001105821844123,
+            "migraine": 0.000198964460415,
+            "chronic_kidney_disease": -0.00183259301665,
+            "treated_hypertension": 0.000638380531042,
+            "diabetes_type1": 0.000640978080875,
+            "diabetes_type2": -0.000246956955889,
+            "bmi_1": 0.005038010235632,
+            "bmi_2": -0.013074483002524,
+            "family_history_cvd": -0.000247918099074,
+            "sbp": -0.000012718741916,
+            "town": -0.000093299642323,
+        },
+    },
+}
+
+# Ethnicity risk coefficients by sex
+_FEMALE_ETHNICITY_RISK: Dict[str, float] = {
+    "white": 0.0,
+    "indian": 0.280403143329954,
+    "pakistani": 0.562989941420754,
+    "bangladeshi": 0.295900008511165,
+    "other_asian": 0.072785379877983,
+    "black_caribbean": -0.170721355088573,
+    "black_african": -0.39371043314875,
+    "chinese": -0.326324952835303,
+    "other": -0.171270568832418,
+}
+
+_MALE_ETHNICITY_RISK: Dict[str, float] = {
+    "white": 0.0,
+    "indian": 0.277192487603083,
+    "pakistani": 0.474463607149313,
+    "bangladeshi": 0.529617299196894,
+    "other_asian": 0.035100159186299,
+    "black_caribbean": -0.358078996693279,
+    "black_african": -0.400564852321651,
+    "chinese": -0.415227928898302,
+    "other": -0.2632134813475,
+}
+
+# Smoking risk coefficients by sex
+_FEMALE_SMOKING_RISK: Dict[str, float] = {
+    "non_smoker": 0.0,
+    "ex_smoker": 0.133868337865463,
+    "light_smoker": 0.562008580124385,
+    "moderate_smoker": 0.667495933775025,
+    "heavy_smoker": 0.849481776448308,
+}
+
+_MALE_SMOKING_RISK: Dict[str, float] = {
+    "non_smoker": 0.0,
+    "ex_smoker": 0.19128222863389,
+    "light_smoker": 0.552415881926456,
+    "moderate_smoker": 0.638350530275061,
+    "heavy_smoker": 0.78983819881858,
+}
 
 
 # =========================================================
@@ -133,7 +294,7 @@ class QRISK3Input(CalculatorInput):
     )
     smoking_status: Annotated[
         Literal["non_smoker", "ex_smoker", "light_smoker", "moderate_smoker", "heavy_smoker"],
-        BeforeValidator(_normalize_smoking_status),
+        BeforeValidator(_normalize_to_key),
     ] = Field(
         ...,
         description="Smoking status: non_smoker, ex_smoker, light_smoker, moderate_smoker, heavy_smoker",
@@ -150,7 +311,7 @@ class QRISK3Input(CalculatorInput):
             "chinese",
             "other",
         ],
-        BeforeValidator(_normalize_ethnicity),
+        BeforeValidator(_normalize_to_key),
     ] = Field(
         ...,
         description=(
@@ -176,7 +337,7 @@ class QRISK3Input(CalculatorInput):
     )
     diabetes_status: Annotated[
         Literal["none", "type1", "type2"],
-        BeforeValidator(_normalize_diabetes_status),
+        BeforeValidator(_normalize_to_key),
     ] = Field(
         "none",
         description="Diabetes status: none, type1, or type2",
@@ -251,14 +412,13 @@ class QRISK3Calculator(BaseCalculator[QRISK3Input]):
     ) -> CalculatorResult:
         """Compute the QRISK3 risk from validated input."""
         sex = validated_input.sex
+        coeffs = _QRISK3_COEFFICIENTS[sex]
         survivor_10 = _FEMALE_SURVIVOR_10 if sex == "female" else _MALE_SURVIVOR_10
 
-        if sex == "female":
-            risk_pct = self._cvd_female_raw(validated_input, survivor_10)
-        else:
-            risk_pct = self._cvd_male_raw(validated_input, survivor_10)
+        a = self._compute_linear_predictor(validated_input, coeffs)
+        risk_pct = 100.0 * (1 - math.pow(survivor_10, math.exp(a)))
+        risk_pct = max(0.0, min(100.0, risk_pct))
 
-        # Determine risk level based on NICE guideline thresholds
         risk_level = self._get_risk_level(risk_pct, validated_input=validated_input)
 
         return CalculatorResult(
@@ -268,219 +428,104 @@ class QRISK3Calculator(BaseCalculator[QRISK3Input]):
         )
 
     @staticmethod
-    def _cvd_female_raw(patient: QRISK3Input, surv: float) -> float:
-        """Calculate cardiovascular disease risk for females.
+    def _compute_linear_predictor(
+        patient: QRISK3Input,
+        coeffs: Dict[str, Any],
+    ) -> float:
+        """Compute the linear predictor from patient data and sex-specific coefficients.
 
-        Ported from the original QRISK3-2017 C implementation.
+        Steps:
+        1. Compute fractional polynomial transforms for age and BMI
+        2. Center continuous variables using population means
+        3. Sum: ethnicity + smoking + continuous + boolean + interaction terms
         """
-        # Ethnicity and smoking risk coefficients
-        iethrisk = _FEMALE_ETHNICITY_RISK
-        ismoke = _FEMALE_SMOKING_RISK
+        transform = coeffs["transform"]
+        centre = coeffs["centre"]
+        continuous = coeffs["continuous"]
+        boolean = coeffs["boolean"]
+        int_age1 = coeffs["interaction_age_1"]
+        int_age2 = coeffs["interaction_age_2"]
 
-        # Convert enum values to integers
-        smoke_cat = patient.smoking_status
-        ethrisk = patient.ethnicity
-        b_type1 = 1 if patient.diabetes_status == "type1" else 0
-        b_type2 = 1 if patient.diabetes_status == "type2" else 0
-
-        # Fractional polynomial transforms
+        # --- Fractional polynomial transforms ---
         dage = patient.age / 10.0
-        age_1 = math.pow(dage, -2)
-        age_2 = dage
+        age_1 = math.pow(dage, transform["age_1"])
+        age_2 = math.pow(dage, transform["age_2"])
 
         dbmi = patient.bmi / 10.0
         bmi_1 = math.pow(dbmi, -2)
-        bmi_2 = math.pow(dbmi, -2) * math.log(dbmi)
+        bmi_2 = bmi_1 * math.log(dbmi)
 
-        # Center continuous variables (subtract population means)
-        age_1 = age_1 - 0.053274843841791
-        age_2 = age_2 - 4.332503318786621
-        bmi_1 = bmi_1 - 0.154946178197861
-        bmi_2 = bmi_2 - 0.144462317228317
-        rati = patient.cholesterol_hdl_ratio - 3.476326465606690
-        sbp = patient.systolic_bp - 123.130012512207030
-        sbps5 = patient.systolic_bp_std - 9.002537727355957
-        town = patient.townsend_score - 0.392308831214905
+        # --- Center continuous variables ---
+        age_1_c = age_1 - centre["age_1"]
+        age_2_c = age_2 - centre["age_2"]
+        bmi_1_c = bmi_1 - centre["bmi_1"]
+        bmi_2_c = bmi_2 - centre["bmi_2"]
+        ratio_c = patient.cholesterol_hdl_ratio - centre["ratio"]
+        sbp_c = patient.systolic_bp - centre["sbp"]
+        sbps5_c = patient.systolic_bp_std - centre["sbps5"]
+        town_c = patient.townsend_score - centre["town"]
 
-        # Start sum calculation
-        a = 0.0
+        # --- Diabetes indicators ---
+        diabetes_type1 = 1 if patient.diabetes_status == "type1" else 0
+        diabetes_type2 = 1 if patient.diabetes_status == "type2" else 0
 
-        # Add ethnicity and smoking contributions
-        a += iethrisk[ethrisk]
-        a += ismoke[smoke_cat]
+        # --- Boolean indicator map ---
+        booleans = {
+            "atrial_fibrillation": patient.atrial_fibrillation,
+            "atypical_antipsychotic": patient.atypical_antipsychotic,
+            "corticosteroids": patient.corticosteroids,
+            "migraine": patient.migraine,
+            "rheumatoid_arthritis": patient.rheumatoid_arthritis,
+            "chronic_kidney_disease": patient.chronic_kidney_disease,
+            "severe_mental_illness": patient.severe_mental_illness,
+            "systemic_lupus_erythematosus": patient.systemic_lupus_erythematosus,
+            "treated_hypertension": patient.treated_hypertension,
+            "diabetes_type1": diabetes_type1,
+            "diabetes_type2": diabetes_type2,
+            "family_history_cvd": patient.family_history_cvd,
+            "erectile_dysfunction": patient.erectile_dysfunction,
+        }
 
-        # Add continuous variable contributions
-        a += age_1 * -8.1388109247726188000000000
-        a += age_2 * 0.7973337668969909800000000
-        a += bmi_1 * 0.2923609227546005200000000
-        a += bmi_2 * -4.1513300213837665000000000
-        a += rati * 0.1533803582080255400000000
-        a += sbp * 0.0131314884071034240000000
-        a += sbps5 * 0.0078894541014586095000000
-        a += town * 0.0772237905885901080000000
-
-        # Add boolean condition contributions
-        a += int(patient.atrial_fibrillation) * 1.5923354969269663000000000
-        a += int(patient.atypical_antipsychotic) * 0.2523764207011555700000000
-        a += int(patient.corticosteroids) * 0.5952072530460185100000000
-        a += int(patient.migraine) * 0.3012672608703450000000000
-        a += int(patient.rheumatoid_arthritis) * 0.2136480343518194200000000
-        a += int(patient.chronic_kidney_disease) * 0.6519456949384583300000000
-        a += int(patient.severe_mental_illness) * 0.1255530805882017800000000
-        a += int(patient.systemic_lupus_erythematosus) * 0.7588093865426769300000000
-        a += int(patient.treated_hypertension) * 0.5093159368342300400000000
-        a += b_type1 * 1.7267977510537347000000000
-        a += b_type2 * 1.0688773244615468000000000
-        a += int(patient.family_history_cvd) * 0.4544531902089621300000000
-
-        # Add interaction terms
-        a += age_1 * (smoke_cat == "ex_smoker") * -4.7057161785851891000000000
-        a += age_1 * (smoke_cat == "light_smoker") * -2.7430383403573337000000000
-        a += age_1 * (smoke_cat == "moderate_smoker") * -0.8660808882939218200000000
-        a += age_1 * (smoke_cat == "heavy_smoker") * 0.9024156236971064800000000
-        a += age_1 * int(patient.atrial_fibrillation) * 19.9380348895465610000000000
-        a += age_1 * int(patient.corticosteroids) * -0.9840804523593628100000000
-        a += age_1 * int(patient.migraine) * 1.7634979587872999000000000
-        a += age_1 * int(patient.chronic_kidney_disease) * -3.5874047731694114000000000
-        a += age_1 * int(patient.systemic_lupus_erythematosus) * 19.6903037386382920000000000
-        a += age_1 * int(patient.treated_hypertension) * 11.8728097339218120000000000
-        a += age_1 * b_type1 * -1.2444332714320747000000000
-        a += age_1 * b_type2 * 6.8652342000009599000000000
-        a += age_1 * bmi_1 * 23.8026234121417420000000000
-        a += age_1 * bmi_2 * -71.1849476920870070000000000
-        a += age_1 * int(patient.family_history_cvd) * 0.9946780794043512700000000
-        a += age_1 * sbp * 0.0341318423386154850000000
-        a += age_1 * town * -1.0301180802035639000000000
-
-        a += age_2 * (smoke_cat == "ex_smoker") * -0.0755892446431930260000000
-        a += age_2 * (smoke_cat == "light_smoker") * -0.1195119287486707400000000
-        a += age_2 * (smoke_cat == "moderate_smoker") * -0.1036630639757192300000000
-        a += age_2 * (smoke_cat == "heavy_smoker") * -0.1399185359171838900000000
-        a += age_2 * int(patient.atrial_fibrillation) * -0.0761826510111625050000000
-        a += age_2 * int(patient.corticosteroids) * -0.1200536494674247200000000
-        a += age_2 * int(patient.migraine) * -0.0655869178986998590000000
-        a += age_2 * int(patient.chronic_kidney_disease) * -0.2268887308644250700000000
-        a += age_2 * int(patient.systemic_lupus_erythematosus) * 0.0773479496790162730000000
-        a += age_2 * int(patient.treated_hypertension) * 0.0009685782358817443600000
-        a += age_2 * b_type1 * -0.2872406462448894900000000
-        a += age_2 * b_type2 * -0.0971122525906954890000000
-        a += age_2 * bmi_1 * 0.5236995893366442900000000
-        a += age_2 * bmi_2 * 0.0457441901223237590000000
-        a += age_2 * int(patient.family_history_cvd) * -0.0768850516984230380000000
-        a += age_2 * sbp * -0.0015082501423272358000000
-        a += age_2 * town * -0.0315934146749623290000000
-
-        # Calculate final score
-        score = 100.0 * (1 - math.pow(surv, math.exp(a)))
-        return score
-
-    @staticmethod
-    def _cvd_male_raw(patient: QRISK3Input, surv: float) -> float:
-        """Calculate cardiovascular disease risk for males.
-
-        Ported from the original QRISK3-2017 C implementation.
-        """
-        # Ethnicity and smoking risk coefficients
-        iethrisk = _MALE_ETHNICITY_RISK
-        ismoke = _MALE_SMOKING_RISK
-
-        # Convert enum values to integers
+        # --- Smoking category for interaction keys ---
         smoke_cat = patient.smoking_status
-        ethrisk = patient.ethnicity
-        b_type1 = 1 if patient.diabetes_status == "type1" else 0
-        b_type2 = 1 if patient.diabetes_status == "type2" else 0
+        smoking_key = f"smoking_{smoke_cat}" if smoke_cat != "non_smoker" else None
 
-        # Fractional polynomial transforms
-        dage = patient.age / 10.0
-        age_1 = math.pow(dage, -1)
-        age_2 = math.pow(dage, 3)
+        # --- Continuous variable centered values map ---
+        continuous_vars = {
+            "age_1": age_1_c,
+            "age_2": age_2_c,
+            "bmi_1": bmi_1_c,
+            "bmi_2": bmi_2_c,
+            "ratio": ratio_c,
+            "sbp": sbp_c,
+            "sbps5": sbps5_c,
+            "town": town_c,
+        }
 
-        dbmi = patient.bmi / 10.0
-        bmi_1 = math.pow(dbmi, -2)
-        bmi_2 = math.pow(dbmi, -2) * math.log(dbmi)
-
-        # Center continuous variables (subtract population means)
-        age_1 = age_1 - 0.234766781330109
-        age_2 = age_2 - 77.284080505371094
-        bmi_1 = bmi_1 - 0.149176135659218
-        bmi_2 = bmi_2 - 0.141913309693336
-        rati = patient.cholesterol_hdl_ratio - 4.300998687744141
-        sbp = patient.systolic_bp - 128.571578979492190
-        sbps5 = patient.systolic_bp_std - 8.756621360778809
-        town = patient.townsend_score - 0.526304900646210
-
-        # Start sum calculation
+        # --- Start sum ---
         a = 0.0
 
-        # Add ethnicity and smoking contributions
-        a += iethrisk[ethrisk]
+        # --- Ethnicity and smoking contributions ---
+        ethrisk = _FEMALE_ETHNICITY_RISK if patient.sex == "female" else _MALE_ETHNICITY_RISK
+        ismoke = _FEMALE_SMOKING_RISK if patient.sex == "female" else _MALE_SMOKING_RISK
+        a += ethrisk[patient.ethnicity]
         a += ismoke[smoke_cat]
 
-        # Add continuous variable contributions
-        a += age_1 * -17.8397816660055750000000000
-        a += age_2 * 0.0022964880605765492000000
-        a += bmi_1 * 2.4562776660536358000000000
-        a += bmi_2 * -8.3011122314711354000000000
-        a += rati * 0.1734019685632711100000000
-        a += sbp * 0.0129101265425533050000000
-        a += sbps5 * 0.0102519142912904560000000
-        a += town * 0.0332682012772872950000000
+        # --- Continuous variable contributions ---
+        for key, coef in continuous.items():
+            a += continuous_vars[key] * coef
 
-        # Add boolean condition contributions
-        a += int(patient.atrial_fibrillation) * 0.8820923692805465700000000
-        a += int(patient.atypical_antipsychotic) * 0.1304687985517351300000000
-        a += int(patient.corticosteroids) * 0.4548539975044554300000000
-        a += int(patient.erectile_dysfunction) * 0.2225185908670538300000000
-        a += int(patient.migraine) * 0.2558417807415991300000000
-        a += int(patient.rheumatoid_arthritis) * 0.2097065801395656700000000
-        a += int(patient.chronic_kidney_disease) * 0.7185326128827438400000000
-        a += int(patient.severe_mental_illness) * 0.1213303988204716400000000
-        a += int(patient.systemic_lupus_erythematosus) * 0.4401572174457522000000000
-        a += int(patient.treated_hypertension) * 0.5165987108269547400000000
-        a += b_type1 * 1.2343425521675175000000000
-        a += b_type2 * 0.8594207143093222100000000
-        a += int(patient.family_history_cvd) * 0.5405546900939015600000000
+        # --- Boolean condition contributions ---
+        for key, coef in boolean.items():
+            a += int(booleans[key]) * coef
 
-        # Add interaction terms
-        a += age_1 * (smoke_cat == "ex_smoker") * -0.2101113393351634600000000
-        a += age_1 * (smoke_cat == "light_smoker") * 0.7526867644750319100000000
-        a += age_1 * (smoke_cat == "moderate_smoker") * 0.9931588755640579100000000
-        a += age_1 * (smoke_cat == "heavy_smoker") * 2.1331163414389076000000000
-        a += age_1 * int(patient.atrial_fibrillation) * 3.4896675530623207000000000
-        a += age_1 * int(patient.corticosteroids) * 1.1708133653489108000000000
-        a += age_1 * int(patient.erectile_dysfunction) * -1.5064009857454310000000000
-        a += age_1 * int(patient.migraine) * 2.3491159871402441000000000
-        a += age_1 * int(patient.chronic_kidney_disease) * -0.5065671632722369400000000
-        a += age_1 * int(patient.treated_hypertension) * 6.5114581098532671000000000
-        a += age_1 * b_type1 * 5.3379864878006531000000000
-        a += age_1 * b_type2 * 3.6461817406221311000000000
-        a += age_1 * bmi_1 * 31.0049529560338860000000000
-        a += age_1 * bmi_2 * -111.2915718439164300000000000
-        a += age_1 * int(patient.family_history_cvd) * 2.7808628508531887000000000
-        a += age_1 * sbp * 0.0188585244698658530000000
-        a += age_1 * town * -0.1007554870063731000000000
+        # --- Interaction: age_1 x condition ---
+        a += age_1_c * _interaction_sum(int_age1, booleans, smoking_key, continuous_vars)
 
-        a += age_2 * (smoke_cat == "ex_smoker") * -0.0004985487027532612100000
-        a += age_2 * (smoke_cat == "light_smoker") * -0.0007987563331738541400000
-        a += age_2 * (smoke_cat == "moderate_smoker") * -0.0008370618426625129600000
-        a += age_2 * (smoke_cat == "heavy_smoker") * -0.0007840031915563728900000
-        a += age_2 * int(patient.atrial_fibrillation) * -0.0003499560834063604900000
-        a += age_2 * int(patient.corticosteroids) * -0.0002496045095297166000000
-        a += age_2 * int(patient.erectile_dysfunction) * -0.0011058218441227373000000
-        a += age_2 * int(patient.migraine) * 0.0001989644604147863100000
-        a += age_2 * int(patient.chronic_kidney_disease) * -0.0018325930166498813000000
-        a += age_2 * int(patient.treated_hypertension) * 0.0006383805310416501300000
-        a += age_2 * b_type1 * 0.0006409780808752897000000
-        a += age_2 * b_type2 * -0.0002469569558886831500000
-        a += age_2 * bmi_1 * 0.0050380102356322029000000
-        a += age_2 * bmi_2 * -0.0130744830025243190000000
-        a += age_2 * int(patient.family_history_cvd) * -0.0002479180990739603700000
-        a += age_2 * sbp * -0.0000127187419158845700000
-        a += age_2 * town * -0.0000932996423232728880000
+        # --- Interaction: age_2 x condition ---
+        a += age_2_c * _interaction_sum(int_age2, booleans, smoking_key, continuous_vars)
 
-        # Calculate final score
-        score = 100.0 * (1 - math.pow(surv, math.exp(a)))
-        return score
+        return a
 
     def _get_risk_level(self, score: float, *, validated_input: QRISK3Input | None = None) -> str:
         """Determine risk level based on QRISK3 risk percentage.
@@ -493,3 +538,30 @@ class QRISK3Calculator(BaseCalculator[QRISK3Input]):
             return "moderate"
         else:
             return "low"
+
+
+def _interaction_sum(
+    interaction_coeffs: Dict[str, float],
+    booleans: Dict[str, bool],
+    smoking_key: str | None,
+    continuous_vars: Dict[str, float],
+) -> float:
+    """Compute the sum of interaction terms for age_1 or age_2.
+
+    Each interaction term is: coef * indicator, where the indicator is:
+    - 1 (boolean) if the key maps to a boolean condition
+    - centered continuous value if the key maps to a continuous variable (bmi_1, bmi_2, sbp, town)
+    - 1 if the key matches the current smoking category (for smoking interactions)
+    """
+    total = 0.0
+    for key, coef in interaction_coeffs.items():
+        if key.startswith("smoking_"):
+            indicator = 1 if smoking_key == key else 0
+        elif key in booleans:
+            indicator = int(booleans[key])
+        elif key in continuous_vars:
+            indicator = continuous_vars[key]
+        else:
+            raise KeyError(f"Unknown interaction key: {key}")
+        total += coef * indicator
+    return total

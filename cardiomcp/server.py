@@ -5,7 +5,6 @@ from typing import Any, Dict
 from pydantic import ValidationError
 
 from fastmcp import FastMCP
-from cardiomcp.core.base import CalculatorResult
 from cardiomcp.core.registry import CalculatorRegistry
 
 # Create the MCP server instance
