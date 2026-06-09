@@ -3,8 +3,8 @@
 import math
 import pytest
 from pydantic import ValidationError
-from cardiomcp.calculators.hcm_risk_scd import HcmRiskScdCalculator, HcmRiskScdInput
-from cardiomcp.core.base import CalculatorResult
+from cardioriskmcp.calculators.hcm_risk_scd import HcmRiskScdCalculator, HcmRiskScdInput
+from cardioriskmcp.core.base import CalculatorResult
 
 # Model coefficients for manual verification
 _COEFF_MAX_WALL_THICKNESS = 0.15939858

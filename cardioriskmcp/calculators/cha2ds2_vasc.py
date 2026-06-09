@@ -1,0 +1,123 @@
+"""CHA2DS2-VASc score calculator implementation."""
+
+from typing import Any, Dict, Literal, Annotated
+
+from pydantic import Field, BeforeValidator
+
+from cardioriskmcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
+
+
+class Cha2ds2VascInput(CalculatorInput):
+    """Input model for CHA2DS2-VASc score calculator.
+
+    """
+
+    age: int = Field(..., ge=18, le=120, description="Patient age in years")
+    sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
+        ...,
+        description="Sex category (male or female). Accepts: male, female, m, f (case-insensitive)",
+    )
+    congestive_heart_failure: bool = Field(...,
+        description="History of congestive heart failure or left ventricular dysfunction",
+    )
+    hypertension: bool = Field(...,
+        description="History of hypertension (systolic BP >160 mmHg or treated hypertension)",
+    )
+    diabetes: bool = Field(...,
+        description="History of diabetes mellitus",
+    )
+    stroke_tia_thromboembolism: bool = Field(...,
+        description="History of stroke, TIA, or thromboembolism",
+    )
+    vascular_disease: bool = Field(...,
+        description="History of prior myocardial infarction, peripheral artery disease, or aortic plaque",
+    )
+
+
+class Cha2ds2VascCalculator(BaseCalculator[Cha2ds2VascInput]):
+    """CHA2DS2-VASc stroke risk calculator for non-valvular atrial fibrillation."""
+
+    @property
+    def name(self) -> str:
+        return "cha2ds2_vasc"
+
+    @property
+    def description(self) -> str:
+        return (
+            "CHA2DS2-VASc score calculates stroke risk in patients with "
+            "non-valvular atrial fibrillation. Score ranges from 0 to 9. "
+            "Higher scores indicate higher stroke risk."
+        )
+
+    @property
+    def score_unit(self) -> ScoreType:
+        return "points"
+
+    def get_input_model(self) -> type[Cha2ds2VascInput]:
+        return Cha2ds2VascInput
+
+    def _calculate_from_validated(self, validated_input: Cha2ds2VascInput) -> CalculatorResult:
+        """Compute the CHA2DS2-VASc score from validated input."""
+        score = 0.0
+
+        # C: Congestive heart failure (1 point)
+        if validated_input.congestive_heart_failure:
+            score += 1
+
+
+        # H: Hypertension (1 point)
+        if validated_input.hypertension:
+            score += 1
+
+        # A2: Age >= 75 (2 points)
+        age_points = 0
+        if validated_input.age >= 75:
+            age_points = 2
+        # A: Age 65-74 (1 point)
+        elif validated_input.age >= 65:
+            age_points = 1
+
+        score += age_points
+        # D: Diabetes (1 point)
+        if validated_input.diabetes:
+            score += 1
+
+        # S2: Stroke/TIA/TE (2 points)
+        if validated_input.stroke_tia_thromboembolism:
+            score += 2
+
+        # V: Vascular disease (1 point)
+        if validated_input.vascular_disease:
+            score += 1
+
+        # Sc: Sex category female (1 point)
+        if validated_input.sex == "female":
+            score += 1
+
+        # Determine risk level and recommendation
+        risk_level = self._get_risk_level(score, validated_input=validated_input)
+
+        return CalculatorResult(
+            score=score,
+            score_type=self.score_unit,
+            risk_level=risk_level,
+        )
+
+    def _get_risk_level(self, score: float, *, validated_input: Cha2ds2VascInput | None = None) -> str:
+        """Determine risk level based on score and sex."""
+        assert validated_input is not None
+        sex = validated_input.sex
+        if sex == "male":
+            if score == 0:
+                return "low"
+            elif score == 1:
+                return "moderate"
+            else:
+                return "high"
+        else:  # female
+            if score <= 1:
+                return "low"
+            elif score == 2:
+                return "moderate"
+            else:
+                return "high"

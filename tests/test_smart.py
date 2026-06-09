@@ -1,5 +1,5 @@
 import pytest
-from cardiomcp.calculators.smart import SmartCalculator
+from cardioriskmcp.calculators.smart import SmartCalculator
 
 
 def test_smart_calculation_sanity():
@@ -147,7 +147,7 @@ def test_smart_name_and_description():
 
 def test_smart_registration():
     """Test that SMART calculator is registered in the registry."""
-    from cardiomcp.core.registry import CalculatorRegistry
+    from cardioriskmcp.core.registry import CalculatorRegistry
 
     registry = CalculatorRegistry()
     assert registry.has_calculator("smart")

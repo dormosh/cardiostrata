@@ -2,7 +2,7 @@
 
 import pytest
 
-from cardiomcp.server import calculate, get_calculator_schema, list_calculators
+from cardioriskmcp.server import calculate, get_calculator_schema, list_calculators
 
 
 BASE_CHA2DS2_VASC_INPUT = {

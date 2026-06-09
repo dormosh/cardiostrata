@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from cardiomcp.calculators.khorana import (
+from cardioriskmcp.calculators.khorana import (
     CancerType,
     HIGH_RISK_CANCERS,
     KhoranaCalculator,

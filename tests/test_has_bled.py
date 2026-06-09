@@ -2,8 +2,8 @@
 
 import pytest
 from pydantic import ValidationError
-from cardiomcp.calculators.has_bled import HasBledCalculator, HasBledInput
-from cardiomcp.core.base import CalculatorResult
+from cardioriskmcp.calculators.has_bled import HasBledCalculator, HasBledInput
+from cardioriskmcp.core.base import CalculatorResult
 
 
 @pytest.fixture

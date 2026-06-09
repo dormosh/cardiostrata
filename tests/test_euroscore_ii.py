@@ -1,6 +1,6 @@
 from pydantic import ValidationError
 import pytest
-from cardiomcp.calculators.euroscore_ii import EuroscoreIICalculator, EuroscoreIIInput
+from cardioriskmcp.calculators.euroscore_ii import EuroscoreIICalculator, EuroscoreIIInput
 
 
 def test_euroscore_ii_calculation():

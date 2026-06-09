@@ -1,27 +1,27 @@
-# AGENTS.md — CardioMCP
+# AGENTS.md — CardioRiskMCP
 
 ## Quick Start
 
 ```bash
 pip install -e ".[dev]"       # editable + test deps
 pytest tests/ -v              # all tests (~670 tests)
-python -m cardiomcp.server    # MCP server (streamable-HTTP on :8000, or stdio when attached to MCP client)
+python -m cardioriskmcp.server    # MCP server (streamable-HTTP on :8000, or stdio when attached to MCP client)
 ```
 
 ## Architecture
 
 Flat, layered structure:
-- **`cardiomcp/core/base.py`** — `BaseCalculator[I]` ABC (generic, input-typed), `CalculatorInput`, `CalculatorResult` (frozen), `ScoreType` literal ("points" | "percentage"), `normalize_sex` helper
-- **`cardiomcp/core/registry.py`** — `CalculatorRegistry` auto-discovers all calculator modules via `pkgutil.iter_modules` + `issubclass(cls, BaseCalculator)` + `not inspect.isabstract`. No `@register_calculator` decorator exists or is needed.
-- **`cardiomcp/calculators/`** — one file per calculator, flat (no nested packages). Each file contains an `XxxInput(CalculatorInput)` model and an `XxxCalculator(BaseCalculator[XxxInput])` class.
-- **`cardiomcp/server.py`** — 3 FastMCP tools: `list_calculators`, `get_calculator_schema`, `calculate`. Entry point via `python -m cardiomcp.server`.
+- **`cardioriskmcp/core/base.py`** — `BaseCalculator[I]` ABC (generic, input-typed), `CalculatorInput`, `CalculatorResult` (frozen), `ScoreType` literal ("points" | "percentage"), `normalize_sex` helper
+- **`cardioriskmcp/core/registry.py`** — `CalculatorRegistry` auto-discovers all calculator modules via `pkgutil.iter_modules` + `issubclass(cls, BaseCalculator)` + `not inspect.isabstract`. No `@register_calculator` decorator exists or is needed.
+- **`cardioriskmcp/calculators/`** — one file per calculator, flat (no nested packages). Each file contains an `XxxInput(CalculatorInput)` model and an `XxxCalculator(BaseCalculator[XxxInput])` class.
+- **`cardioriskmcp/server.py`** — 3 FastMCP tools: `list_calculators`, `get_calculator_schema`, `calculate`. Entry point via `python -m cardioriskmcp.server`.
 - **`tests/`** — one test file per calculator. `test_registry.py` holds an `EXPECTED_CALCULATOR_IDS` set that must stay in sync when calculators are added/removed.
 
 ## Adding a New Calculator (exact steps)
 
-1. Create `cardiomcp/calculators/<name>.py` with `XxxInput(CalculatorInput)` model and `XxxCalculator(BaseCalculator[XxxInput])` class — see `cha2ds2_vasc.py` for the canonical pattern
+1. Create `cardioriskmcp/calculators/<name>.py` with `XxxInput(CalculatorInput)` model and `XxxCalculator(BaseCalculator[XxxInput])` class — see `cha2ds2_vasc.py` for the canonical pattern
 2. Define coefficients as module-level `Dict[str, float]` or `Dict[str, Dict[str, float]]` constants — never inline
-3. Add import in `cardiomcp/calculators/__init__.py`
+3. Add import in `cardioriskmcp/calculators/__init__.py`
 4. Create `tests/test_<name>.py` — test both Pydantic validation and score calculation accuracy
 5. Append calculator id to `EXPECTED_CALCULATOR_IDS` in `tests/test_registry.py`
 6. Document in `README.md` with clinical reference

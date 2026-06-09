@@ -2,8 +2,8 @@
 
 import pytest
 from pydantic import ValidationError
-from cardiomcp.calculators.duke_treadmill import DukeTreadmillCalculator, DukeTreadmillInput
-from cardiomcp.core.base import CalculatorResult
+from cardioriskmcp.calculators.duke_treadmill import DukeTreadmillCalculator, DukeTreadmillInput
+from cardioriskmcp.core.base import CalculatorResult
 
 
 @pytest.fixture

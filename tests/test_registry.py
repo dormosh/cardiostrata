@@ -2,12 +2,13 @@
 
 from pathlib import Path
 
-from cardiomcp.core.registry import CalculatorRegistry
+from cardioriskmcp.core.registry import CalculatorRegistry
 
 
 EXPECTED_CALCULATOR_IDS = {
     "dapt",
     "duke_treadmill",
+    "cha2ds2_va",
     "cha2ds2_vasc",
     "euroscore_ii",
     "framingham_hard_chd",

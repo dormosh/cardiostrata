@@ -1,5 +1,5 @@
 import pytest
-from cardiomcp.calculators.smart2 import Smart2Calculator
+from cardioriskmcp.calculators.smart2 import Smart2Calculator
 
 def test_smart2_calculation_example():
     """

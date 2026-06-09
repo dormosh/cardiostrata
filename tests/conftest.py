@@ -1,4 +1,4 @@
-"""Pytest configuration to make cardiomcp importable without pip install."""
+"""Pytest configuration to make cardioriskmcp importable without pip install."""
 import sys
 from pathlib import Path
 

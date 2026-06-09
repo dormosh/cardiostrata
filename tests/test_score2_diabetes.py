@@ -2,8 +2,8 @@
 
 import pytest
 from pydantic import ValidationError
-from cardiomcp.calculators.score2_diabetes import Score2DiabetesCalculator, Score2DiabetesInput
-from cardiomcp.core.base import CalculatorResult
+from cardioriskmcp.calculators.score2_diabetes import Score2DiabetesCalculator, Score2DiabetesInput
+from cardioriskmcp.core.base import CalculatorResult
 
 
 @pytest.fixture

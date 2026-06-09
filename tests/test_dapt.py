@@ -3,8 +3,8 @@
 import pytest
 from typing import Any
 from pydantic import ValidationError
-from cardiomcp.calculators.dapt import DaptCalculator, DaptInput
-from cardiomcp.core.base import CalculatorResult
+from cardioriskmcp.calculators.dapt import DaptCalculator, DaptInput
+from cardioriskmcp.core.base import CalculatorResult
 
 
 @pytest.fixture

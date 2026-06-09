@@ -3,12 +3,12 @@
 import math
 import pytest
 from pydantic import ValidationError
-from cardiomcp.calculators.framingham_hard_chd import (
+from cardioriskmcp.calculators.framingham_hard_chd import (
     FraminghamHardCHDCalculator,
     FraminghamHardCHDInput,
     _FRAMINGHAM_COEFFICIENTS,
 )
-from cardiomcp.core.base import CalculatorResult
+from cardioriskmcp.core.base import CalculatorResult
 
 
 @pytest.fixture

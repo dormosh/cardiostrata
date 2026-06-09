@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from cardiomcp.calculators.grace2 import (
+from cardioriskmcp.calculators.grace2 import (
     Grace2Calculator,
     Grace2Input,
 )

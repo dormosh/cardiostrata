@@ -1,5 +1,5 @@
 [project]
-name = "cardiomcp"
+name = "cardioriskmcp"
 version = "0.1.0"
 description = "Cardiovascular risk calculator MCP server"
 readme = "README.md"

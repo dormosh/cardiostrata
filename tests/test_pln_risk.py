@@ -6,7 +6,7 @@ from typing import Any, Dict
 import pytest
 from pydantic import ValidationError
 
-from cardiomcp.calculators.pln_risk import (
+from cardioriskmcp.calculators.pln_risk import (
     PlnRiskCalculator,
     PlnRiskInput,
     _MODEL_COEFFS,

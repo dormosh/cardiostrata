@@ -3,8 +3,8 @@
 import math
 import pytest
 from pydantic import ValidationError
-from cardiomcp.calculators.lmna_risk_vta import LmnaRiskVtaCalculator, LmnaRiskVtaInput
-from cardiomcp.core.base import CalculatorResult
+from cardioriskmcp.calculators.lmna_risk_vta import LmnaRiskVtaCalculator, LmnaRiskVtaInput
+from cardioriskmcp.core.base import CalculatorResult
 
 # Model coefficients for manual verification
 _COEFFS = {

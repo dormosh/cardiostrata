@@ -3,8 +3,8 @@
 import math
 import pytest
 from pydantic import ValidationError
-from cardiomcp.calculators.score2_op import Score2OPCalculator, Score2OPInput
-from cardiomcp.core.base import CalculatorResult
+from cardioriskmcp.calculators.score2_op import Score2OPCalculator, Score2OPInput
+from cardioriskmcp.core.base import CalculatorResult
 
 
 @pytest.fixture

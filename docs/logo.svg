@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#0f0f23"/>
+      <stop offset="100%" style="stop-color:#1a1a3e"/>
+    </linearGradient>
+    <linearGradient id="heartGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#ff6b6b"/>
+      <stop offset="100%" style="stop-color:#ee5a24"/>
+    </linearGradient>
+    <linearGradient id="pulseGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" style="stop-color:#00d2ff"/>
+      <stop offset="50%" style="stop-color:#7c4dff"/>
+      <stop offset="100%" style="stop-color:#00d2ff"/>
+    </linearGradient>
+    <filter id="glow">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="softGlow">
+      <feGaussianBlur stdDeviation="6" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+  <circle cx="200" cy="200" r="185" fill="url(#bg)" stroke="#2d2d5e" stroke-width="2"/>
+  <path d="M200 265 C200 265 110 200 110 150 C110 115 135 95 165 95 C185 95 195 108 200 115 C205 108 215 95 235 95 C265 95 290 115 290 150 C290 200 200 265 200 265Z" fill="url(#heartGrad)" opacity="0.85" filter="url(#softGlow)"/>
+  <polyline points="60,165 125,165 140,165 152,125 168,215 183,140 193,175 203,165 275,165" fill="none" stroke="url(#pulseGrad)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
+  <circle cx="152" cy="125" r="5" fill="#00d2ff" filter="url(#glow)"/>
+  <circle cx="183" cy="140" r="5" fill="#7c4dff" filter="url(#glow)"/>
+  <rect x="160" y="285" width="80" height="30" rx="15" fill="#1a1a3e" stroke="#7c4dff" stroke-width="2"/>
+  <text x="200" y="306" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" fill="#00d2ff" letter-spacing="2">MCP</text>
+</svg>

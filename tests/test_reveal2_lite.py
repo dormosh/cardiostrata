@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from cardiomcp.calculators.reveal2_lite import (
+from cardioriskmcp.calculators.reveal2_lite import (
     Reveal2LiteCalculator,
     Reveal2LiteInput,
 )
