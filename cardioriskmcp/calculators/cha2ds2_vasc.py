@@ -1,6 +1,6 @@
 """CHA2DS2-VASc score calculator implementation."""
 
-from typing import Any, Dict, Literal, Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field, BeforeValidator
 

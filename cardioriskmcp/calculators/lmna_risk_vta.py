@@ -66,7 +66,7 @@ class LmnaRiskVtaInput(CalculatorInput):
         description="Genetic sex: 'male' or 'female'. Accepts: male, female, m, f (case-insensitive)",
     )
     non_missense_mutation: bool = Field(
-        False,
+        ...,
         description=(
             "Non-missense LMNA mutation: insertions, deletions, truncating "
             "mutations, or mutations affecting splicing"
@@ -83,7 +83,7 @@ class LmnaRiskVtaInput(CalculatorInput):
         ),
     )
     nsvt: bool = Field(
-        False,
+        ...,
         description=(
             "Non-sustained ventricular tachycardia: >=3 consecutive ventricular "
             "complexes at >=120 bpm on 24h Holter monitoring"

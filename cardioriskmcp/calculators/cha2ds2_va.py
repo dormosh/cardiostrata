@@ -1,7 +1,5 @@
 """CHA2DS2-VA score calculator implementation."""
 
-from typing import Any, Dict
-
 from pydantic import Field
 
 from cardioriskmcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType

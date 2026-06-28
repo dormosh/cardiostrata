@@ -1,6 +1,6 @@
 """REVEAL Lite 2 Risk Score calculator for Pulmonary Arterial Hypertension."""
 
-from typing import Any, Dict, Literal, Annotated, Optional
+from typing import Annotated, Optional
 
 from pydantic import Field, BeforeValidator, model_validator
 

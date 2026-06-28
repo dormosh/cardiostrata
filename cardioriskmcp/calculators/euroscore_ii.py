@@ -256,83 +256,64 @@ class EuroscoreIICalculator(BaseCalculator[EuroscoreIIInput]):
         """Compute the EuroSCORE II risk from validated input."""
         c = _EUROSCORE_II_COEFFICIENTS
 
-        age = validated_input.age
-        gender = validated_input.gender
-        nyha_class = validated_input.nyha_class
-        ccs_class_4 = validated_input.ccs_class_4
-        iddm = validated_input.iddm
-        extracardiac_arteriopathy = validated_input.extracardiac_arteriopathy
-        poor_mobility = validated_input.poor_mobility
-        previous_cardiac_surgery = validated_input.previous_cardiac_surgery
-        chronic_lung_disease = validated_input.chronic_lung_disease
-        active_endocarditis = validated_input.active_endocarditis
-        critical_preoperative_state = validated_input.critical_preoperative_state
-        renal_dysfunction = validated_input.renal_dysfunction
-        lv_function = validated_input.lv_function
-        recent_mi = validated_input.recent_mi
-        pulmonary_hypertension = validated_input.pulmonary_hypertension
-        urgency_of_procedure = validated_input.urgency_of_procedure
-        weight_of_procedure = validated_input.weight_of_procedure
-        surgery_on_thoracic_aorta = validated_input.surgery_on_thoracic_aorta
-
         # Age: coefficient applied per year above 60
-        age_factor = max(1, int(age) - 59) * c["age_per_year_above_60"]
+        age_factor = max(1, int(validated_input.age) - 59) * c["age_per_year_above_60"]
 
         # Gender (male = reference)
-        gender_factor = c["female_sex"] if gender == "female" else 0.0
+        gender_factor = c["female_sex"] if validated_input.gender == "female" else 0.0
 
         # NYHA class (1 = reference)
         nyha_factor = {
             2: c["nyha_2"],
             3: c["nyha_3"],
             4: c["nyha_4"],
-        }.get(nyha_class, 0.0)
+        }.get(validated_input.nyha_class, 0.0)
 
         # Binary risk factors
-        ccs4_factor = c["ccs_class_4"] if ccs_class_4 else 0.0
-        diabetes_factor = c["iddm"] if iddm else 0.0
-        arteriopathy_factor = c["extracardiac_arteriopathy"] if extracardiac_arteriopathy else 0.0
-        mobility_factor = c["poor_mobility"] if poor_mobility else 0.0
-        prev_surgery_factor = c["previous_cardiac_surgery"] if previous_cardiac_surgery else 0.0
-        lung_disease_factor = c["chronic_lung_disease"] if chronic_lung_disease else 0.0
-        endocarditis_factor = c["active_endocarditis"] if active_endocarditis else 0.0
-        critical_state_factor = c["critical_preoperative_state"] if critical_preoperative_state else 0.0
-        recent_mi_factor = c["recent_mi"] if recent_mi else 0.0
-        aorta_surgery_factor = c["surgery_thoracic_aorta"] if surgery_on_thoracic_aorta else 0.0
+        ccs4_factor = c["ccs_class_4"] if validated_input.ccs_class_4 else 0.0
+        diabetes_factor = c["iddm"] if validated_input.iddm else 0.0
+        arteriopathy_factor = c["extracardiac_arteriopathy"] if validated_input.extracardiac_arteriopathy else 0.0
+        mobility_factor = c["poor_mobility"] if validated_input.poor_mobility else 0.0
+        prev_surgery_factor = c["previous_cardiac_surgery"] if validated_input.previous_cardiac_surgery else 0.0
+        lung_disease_factor = c["chronic_lung_disease"] if validated_input.chronic_lung_disease else 0.0
+        endocarditis_factor = c["active_endocarditis"] if validated_input.active_endocarditis else 0.0
+        critical_state_factor = c["critical_preoperative_state"] if validated_input.critical_preoperative_state else 0.0
+        recent_mi_factor = c["recent_mi"] if validated_input.recent_mi else 0.0
+        aorta_surgery_factor = c["surgery_thoracic_aorta"] if validated_input.surgery_on_thoracic_aorta else 0.0
 
         # Renal dysfunction (cc_gt_85 = reference)
         renal_factor = {
             "cc_51_85": c["renal_cc_51_85"],
             "cc_le_50": c["renal_cc_le_50"],
             "dialysis": c["renal_dialysis"],
-        }.get(renal_dysfunction, 0.0)
+        }.get(validated_input.renal_dysfunction, 0.0)
 
         # LV function (good = reference)
         lv_factor = {
             "moderate": c["lv_moderate"],
             "poor": c["lv_poor"],
             "very_poor": c["lv_very_poor"],
-        }.get(lv_function, 0.0)
+        }.get(validated_input.lv_function, 0.0)
 
         # Pulmonary hypertension (none = reference)
         ph_factor = {
             "moderate": c["ph_moderate"],
             "severe": c["ph_severe"],
-        }.get(pulmonary_hypertension, 0.0)
+        }.get(validated_input.pulmonary_hypertension, 0.0)
 
         # Urgency of procedure (elective = reference)
         urgency_factor = {
             "urgent": c["urgency_urgent"],
             "emergency": c["urgency_emergency"],
             "salvage": c["urgency_salvage"],
-        }.get(urgency_of_procedure, 0.0)
+        }.get(validated_input.urgency_of_procedure, 0.0)
 
         # Weight of procedure
         weight_factor = {
             "isolated_non_cabg": c["weight_isolated_non_cabg"],
             "two_major": c["weight_two_major"],
             "three_or_more": c["weight_three_or_more"],
-        }.get(weight_of_procedure, 0.0)
+        }.get(validated_input.weight_of_procedure, 0.0)
 
         # Compute log odds (linear predictor)
         log_odds = (

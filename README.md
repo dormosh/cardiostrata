@@ -6,7 +6,7 @@
 <p align="center">
   <a href="https://www.python.org/downloads/" alt="Python 3.10+"><img src="https://img.shields.io/badge/python-3.10%2B-blue"></a>
   <a href="LICENSE" alt="MIT License"><img src="https://img.shields.io/badge/license-MIT-green"></a>
-  <a href="#"><img src="https://img.shields.io/badge/tests-670-passing"></a>
+  <a href="#"><img src="https://img.shields.io/badge/tests-516-passing"></a>
 </p>
 
 <p align="center">
@@ -19,17 +19,66 @@
 
 ---
 
+## The Problem
+
+Cardiovascular risk assessment faces three persistent challenges:
+
+### LLMs Cannot Be Trusted With Clinical Math
+
+When asked to calculate clinical scores directly, large language models produce **inaccurate results in ~33% of cases**. The AgentMD study (Nature Communications, 2025) demonstrated that standalone GPT-4 achieved only **40.9% accuracy** on clinical risk prediction — because LLMs approximate arithmetic rather than compute it deterministically.
+
+### Validated Calculators Are Fragmented
+
+Over 2,000 peer-reviewed clinical calculators exist in the literature, but they are scattered across websites, journal articles, and EHR systems. There is no unified, programmatic interface that allows AI systems to discover and invoke the right calculator for a given clinical scenario.
+
+### Manual Data Entry Interrupts Clinical Workflows
+
+Most calculator implementations require clinicians to leave patient notes and manually enter structured values — a process that introduces transcription errors and interrupts the flow of care. Non-standardized input parameters can only be reliably extracted from unstructured clinical text by language models, but those same models cannot be trusted to perform the computation.
+
+---
+
 ## Why CardioRiskMCP
 
-Large language models produce **inaccurate clinical scores in ~33% of cases** when asked to calculate directly. The AgentMD study (Nature, 2024) showed that augmenting LLMs with curated clinical calculator tools raises accuracy from **40.9% to 87.7%** — because the LLM handles natural language understanding, while the MCP server handles deterministic computation.
+CardioRiskMCP solves these problems by separating concerns: the LLM handles natural language understanding and variable extraction, while CardioRiskMCP handles deterministic computation. This pattern raises accuracy from **40.9% to 87.7%** (AgentMD, Nature Communications 2025).
 
-CardioRiskMCP implements this pattern: 23 peer-reviewed cardiovascular risk-scoring algorithms, Pydantic-validated, deterministic, and exposed through MCP so any AI client can compute scores from natural language input.
+23 peer-reviewed cardiovascular risk-scoring algorithms — **16 endorsed by European Society of Cardiology guidelines** — implemented as Pydantic-validated, deterministic calculators exposed through the Model Context Protocol. No hallucination, no approximation. Every score is computed from the original published algorithm.
+
+### Independent Validation
+
+A 2025 medrxiv study on LLM pipelines for cardiovascular risk score calculation concluded that *"LLM-based pipelines enable accurate, well-calibrated, and scalable cardiovascular risk score computation from unstructured real-world clinical data, **outperforming clinicians** in calculation accuracy."*
 
 ---
 
 ## Use Cases
 
-### Clinical Notes → Risk Scores
+### For Researchers
+
+#### Batch Cohort Analysis
+
+Programmatically score patient populations across thousands of EHR records:
+
+```python
+# AI agent iterates over EHR records, extracts variables, computes scores
+for patient in cohort:
+    note = patient.clinical_notes
+    # AI parses note → extracts variables → calls MCP calculate tool
+    score = calculate(cha2ds2_vasc, extracted_vars)
+    results.append(score)
+```
+
+This is the same approach validated in the AgentMD study on 9,822 MIMIC-III admission notes, where tool-augmented agents discovered 113 clinical calculators that outperformed vanilla GPT-4 in predicting in-hospital mortality.
+
+#### Reproducible Research Pipelines
+
+Embed deterministic, version-controlled risk calculations into research workflows. Every score is traceable to the original published algorithm — no black-box approximations, no undocumented formula variations.
+
+#### Population-Level Risk Stratification
+
+Aggregate scores across cohorts to identify institutional risk patterns. AgentMD demonstrated that multiple calculators can be applied simultaneously per patient (mean 4.6 calculators per patient), providing more comprehensive risk profiles than standalone usage.
+
+### For Clinicians
+
+#### Clinical Notes → Risk Scores
 
 Paste unstructured clinical notes and let the AI extract variables and compute the score:
 
@@ -39,7 +88,7 @@ Paste unstructured clinical notes and let the AI extract variables and compute t
 
 No manual data entry. The AI parses the narrative, maps it to calculator parameters, and returns a validated score.
 
-### Conversational Patient Triage
+#### Conversational Patient Triage
 
 Build a chatbot that collects variables through natural dialogue, then computes the risk score:
 
@@ -53,7 +102,7 @@ Build a chatbot that collects variables through natural dialogue, then computes 
 
 The bot uses `get_calculator_schema` to know what questions to ask, and `calculate` to score the answers.
 
-### Point-of-Care Decision Support
+#### Point-of-Care Decision Support
 
 Clinicians ask natural language questions and get instant, guideline-backed scores:
 
@@ -63,20 +112,35 @@ Clinicians ask natural language questions and get instant, guideline-backed scor
 
 Works inside Claude Desktop, Cursor, or any MCP-compatible AI environment at the point of care.
 
-### Batch Cohort Analysis
+### For Developers
 
-Research workflows that programmatically score patient populations:
+#### Building Clinical AI Agents
 
-```python
-# AI agent iterates over EHR records, extracts variables, computes scores
-for patient in cohort:
-    note = patient.clinical_notes
-    # AI parses note → extracts variables → calls MCP calculate tool
-    score = calculate(cha2ds2_vasc, extracted_vars)
-    results.append(score)
+CardioRiskMCP provides three MCP tools that any AI agent can use:
+
+- `list_calculators` — discover all available scores with descriptions and units
+- `get_calculator_schema` — retrieve the full JSON Schema for dynamic form generation
+- `calculate` — execute deterministic computation with structured results
+
+#### Dynamic Form Generation
+
+Use `get_calculator_schema` to automatically generate intake forms, questionnaires, or EHR data-entry interfaces:
+
+```json
+// Request schema for a specific calculator
+{ "name": "get_calculator_schema", "arguments": { "calculator_id": "score2" } }
+
+// Response includes field types, constraints, descriptions — ready for UI generation
+{
+  "age": { "type": "integer", "ge": 40, "le": 69, "description": "Patient age in years" },
+  "sex": { "type": "string", "enum": ["male", "female"] },
+  ...
+}
 ```
 
-Enables population-level risk stratification across thousands of patient records — the same approach used in the AgentMD study with 9,822 MIMIC-III records.
+#### MCP Integration
+
+Connect to any MCP-compatible client — Claude Desktop, Cursor, VS Code, or custom agents — with a single configuration entry. Streamable-HTTP or stdio transport, depending on your deployment.
 
 ---
 
@@ -99,6 +163,15 @@ The AI handles language understanding and variable extraction. CardioRiskMCP han
 
 ---
 
+## What CardioRiskMCP Is Not
+
+- **Not a replacement for clinical judgment** — scores are one input among many in clinical decision-making
+- **Not a diagnostic tool** — risk calculators estimate probabilities, not diagnoses
+- **Not a data store** — CardioRiskMCP is stateless; no patient data is persisted or transmitted
+- **Not an LLM wrapper** — computations use published mathematical formulas, not model-generated approximations
+
+---
+
 ## Quick Start
 
 ### Prerequisites
@@ -117,14 +190,14 @@ pip install -e ".[dev]"
 
 ```bash
 python -m cardioriskmcp.server
-# Streamable-HTTP on :8000, or stdio when attached to an MCP client
+# Streamable-HTTP on :8000
 ```
 
 ### Running Tests
 
 ```bash
 pytest tests/ -v
-# 670 tests
+# 516 tests
 ```
 
 ---
@@ -312,6 +385,14 @@ CardioRiskMCP is provided for informational and research purposes only. It is **
 ## Contributing
 
 See [AGENTS.md](AGENTS.md) for detailed development conventions, Pydantic patterns, and step-by-step instructions for adding a new calculator.
+
+---
+
+## Citing
+
+If you use CardioRiskMCP in research, please reference the foundational work on tool-augmented clinical risk prediction:
+
+> Jin Q, Wang Z, Yang Y, et al. AgentMD: Empowering language agents for risk prediction with large-scale clinical tool learning. *Nature Communications*. 2025;16:9377. doi:10.1038/s41467-025-64430-x
 
 ---
 

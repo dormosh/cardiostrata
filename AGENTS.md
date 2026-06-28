@@ -4,8 +4,8 @@
 
 ```bash
 pip install -e ".[dev]"       # editable + test deps
-pytest tests/ -v              # all tests (~670 tests)
-python -m cardioriskmcp.server    # MCP server (streamable-HTTP on :8000, or stdio when attached to MCP client)
+pytest tests/ -v              # all tests (~516 tests)
+python -m cardioriskmcp.server    # MCP server (streamable-HTTP on :8000)
 ```
 
 ## Architecture
