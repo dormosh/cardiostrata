@@ -29,7 +29,9 @@ class TestInputModel:
     def _valid_data(self, overrides=None):
         data = {
             "sex": "male",
+            "non_missense_mutation": False,
             "av_block": "absent",
+            "nsvt": False,
             "lvef": 55.0,
         }
         if overrides:
@@ -41,38 +43,41 @@ class TestInputModel:
         assert result.sex == "male"
         assert result.av_block == "absent"
 
+    def _minimal(self, **kw):
+        return {"sex": "male", "non_missense_mutation": False, "av_block": "absent", "nsvt": False, "lvef": 55.0, **kw}
+
     def test_sex_normalization_male(self):
         for val in ("male", "Male", "MALE", "m", "M"):
-            result = LmnaRiskVtaInput.model_validate({"sex": val, "av_block": "absent", "lvef": 55.0})
+            result = LmnaRiskVtaInput.model_validate(self._minimal(sex=val))
             assert result.sex == "male"
 
     def test_sex_normalization_female(self):
         for val in ("female", "Female", "FEMALE", "f", "F"):
-            result = LmnaRiskVtaInput.model_validate({"sex": val, "av_block": "absent", "lvef": 55.0})
+            result = LmnaRiskVtaInput.model_validate(self._minimal(sex=val))
             assert result.sex == "female"
 
     def test_sex_invalid(self):
         with pytest.raises(ValidationError):
-            LmnaRiskVtaInput.model_validate({"sex": "other", "av_block": "absent", "lvef": 55.0})
+            LmnaRiskVtaInput.model_validate(self._minimal(sex="other"))
 
     def test_av_block_normalization_absent(self):
         for val in ("absent", "Absent", "none", "no"):
-            result = LmnaRiskVtaInput.model_validate({"sex": "male", "av_block": val, "lvef": 55.0})
+            result = LmnaRiskVtaInput.model_validate(self._minimal(av_block=val))
             assert result.av_block == "absent"
 
     def test_av_block_normalization_1st_degree(self):
         for val in ("1st_degree", "1st degree", "1st-degree", "first_degree", "1"):
-            result = LmnaRiskVtaInput.model_validate({"sex": "male", "av_block": val, "lvef": 55.0})
+            result = LmnaRiskVtaInput.model_validate(self._minimal(av_block=val))
             assert result.av_block == "1st_degree"
 
     def test_av_block_normalization_high_degree(self):
         for val in ("high_degree", "high degree", "high-degree", "2nd_degree", "2"):
-            result = LmnaRiskVtaInput.model_validate({"sex": "male", "av_block": val, "lvef": 55.0})
+            result = LmnaRiskVtaInput.model_validate(self._minimal(av_block=val))
             assert result.av_block == "high_degree"
 
     def test_av_block_invalid(self):
         with pytest.raises(ValidationError):
-            LmnaRiskVtaInput.model_validate({"sex": "male", "av_block": "severe", "lvef": 55.0})
+            LmnaRiskVtaInput.model_validate(self._minimal(av_block="severe"))
 
     def test_lvef_boundary_min(self):
         result = LmnaRiskVtaInput.model_validate(self._valid_data({"lvef": 0}))
@@ -103,7 +108,9 @@ class TestCalculate:
     def _valid_data(self, overrides=None):
         data = {
             "sex": "male",
+            "non_missense_mutation": False,
             "av_block": "absent",
+            "nsvt": False,
             "lvef": 55.0,
         }
         if overrides:
@@ -162,7 +169,8 @@ class TestReferenceVerification:
         pi = 0.0 - _COEFFS["lvef"] * 60.0
         expected = self._expected_risk(pi)
         result = LmnaRiskVtaCalculator().calculate({
-            "sex": "female", "av_block": "absent", "lvef": 60.0,
+            "sex": "female", "non_missense_mutation": False,
+            "av_block": "absent", "nsvt": False, "lvef": 60.0,
         })
         assert abs(result.score - expected) < 0.01
 
@@ -182,6 +190,7 @@ class TestReferenceVerification:
               + _COEFFS["nsvt"] - _COEFFS["lvef"] * 45.0)
         expected = self._expected_risk(pi)
         result = LmnaRiskVtaCalculator().calculate({
-            "sex": "male", "av_block": "1st_degree", "nsvt": True, "lvef": 45.0,
+            "sex": "male", "non_missense_mutation": False,
+            "av_block": "1st_degree", "nsvt": True, "lvef": 45.0,
         })
         assert abs(result.score - expected) < 0.01

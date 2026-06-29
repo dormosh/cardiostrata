@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <strong>16 of 23 calculators endorsed by European Society of Cardiology (ESC) guidelines.</strong>
+  <strong>12 calculators with formal ESC recommendation (Class I / IIa). Additional scores mentioned or used without formal class.</strong>
 </p>
 
 ---
@@ -41,7 +41,7 @@ Most calculator implementations require clinicians to leave patient notes and ma
 
 CardioRiskMCP solves these problems by separating concerns: the LLM handles natural language understanding and variable extraction, while CardioRiskMCP handles deterministic computation. This pattern raises accuracy from **40.9% to 87.7%** (AgentMD, Nature Communications 2025).
 
-23 peer-reviewed cardiovascular risk-scoring algorithms — **16 endorsed by European Society of Cardiology guidelines** — implemented as Pydantic-validated, deterministic calculators exposed through the Model Context Protocol. No hallucination, no approximation. Every score is computed from the original published algorithm.
+24 cardiovascular risk-scoring algorithms — **12 with formal ESC recommendation (Class I / IIa)**, additional scores mentioned or used without formal class — implemented as Pydantic-validated, deterministic calculators exposed through the Model Context Protocol. No hallucination, no approximation. Every score is computed from the original published algorithm.
 
 ### Independent Validation
 
@@ -329,41 +329,50 @@ Returns the full JSON Schema with required fields, types, constraints, and descr
 
 | Calculator | Category | Purpose | Outcome(s) | ESC Guideline | Year | Recommendation |
 |-----------|----------|---------|-----------|--------------|------|---------------|
-| `score2` | CVD Prevention | 10-year ASCVD risk in apparently healthy adults (40–69) | Fatal + non-fatal CVD events | ESC CVD Prevention | 2021 | Class I |
-| `score2_op` | CVD Prevention | 10-year ASCVD risk in older persons (≥70) | CVD events adjusted for competing mortality | ESC CVD Prevention | 2021 | Class I |
-| `score2_diabetes` | CVD Prevention | 10-year ASCVD risk in T2DM patients (40–69) | Fatal + non-fatal CVD events | ESC Diabetes | 2023 | Class I |
-| `smart` | CVD Prevention (Secondary) | Residual 10-year CVD risk in stable ASCVD | Recurrent CVD events | ESC CCS / EAPC | 2024 | Suggested |
+| `score2` | CVD Prevention | 10-year ASCVD risk in apparently healthy adults (40–69) | Fatal + non-fatal CVD events | ESC CVD Prevention | 2021 | Class I, Level B |
+| `score2_op` | CVD Prevention | 10-year ASCVD risk in older persons (≥70) | CVD events adjusted for competing mortality | ESC CVD Prevention | 2021 | Class I, Level B |
+| `score2_diabetes` | CVD Prevention | 10-year ASCVD risk in T2DM patients (40–69) | Fatal + non-fatal CVD events | ESC Diabetes | 2023 | Class I, Level B |
+| `smart` | CVD Prevention (Secondary) | Residual 10-year CVD risk in stable ASCVD | Recurrent CVD events | ESC CVD Prevention | 2021 | Referenced |
 | `smart2` | CVD Prevention (Secondary) | Recurrent event risk in established CAD | Recurrent CVD events | Not ESC-endorsed | — | — |
-| `prevent_cvd_base10y` | CVD Prevention | 10-year multi-outcome CVD risk | MI, stroke, revascularization, heart failure | AHA PREVENT | — | — |
-| `framingham_hard_chd` | CVD Prevention | 10-year hard CHD risk | Fatal CHD + non-fatal MI | Framingham (non-ESC) | — | — |
-| `qrisk3` | CVD Prevention | 10-year CVD risk in UK population | CVD events | NICE QRISK3 | — | — |
-| `cha2ds2_va` | Arrhythmia | Stroke risk in non-valvular AF (sex-neutral) | Annual ischaemic stroke risk | ESC AF | 2024 | Class I |
-| `cha2ds2_vasc` | Arrhythmia | Stroke risk in non-valvular AF (with sex criterion) | Annual ischaemic stroke risk | ESC AF | 2020 | Referenced |
-| `has_bled` | Arrhythmia | Major bleeding risk in AF on OAC | Major bleeding events | ESC AF 2020 | 2020 | Suggested |
+| `prevent_cvd_base10y` | CVD Prevention | 10-year multi-outcome CVD risk | MI, stroke, revascularization, heart failure | AHA/ACC (non-ESC) | — | — |
+| `framingham_hard_chd` | CVD Prevention | 10-year hard CHD risk | Fatal CHD + non-fatal MI | Not ESC-endorsed | — | — |
+| `qrisk3` | CVD Prevention | 10-year CVD risk in UK population | CVD events | NICE (non-ESC) | — | — |
+| `cha2ds2_va` | Arrhythmia | Stroke risk in non-valvular AF (sex-neutral) | Annual ischaemic stroke risk | ESC AF | 2024 | Class I, Level C |
+| `cha2ds2_vasc` | Arrhythmia | Stroke risk in non-valvular AF (with sex criterion) | Annual ischaemic stroke risk | ESC AF | 2020 | Class I, Level A |
+| `has_bled` | Arrhythmia | Major bleeding risk in AF on OAC | Major bleeding events | ESC AF | 2020/2024 | Class I (2020) / Class III (2024) |
 | `grace2` | Acute Cardiovascular Care | ACS risk stratification for invasive strategy | All-cause mortality, MI | ESC ACS | 2023 | Class I |
-| `dapt` | Acute Cardiovascular Care | Benefit vs risk of prolonged DAPT post-ACS | Ischaemic vs bleeding events | ESC ACS | 2023 | Supplementary |
-| `precise_dapt` | Acute Cardiovascular Care | Bleeding risk on DAPT post-PCI | Major bleeding risk | ESC ACS | 2023 | Supplementary |
-| `euroscore_ii` | Acute Cardiovascular Care | Perioperative mortality for cardiac surgery | 30-day post-operative mortality | ESC Valvular Heart Disease | 2024 | Most commonly used |
-| `pesi` | Acute Cardiovascular Care | Risk stratification in acute PE | 30-day all-cause mortality | ESC PE | 2019 | Most extensively validated |
-| `spesi` | Acute Cardiovascular Care | Simplified risk stratification in acute PE | 30-day all-cause mortality | ESC PE | 2019 | Most extensively validated |
-| `reveal2` | Pulmonary Hypertension | Comprehensive risk stratification in PAH | 1-year mortality | ESC/ERS Pulmonary HTN | 2022 | Alternative validated |
-| `reveal2_lite` | Pulmonary Hypertension | Non-invasive risk stratification in PAH | 1-year mortality | ESC/ERS Pulmonary HTN | 2022 | Alternative validated |
-| `hcm_risk_scd` | Inherited Cardiomyopathies | SCD risk in HCM (≥16 years) | 5-year SCD risk | ESC Cardiomyopathies | 2023 | First step in SCD prevention |
-| `lmna_risk_vta` | Inherited Cardiomyopathies | VTA risk in LMNA mutation carriers | 5-year VTA risk | ESC Cardiomyopathies + Pacing | 2023 | Class I |
-| `pln_risk` | Inherited Cardiomyopathies | Sustained VA risk in PLN p.Arg14del | 5-year sustained VA risk | ESC Cardiomyopathies | 2023 | Class I |
-| `duke_treadmill` | Exercise Testing | Cardiac mortality from exercise ECG | 10-year cardiac mortality | Not ESC-endorsed | — | — |
-| `khorana` | Cancer-Associated Thrombosis | VTE risk in cancer patients on chemotherapy | VTE events | ESC Cardio-oncology + ASCO | 2022 | May be useful |
+| `dapt` | Acute Cardiovascular Care | Benefit vs risk of prolonged DAPT post-ACS | Ischaemic vs bleeding events | ESC ACS | 2023 | Referenced |
+| `precise_dapt` | Acute Cardiovascular Care | Bleeding risk on DAPT post-PCI | Major bleeding risk | ESC ACS | 2023 | Referenced |
+| `euroscore_ii` | Acute Cardiovascular Care | Perioperative mortality for cardiac surgery | 30-day post-operative mortality | ESC Valvular Heart Disease | 2024 | Class I, Level B |
+| `pesi` | Acute Cardiovascular Care | Risk stratification in acute PE | 30-day all-cause mortality | ESC PE | 2019 | Class IIa, Level B |
+| `spesi` | Acute Cardiovascular Care | Simplified risk stratification in acute PE | 30-day all-cause mortality | ESC PE | 2019 | Class IIa, Level B |
+| `reveal2` | Pulmonary Hypertension | Comprehensive risk stratification in PAH | 1-year mortality | ESC/ERS Pulmonary HTN | 2022 | Referenced |
+| `reveal2_lite` | Pulmonary Hypertension | Non-invasive risk stratification in PAH | 1-year mortality | ESC/ERS Pulmonary HTN | 2022 | Referenced |
+| `hcm_risk_scd` | Inherited Cardiomyopathies | SCD risk in HCM (≥16 years) | 5-year SCD risk | ESC Cardiomyopathies | 2023 | Referenced |
+| `lmna_risk_vta` | Inherited Cardiomyopathies | VTA risk in LMNA mutation carriers | 5-year VTA risk | ESC Cardiomyopathies | 2023 | Class IIa, Level C |
+| `pln_risk` | Inherited Cardiomyopathies | Sustained VA risk in PLN p.Arg14del | 5-year sustained VA risk | ESC Cardiomyopathies | 2023 | Class IIa, Level C |
+| `duke_treadmill` | Exercise Testing | Cardiac mortality from exercise ECG | 10-year cardiac mortality | ESC CCS | 2019 | Referenced |
+| `khorana` | Cancer-Associated Thrombosis | VTE risk in cancer patients on chemotherapy | VTE events | Not ESC-endorsed | — | — |
 
 ### Calculator Notes
 
-- **CHA2DS2-VA** — preferred stroke risk score per 2024 ESC AF guidelines. Sex-neutral thresholds: 0 (no OAC), 1 (consider OAC), ≥2 (start OAC).
-- **CHA2DS2-VASc** — superseded by CHA2DS2-VA for OAC decisions, remains referenced for subclinical AF, ESUS, and congenital heart disease.
-- **HAS-BLED** — present in 2020 ESC AF guideline, absent from 2024 update. Still clinically relevant.
-- **DAPT / PRECISE-DAPT** — referenced in 2023 ESC ACS supplementary data only.
-- **PESI / sPESI** — endorsed by 2019 ESC PE guideline. No updated PE guideline exists.
-- **REVEAL 2.0 / REVEAL Lite** — alternative validated tool alongside the primary ESC/ERS PAH model.
-- **SMART** — suggested by EAPC in 2024 ESC CCS guideline.
-- **Duke Treadmill** — not ESC-endorsed. Clinically validated from original Duke study.
+- **CHA2DS2-VA** — preferred stroke risk score per 2024 ESC AF guidelines (ILT6). Sex-neutral: score ≥2 is Class I recommendation for OAC; score =1 is Class IIa. The guideline states: *"A CHA2DS2-VA score of 2 or more is recommended as an indicator of elevated thromboembolic risk for decisions on initiating oral anticoagulation."*
+- **CHA2DS2-VASc** — Class I, Level A in 2020 ESC AF guidelines (T29): *"For stroke risk assessment, a risk-factor-based approach is recommended, using the CHA2DS2-VASc clinical stroke risk score."* Superseded by CHA2DS2-VA in 2024 update which removes the sex criterion.
+- **HAS-BLED** — conflicting ESC evidence. 2020 AF guidelines (T29, Class I, Level B): *"For bleeding risk assessment, a formal structured risk-score-based bleeding risk assessment is recommended."* 2024 AF guidelines (ILT12, Class III, Level B): *"Use of bleeding risk scores to decide on starting or withdrawing oral anticoagulation is not recommended in patients with AF to avoid under-use of anticoagulation."* Use only for identifying modifiable risk factors, not OAC decisions.
+- **DAPT Score** — discussed in 2023 ESC ACS guidelines as a validated tool for DAPT duration decision-making. No formal recommendation class assigned. Score ≥2 supports prolonged DAPT.
+- **PRECISE-DAPT** — referenced in 2023 ESC ACS guidelines (Fig F12): *"patients with a PRECISE-DAPT score of ≥25 are regarded as high bleeding risk."* No formal recommendation class assigned.
+- **PESI / sPESI** — Class IIa, Level B per 2019 ESC PE guidelines (T18): *"use of clinical prediction rules integrating PE severity and comorbidity, preferably the PESI or sPESI, should be considered for risk assessment in the acute phase of PE."* No updated PE guideline exists.
+- **REVEAL 2.0 / REVEAL Lite 2** — referenced in 2022 ESC/ERS PAH guidelines (Sec 6.2.7) alongside the primary ESC/ERS three-strata risk model. The guideline notes: *"Other risk-stratification tools have been developed from the US REVEAL, including the REVEAL 2.0 risk score calculator, and an abridged version (REVEAL Lite 2)."* No formal recommendation class assigned.
+- **SMART** — referenced in 2021 ESC CVD Prevention guidelines (Sec 3.2.3): *"Risk stratification tools for secondary prevention include the SMART risk score... for estimating 10-year residual CVD risk in patients with stable ASCVD."* SMART2 is an updated version published in European Heart Journal but not formally endorsed by ESC.
+- **Duke Treadmill Score** — referenced in 2019 ESC CCS guidelines (T6) as defining high event risk: *"Cardiovascular mortality >3% per year according to Duke Treadmill Score."* The exercise ECG itself is Class I, Level C for assessing exercise tolerance and event risk.
+- **LMNA / PLN risk scores** — listed in 2023 ESC cardiomyopathy guidelines (T21) as SCD predictors for high-risk genotypes. ICD implantation is Class IIa, Level C: *"An ICD should be considered in patients with NDLVC with a genotype associated with high SCD risk and LVEF >35% in the presence of additional risk factors."*
+- **HCM Risk SCD** — referenced in 2023 ESC cardiomyopathy guidelines (Sec 7.1.5): *"the Task Force maintains the recommendation to first estimate SCD risk using the HCM Risk-SCD tool as the first step in sudden death prevention in patients aged 16 years or more."* No formal class assigned to the score itself; ICD recommendations are structured around risk categories.
+- **EuroSCORE II** — **Class I, Level B** per 2024 ESC VHD guidelines (Table ILT4, footnote e): *"SAVR is recommended in patients <70 years of age, if the surgical risk is low"* — with low surgical risk explicitly defined as STS-PROM and EuroSCORE II <4%. Also endorsed in 2021 VHD guidelines (Sec 3.3.1) as accurately discriminating high- and low-risk surgical patients.
+- **GRACE2** — Class I per 2023 ESC ACS guidelines (Sec 8.2.2): *"the GRACE risk score offers the best discriminative performance and is therefore recommended for risk assessment."*
+- **Khorana** — not formally endorsed by ESC guidelines. Referenced in ESC community educational materials and ASCO/ISTH guidelines.
+- **QRISK3** — NICE-recommended tool for UK primary care. Not endorsed by ESC guidelines.
+- **Framingham Hard CHD** — historical US risk model. Not endorsed by ESC guidelines (superseded by SCORE2 family).
+- **PREVENT CVD** — AHA/ACC risk calculator. Not endorsed by ESC guidelines.
 
 ---
 
