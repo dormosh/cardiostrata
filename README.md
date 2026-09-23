@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <strong>24 calculators — 12 with formal ESC recommendation (Class I / IIa).</strong>
+  <strong>24 calculators — 14 with formal ESC recommendation (Class I / IIa).</strong>
 </p>
 
 ---
@@ -31,7 +31,7 @@ Cardiovascular risk assessment is broken for AI-assisted workflows:
 
 CardioRiskMCP splits the work: the **LLM extracts** variables from natural language; **CardioRiskMCP computes** the exact score from published algorithms. This tool-augmented pattern raises accuracy from **40.9% to 87.7%** (AgentMD, *Nature Communications* 2025).
 
-24 cardiovascular risk calculators — **12 with formal ESC recommendation (Class I / IIa)** — implemented as Pydantic-validated, deterministic MCP tools. No hallucination. No approximation.
+24 cardiovascular risk calculators — **14 with formal ESC recommendation (Class I / IIa)** — implemented as Pydantic-validated, deterministic MCP tools. No hallucination. No approximation.
 
 ## Overview
 
@@ -172,21 +172,21 @@ AI: CHA2DS2-VASc score: 4.0 (high risk)
 
 | Calculator | Category | Purpose | ESC Guideline | Recommendation |
 |-----------|----------|---------|--------------|---------------|
-| `score2` | CVD Prevention | 10-year ASCVD risk (40–69) | ESC CVD Prevention 2021 | Class I, Level B |
-| `score2_op` | CVD Prevention | 10-year ASCVD risk (≥70) | ESC CVD Prevention 2021 | Class I, Level B |
-| `score2_diabetes` | CVD Prevention | 10-year ASCVD risk in T2DM | ESC Diabetes 2023 | Class I, Level B |
+| `score2` | CVD Prevention | 10-year ASCVD risk (40–69) | ESC CVD Prevention 2021; HTN 2024; CKD 2026 | Class I, Level B |
+| `score2_op` | CVD Prevention | 10-year ASCVD risk (≥70) | ESC CVD Prevention 2021; HTN 2024; CKD 2026 | Class I, Level B |
+| `score2_diabetes` | CVD Prevention | 10-year ASCVD risk in T2DM | ESC Diabetes 2023; CKD 2026 | Class I, Level B |
 | `smart` | CVD Prevention (Secondary) | Residual 10-year CVD risk in stable ASCVD | ESC CVD Prevention 2021 | Referenced |
-| `smart2` | CVD Prevention (Secondary) | Recurrent event risk in established CAD | — | — |
+| `smart2` | CVD Prevention (Secondary) | Recurrent event risk in established CAD | ESC CKD 2026 | Class I, Level B |
 | `prevent_cvd_base10y` | CVD Prevention | 10-year multi-outcome CVD risk | AHA/ACC | — |
 | `framingham_hard_chd` | CVD Prevention | 10-year hard CHD risk | — | — |
 | `qrisk3` | CVD Prevention | 10-year CVD risk (UK) | NICE | — |
 | `cha2ds2_va` | Arrhythmia | Stroke risk in AF (sex-neutral) | ESC AF 2024 | Class I, Level C |
 | `cha2ds2_vasc` | Arrhythmia | Stroke risk in AF (with sex) | ESC AF 2020 | Class I, Level A |
 | `has_bled` | Arrhythmia | Bleeding risk in AF on OAC | ESC AF 2020/2024 | Class I (2020) / III (2024) |
-| `grace2` | Acute Cardiovascular Care | ACS risk stratification | ESC ACS 2023 | Class I |
-| `dapt` | Acute Cardiovascular Care | DAPT benefit vs risk post-ACS | ESC ACS 2023 | Referenced |
-| `precise_dapt` | Acute Cardiovascular Care | Bleeding risk on DAPT post-PCI | ESC ACS 2023 | Referenced |
-| `euroscore_ii` | Acute Cardiovascular Care | Perioperative mortality (cardiac surgery) | ESC VHD 2024 | Class I, Level B |
+| `grace2` | Acute Cardiovascular Care | ACS risk stratification | ESC ACS 2023 | Class I, Level A |
+| `dapt` | Acute Cardiovascular Care | DAPT benefit vs risk post-ACS | ESC DAPT focused update 2017 / ACS 2023 | Class IIb, Level A (2017); referenced (2023) |
+| `precise_dapt` | Acute Cardiovascular Care | Bleeding risk on DAPT post-PCI | ESC DAPT focused update 2017 / ACS 2023 | Class IIb, Level A (2017); referenced (2023) |
+| `euroscore_ii` | Acute Cardiovascular Care | Perioperative mortality (cardiac surgery) | ESC VHD 2021 / 2025 | Class I, Level B (low-risk SAVR) |
 | `pesi` | Acute Cardiovascular Care | Risk stratification in acute PE | ESC PE 2019 | Class IIa, Level B |
 | `spesi` | Acute Cardiovascular Care | Simplified PE risk stratification | ESC PE 2019 | Class IIa, Level B |
 | `reveal2` | Pulmonary Hypertension | Comprehensive PAH risk stratification | ESC/ERS PAH 2022 | Referenced |
@@ -194,8 +194,8 @@ AI: CHA2DS2-VASc score: 4.0 (high risk)
 | `hcm_risk_scd` | Inherited Cardiomyopathies | SCD risk in HCM (≥16) | ESC Cardiomyopathies 2023 | Referenced |
 | `lmna_risk_vta` | Inherited Cardiomyopathies | VTA risk in LMNA carriers | ESC Cardiomyopathies 2023 | Class IIa, Level C |
 | `pln_risk` | Inherited Cardiomyopathies | Sustained VA risk in PLN p.Arg14del | ESC Cardiomyopathies 2023 | Class IIa, Level C |
-| `duke_treadmill` | Exercise Testing | Cardiac mortality from exercise ECG | ESC CCS 2019 | Referenced |
-| `khorana` | Cancer-Associated Thrombosis | VTE risk in cancer on chemotherapy | ASCO/ISTH | — |
+| `duke_treadmill` | Exercise Testing | High adverse-event risk from exercise ECG | ESC CCS 2024 | Class I, Level B |
+| `khorana` | Cancer-Associated Thrombosis | VTE risk in cancer on chemotherapy | ASCO/ISTH; ESC Cardio-Oncology 2022 (mentioned) | — |
 
 For detailed guideline references and clinical notes per calculator, see [docs/calculators.md](docs/calculators.md).
 

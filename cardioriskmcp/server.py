@@ -2,8 +2,6 @@
 
 from typing import Any, Dict
 
-from pydantic import ValidationError
-
 from fastmcp import FastMCP
 from cardioriskmcp.core.registry import CalculatorRegistry
 
@@ -32,15 +30,14 @@ def list_calculators() -> dict[str, Any]:
     Returns:
         JSON string with calculator names and descriptions.
     """
-    
     return {
         "calculators": [
             {
-                "id": calc.name,
-                "description": calc.description,
-                "score_unit": str(calc.score_unit),
+                "id": d.id,
+                "description": d.description,
+                "score_unit": str(d.score_unit),
             }
-            for calc in registry.list_calculators()
+            for d in registry.describe_all()
         ]
     }
 
@@ -54,7 +51,7 @@ def get_calculator_schema(calculator_id: str) -> dict[str, Any]:
     - Required fields are unknown
     - Parameter names or valid ranges are unclear
     - Units or accepted categorical values are needed
-    
+
     Args:
         calculator_id: Name of the calculator (e.g., 'cha2ds2_vasc').
 
@@ -65,21 +62,14 @@ def get_calculator_schema(calculator_id: str) -> dict[str, Any]:
     Returns:
     JSON schema describing required and optional parameters.
     """
-    try:
-        calc = registry.get_calculator(calculator_id)
-        schema = calc.get_input_schema()
-        
-        return {
-            "calculator_id": calculator_id,
-            "schema": schema,
-            "meta": {
-                "score_unit": str(calc.score_unit),
-            }
-            }
-    except ValueError as e:
-        raise ValueError(f"Calculator '{calculator_id}' not found. Available calculators: {[calc.name for calc in registry.list_calculators()]}") from e
-    except Exception as e:
-        raise ValueError(f"Internal server error while retrieving schema for calculator '{calculator_id}': {e}") from e
+    desc = registry.describe_one(calculator_id)
+    return {
+        "calculator_id": calculator_id,
+        "schema": desc.schema,
+        "meta": {
+            "score_unit": str(desc.score_unit),
+        },
+    }
 
 
 @server.tool()
@@ -97,7 +87,7 @@ def calculate(calculator_id: str, parameters: Dict[str, Any]) -> dict[str, Any]:
     Examples:
     - Calculate CHA2DS2-VASc stroke risk
     - Compute ASCVD cardiovascular risk score
-    
+
     Args:
         calculator_id: Name of the calculator (e.g., 'cha2ds2_vasc').
         parameters: Dictionary containing the input parameters for the calculator.
@@ -105,19 +95,7 @@ def calculate(calculator_id: str, parameters: Dict[str, Any]) -> dict[str, Any]:
     Returns:
     Structured calculation result including score interpretation when available.
     """
-
-    try:
-        calc = registry.get_calculator(calculator_id)
-    except ValueError as e:
-        raise ValueError(f"Calculator '{calculator_id}' not found. Available calculators: {[calc.name for calc in registry.list_calculators()]}") from e
-
-    try:
-        result = calc.calculate(parameters)
-        return result.model_dump()
-    except ValidationError as e:
-        raise ValueError(f"Input validation error for calculator '{calculator_id}': {e}") from e
-    except Exception as e:
-        raise ValueError(f"Unexpected error for calculator '{calculator_id}': {e}") from e
+    return registry.calculate(calculator_id, parameters).model_dump()
 
 
 def run_streamable_http(host: str = "0.0.0.0", port: int = 8000):

@@ -2,6 +2,19 @@
 
 Detailed guideline references and clinical notes for each calculator.
 
+## SCORE2 / SCORE2-OP / SCORE2-Diabetes
+
+**Class I, Level B** in the 2021 ESC Guidelines on CVD prevention (Table T23):
+
+> *"In apparently healthy people <70 years ... estimation of 10-year fatal and non-fatal CVD risk with SCORE2 is recommended."* (and ≥70 years with SCORE2-OP)
+
+Re-confirmed by newer guidelines:
+
+- **2024 ESC Hypertension guidelines** (Table ILT3, Class I, B): "SCORE2 is recommended for assessing 10-year risk of fatal and non-fatal CVD among individuals aged 40–69 years with elevated BP…" (SCORE2-OP likewise for ≥70; SCORE2-Diabetes: Class IIa, B).
+- **2026 ESC/ERA CKD guidelines** (Table ILT7, Class I, B): "…the use of the SCORE2 (aged <70 years) or SCORE2-OP (age ≥70 years) risk calculators with the CKD Add-On is recommended in patients who have CKD without type 2 diabetes and without symptomatic ASCVD…" and "…the use of the SCORE2-Diabetes risk score is recommended in patients with both CKD and type 2 diabetes but without symptomatic ASCVD…"
+
+Primary recommendation for SCORE2-Diabetes in T2DM: **2023 ESC Diabetes guidelines** (Table T3, Class I, B).
+
 ## CHA2DS2-VA
 
 Preferred stroke risk score per 2024 ESC AF guidelines (ILT6). Sex-neutral: score ≥2 is Class I recommendation for OAC; score =1 is Class IIa.
@@ -27,7 +40,11 @@ Use only for identifying modifiable risk factors, not OAC decisions.
 
 ## DAPT Score
 
-Discussed in 2023 ESC ACS guidelines as a validated tool for DAPT duration decision-making. No formal recommendation class assigned. Score ≥2 supports prolonged DAPT.
+Formal recommendation in the 2017 ESC/EACTS focused update on dual antiplatelet therapy (Sec 3.5, Table 7, **Class IIb, Level A**):
+
+> *"The use of risk scores designed to evaluate the benefits and risks of different DAPT durations may be considered."*
+
+Also referenced in 2023 ESC ACS guidelines (Sec 8.2.2, with score details in Supplementary data online) and listed in the 2017 focused update's Table 3 as validated for DAPT duration decision-making. Score ≥2 supports prolonged DAPT.
 
 ## PRECISE-DAPT
 
@@ -35,7 +52,7 @@ Referenced in 2023 ESC ACS guidelines (Fig F12):
 
 > *"Patients with a PRECISE-DAPT score of ≥25 are regarded as high bleeding risk."*
 
-No formal recommendation class assigned.
+Covered by the 2017 ESC/EACTS focused update on DAPT (Table 7, **Class IIb, Level A**): *"The use of risk scores designed to evaluate the benefits and risks of different DAPT durations may be considered."* Table 3 of the same update lists PRECISE-DAPT as validated for DAPT duration decision-making (cut-off ≥25 → short DAPT).
 
 ## PESI / sPESI
 
@@ -59,15 +76,23 @@ Referenced in 2021 ESC CVD Prevention guidelines (Sec 3.2.3):
 
 > *"Risk stratification tools for secondary prevention include the SMART risk score... for estimating 10-year residual CVD risk in patients with stable ASCVD."*
 
-SMART2 is an updated version published in *European Heart Journal* but not formally endorsed by ESC.
+No formal recommendation class assigned to the original SMART score.
+
+### SMART2
+
+Formally recommended in the 2026 ESC/ERA Guidelines for the management of cardiovascular disease and chronic kidney disease (Table ILT7, **Class I, Level B**):
+
+> *"When an accurate estimation of an individual's absolute risk is required, the use of the SMART2 risk score is recommended in patients who have CKD and pre-existing atherosclerotic vascular disease to estimate the risk of recurrent vascular events."*
 
 ## Duke Treadmill Score
 
-Referenced in 2019 ESC CCS guidelines (T6) as defining high event risk:
+Formal recommendation in the 2024 ESC Guidelines for the management of chronic coronary syndromes (Table ILT14, **Class I, Level B**):
+
+> *"The use of one or more of the following test results is recommended to identify individuals at high risk of adverse events: … exercise ECG: Duke Treadmill Score < −10 …"*
+
+The 2019 ESC CCS guidelines (superseded) defined high event risk in Table 6 as:
 
 > *"Cardiovascular mortality >3% per year according to Duke Treadmill Score."*
-
-The exercise ECG itself is Class I, Level C for assessing exercise tolerance and event risk.
 
 ## LMNA / PLN Risk Scores
 
@@ -85,21 +110,25 @@ No formal class assigned to the score itself; ICD recommendations are structured
 
 ## EuroSCORE II
 
-**Class I, Level B** per 2024 ESC VHD guidelines (Table ILT4, footnote e):
+Endorsed in both the 2021 ESC/EACTS VHD guidelines (Sec 3.3.1) and the 2025 ESC/EACTS VHD guidelines (Sec 5.2) as accurately discriminating high- and low-risk surgical patients:
 
-> *"SAVR is recommended in patients <70 years of age, if the surgical risk is low"* — with low surgical risk explicitly defined as STS-PROM and EuroSCORE II <4%.
+> *"The STS predicted risk of mortality (PROM) score and the European System for Cardiac Operative Risk Evaluation II (EuroSCORE II) accurately discriminate high- and low-risk surgical patients..."* (2021, Sec 3.3.1)
 
-Also endorsed in 2021 VHD guidelines (Sec 3.3.1) as accurately discriminating high- and low-risk surgical patients.
+Its <4% threshold defines "low surgical risk" in a **Class I, Level B** intervention recommendation (2025 VHD, Table ILT4):
+
+> *"SAVR is recommended in patients <70 years of age, if the surgical risk is low."*
 
 ## GRACE2
 
-Class I per 2023 ESC ACS guidelines (Sec 8.2.2):
+Recommended in 2023 ESC ACS guidelines (Sec 8.2.2):
 
 > *"The GRACE risk score offers the best discriminative performance and therefore is recommended for risk assessment."*
 
+Also part of a formal **Class I, Level A** recommendation: a GRACE risk score >140 is one of the high-risk criteria for which "an early invasive strategy within 24 h is recommended" (2023 ACS guidelines, Table 5, Revised recommendations; also used in the NSTE-ACS management algorithm, Fig F8).
+
 ## Khorana
 
-Not formally endorsed by ESC guidelines. Referenced in ESC community educational materials and ASCO/ISTH guidelines.
+Not formally endorsed by ESC guidelines (no recommendation class assigned). Mentioned in the 2022 ESC Cardio-Oncology guidelines (Sec 6.6.4) among proposed VTE risk scores in ambulatory cancer patients (citing CASSINI), and endorsed by ASCO/ISTH guidelines.
 
 ## QRISK3
 

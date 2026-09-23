@@ -1,61 +1,81 @@
 """Integration tests for calculator registry discovery behavior."""
 
-from pathlib import Path
-
+import pytest
 from cardioriskmcp.core.registry import CalculatorRegistry
-
+from cardioriskmcp.core.base import CalculatorDescription
 
 EXPECTED_CALCULATOR_IDS = {
-    "dapt",
-    "duke_treadmill",
-    "cha2ds2_va",
-    "cha2ds2_vasc",
-    "euroscore_ii",
-    "framingham_hard_chd",
-    "grace2",
-    "has_bled",
-    "hcm_risk_scd",
-    "khorana",
-    "lmna_risk_vta",
-    "pesi",
-    "pln_risk",
-    "prevent_cvd_base10y",
-    "qrisk3",
-    "reveal2",
-    "reveal2_lite",
-    "score2",
-    "score2_diabetes",
-    "score2_op",
-    "precise_dapt",
-    "smart",
-    "smart2",
-    "spesi",
+    "dapt", "duke_treadmill", "cha2ds2_va", "cha2ds2_vasc",
+    "euroscore_ii", "framingham_hard_chd", "grace2", "has_bled",
+    "hcm_risk_scd", "khorana", "lmna_risk_vta", "pesi", "pln_risk",
+    "prevent_cvd_base10y", "qrisk3", "reveal2", "reveal2_lite",
+    "score2", "score2_diabetes", "score2_op", "precise_dapt",
+    "smart", "smart2", "spesi",
 }
 
-
-def test_registry_auto_discovers_expected_calculators():
+def test_describe_all_returns_expected_calculators():
     registry = CalculatorRegistry()
-    calculators = registry.list_calculators()
-    discovered = {calc.name for calc in calculators}
+    descriptions = registry.describe_all()
+    ids = {d.id for d in descriptions}
+    assert ids == EXPECTED_CALCULATOR_IDS
+    assert len(descriptions) >= 24
 
-    assert discovered == EXPECTED_CALCULATOR_IDS
-
-
-def test_registry_has_and_get_known_calculator():
+def test_describe_all_returns_sorted_descriptions():
     registry = CalculatorRegistry()
+    descriptions = registry.describe_all()
+    ids = [d.id for d in descriptions]
+    assert ids == sorted(ids)
 
-    assert registry.has_calculator("smart")
-    smart = registry.get_calculator("smart")
-    assert smart.name == "smart"
-
-
-def test_registry_get_unknown_calculator_raises_value_error():
+def test_describe_all_each_has_schema():
     registry = CalculatorRegistry()
+    descriptions = registry.describe_all()
+    for d in descriptions:
+        assert isinstance(d, CalculatorDescription)
+        assert d.id
+        assert d.description
+        assert d.score_unit in ("points", "percentage")
+        assert isinstance(d.schema, dict)
 
-    try:
-        registry.get_calculator("unknown_calculator")
-    except ValueError as exc:
-        assert "unknown_calculator" in str(exc)
-    else:
-        raise AssertionError("Expected ValueError for unknown calculator id")
+def test_describe_one_returns_description():
+    registry = CalculatorRegistry()
+    desc = registry.describe_one("cha2ds2_vasc")
+    assert desc.id == "cha2ds2_vasc"
+    assert desc.score_unit == "points"
+    assert "properties" in desc.schema
 
+def test_describe_one_unknown_raises_with_context():
+    registry = CalculatorRegistry()
+    with pytest.raises(ValueError) as exc_info:
+        registry.describe_one("unknown_calculator")
+    assert "unknown_calculator" in str(exc_info.value)
+    assert "Available:" in str(exc_info.value)
+
+def test_calculate_success():
+    registry = CalculatorRegistry()
+    result = registry.calculate("cha2ds2_vasc", {
+        "age": 70, "sex": "male",
+        "congestive_heart_failure": False, "hypertension": True,
+        "diabetes": False, "stroke_tia_thromboembolism": False,
+        "vascular_disease": False,
+    })
+    assert result.score == 2.0
+    assert result.score_type == "points"
+
+def test_calculate_not_found_raises_with_context():
+    registry = CalculatorRegistry()
+    with pytest.raises(ValueError) as exc_info:
+        registry.calculate("nonexistent", {})
+    assert "not found" in str(exc_info.value)
+    assert "Available:" in str(exc_info.value)
+
+def test_calculate_validation_error_wrapped():
+    registry = CalculatorRegistry()
+    with pytest.raises(ValueError) as exc_info:
+        registry.calculate("cha2ds2_vasc", {"age": "bad"})
+    assert "validation error" in str(exc_info.value).lower()
+    assert "cha2ds2_vasc" in str(exc_info.value)
+
+def test_has_calculator_known():
+    registry = CalculatorRegistry()
+    assert registry.has_calculator("smart") is True
+    assert registry.has_calculator("unknown") is False

@@ -4,8 +4,9 @@ import importlib
 import inspect
 import pkgutil
 from types import ModuleType
-from typing import Dict, List, Type
-from .base import BaseCalculator
+from typing import Any, Dict, List, Type
+from pydantic import ValidationError
+from .base import BaseCalculator, CalculatorDescription, CalculatorResult
 
 def discover_calculator_modules(package_name: str = "cardioriskmcp.calculators") -> List[ModuleType]:
     """Import and return all calculator modules in deterministic order."""
@@ -70,25 +71,52 @@ class CalculatorRegistry:
                 )
             self._instances[calc_id] = calculator
 
-    def get_calculator(self, calc_id: str) -> BaseCalculator:
-        """Retrieve a calculator instance by its ID.
+    def describe_all(self) -> List[CalculatorDescription]:
+        """Return a sorted list of calculator descriptions."""
+        return [
+            CalculatorDescription(
+                id=calc.name,
+                description=calc.description,
+                score_unit=calc.score_unit,
+                schema=calc.get_input_schema(),
+            )
+            for calc in sorted(self._instances.values(), key=lambda c: c.name)
+        ]
 
-        Args:
-            calc_id: The unique identifier of the calculator.
-
-        Returns:
-            The calculator instance.
+    def describe_one(self, calc_id: str) -> CalculatorDescription:
+        """Return the description for a single calculator by ID.
 
         Raises:
             ValueError: If the calculator ID is not found.
         """
         if calc_id not in self._instances:
-            raise ValueError(f"Calculator '{calc_id}' not found.")
-        return self._instances[calc_id]
+            available = ", ".join(sorted(self._instances.keys()))
+            raise ValueError(f"Calculator '{calc_id}' not found. Available: {available}")
+        calc = self._instances[calc_id]
+        return CalculatorDescription(
+            id=calc.name,
+            description=calc.description,
+            score_unit=calc.score_unit,
+            schema=calc.get_input_schema(),
+        )
 
-    def list_calculators(self) -> List[BaseCalculator]:
-        """Returns all registered calculator instances."""
-        return list(self._instances.values())
+    def calculate(self, calc_id: str, parameters: Dict[str, Any]) -> CalculatorResult:
+        """Calculate a score for a registered calculator.
+
+        Raises:
+            ValueError: If the calculator is not found, input validation fails,
+                or an unexpected error occurs.
+        """
+        if calc_id not in self._instances:
+            available = ", ".join(sorted(self._instances.keys()))
+            raise ValueError(f"Calculator '{calc_id}' not found. Available: {available}")
+        calc = self._instances[calc_id]
+        try:
+            return calc.calculate(parameters)
+        except ValidationError as e:
+            raise ValueError(f"Input validation error for calculator '{calc_id}': {e}") from e
+        except Exception as e:
+            raise ValueError(f"Unexpected error for calculator '{calc_id}': {e}") from e
 
     def has_calculator(self, calc_id: str) -> bool:
         """Checks if a calculator is registered."""

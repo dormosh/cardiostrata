@@ -39,6 +39,16 @@ class CalculatorResult(BaseModel):
     risk_level: Optional[str] = None
 
 
+class CalculatorDescription(BaseModel):
+    """Metadata about a registered calculator."""
+    model_config = ConfigDict(frozen=True, protected_namespaces=())
+
+    id: str
+    description: str
+    score_unit: ScoreType
+    schema: Dict[str, Any]
+
+
 class BaseCalculator(ABC, Generic[I]):
     """Abstract base class for all cardiovascular risk calculators.
 

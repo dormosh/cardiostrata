@@ -3,7 +3,9 @@
 import pytest
 
 from cardioriskmcp.server import calculate, get_calculator_schema, list_calculators
+from cardioriskmcp.core.registry import CalculatorRegistry
 
+registry = CalculatorRegistry()
 
 BASE_CHA2DS2_VASC_INPUT = {
     "congestive_heart_failure": False,
@@ -16,47 +18,25 @@ BASE_CHA2DS2_VASC_INPUT = {
 }
 
 
-def test_list_calculators_includes_smart_and_has_bled():
+def test_list_calculators_returns_registry_ids():
     result = list_calculators()
-    ids = {entry["id"] for entry in result["calculators"]}
-
-    assert "smart" in ids
-    assert "has_bled" in ids
-    assert len(ids) >= 12
+    tool_ids = {entry["id"] for entry in result["calculators"]}
+    registry_ids = {d.id for d in registry.describe_all()}
+    assert tool_ids == registry_ids
 
 
-def test_get_calculator_schema_returns_meta_and_properties():
-    result = get_calculator_schema("cha2ds2_vasc")
+def test_get_calculator_schema_matches_registry():
+    tool_result = get_calculator_schema("cha2ds2_vasc")
+    registry_desc = registry.describe_one("cha2ds2_vasc")
 
-    assert result["calculator_id"] == "cha2ds2_vasc"
-    assert result["meta"]["score_unit"] == "points"
-    assert "properties" in result["schema"]
-    assert "age" in result["schema"]["properties"]
-
-
-def test_get_calculator_schema_unknown_id_raises_value_error():
-    with pytest.raises(ValueError) as exc_info:
-        get_calculator_schema("does_not_exist")
-
-    message = str(exc_info.value)
-    assert "does_not_exist" in message
-    assert "Available calculators" in message
+    assert tool_result["calculator_id"] == "cha2ds2_vasc"
+    assert tool_result["schema"] == registry_desc.schema
+    assert tool_result["meta"]["score_unit"] == str(registry_desc.score_unit)
 
 
-def test_calculate_success_returns_typed_result():
-    result = calculate("cha2ds2_vasc", BASE_CHA2DS2_VASC_INPUT)
+def test_calculate_passes_through_registry_result():
+    tool_result = calculate("cha2ds2_vasc", BASE_CHA2DS2_VASC_INPUT)
+    registry_result = registry.calculate("cha2ds2_vasc", BASE_CHA2DS2_VASC_INPUT)
 
-    assert result["score"] >= 0
-    assert result["score_type"] == "points"
-
-
-def test_calculate_validation_error_is_wrapped_with_calculator_context():
-    invalid = dict(BASE_CHA2DS2_VASC_INPUT)
-    invalid.pop("age")
-
-    with pytest.raises(ValueError) as exc_info:
-        calculate("cha2ds2_vasc", invalid)
-
-    message = str(exc_info.value)
-    assert "Input validation error" in message
-    assert "cha2ds2_vasc" in message
+    assert tool_result["score"] == registry_result.score
+    assert tool_result["score_type"] == registry_result.score_type
