@@ -6,7 +6,7 @@
 <p align="center">
   <a href="https://www.python.org/downloads/" alt="Python 3.10+"><img src="https://img.shields.io/badge/python-3.10%2B-blue"></a>
   <a href="LICENSE" alt="MIT License"><img src="https://img.shields.io/badge/license-MIT-green"></a>
-  <a href="#"><img src="https://img.shields.io/badge/tests-658-passing"></a>
+  <a href="#"><img src="https://img.shields.io/badge/tests-770-passing"></a>
 </p>
 
 <p align="center">
@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <strong>25 calculators — 14 with formal ESC recommendation (Class I / IIa).</strong>
+  <strong>26 calculators — 14 with formal ESC recommendation (Class I / IIa).</strong>
 </p>
 
 ---
@@ -31,7 +31,7 @@ Cardiovascular risk assessment is broken for AI-assisted workflows:
 
 CardioRiskMCP splits the work: the **LLM extracts** variables from natural language; **CardioRiskMCP computes** the exact score from published algorithms. This tool-augmented pattern raises accuracy from **40.9% to 87.7%** (AgentMD, *Nature Communications* 2025).
 
-25 cardiovascular risk calculators — **14 with formal ESC recommendation (Class I / IIa)** — implemented as Pydantic-validated, deterministic MCP tools. No hallucination. No approximation.
+26 cardiovascular risk calculators — **14 with formal ESC recommendation (Class I / IIa)** — implemented as Pydantic-validated, deterministic MCP tools. No hallucination. No approximation.
 
 ## Overview
 
@@ -69,7 +69,7 @@ python -m cardioriskmcp.server
 ### Run Tests
 
 ```bash
-pytest tests/ -v  # 658 tests
+pytest tests/ -v  # 770 tests
 ```
 
 ---
@@ -220,6 +220,7 @@ Calculators that accept an incomplete variable set return the grading detail as 
 | `pesi` | Acute Cardiovascular Care | Risk stratification in acute PE | ESC PE 2019 | Class IIa, Level B |
 | `spesi` | Acute Cardiovascular Care | Simplified PE risk stratification | ESC PE 2019 | Class IIa, Level B |
 | `pah_risk_3strata` | Pulmonary Hypertension | Baseline 1-year mortality risk, ESC/ERS three-strata model | ESC/ERS PAH 2022 (Table 16) | Recommended at diagnosis (no class assigned) |
+| `pah_risk_4strata` | Pulmonary Hypertension | Follow-up risk, ESC/ERS four-strata model (COMPERA 2.0) | ESC/ERS PAH 2022 (Table 18) | Recommended at follow-up (no class assigned) |
 | `reveal2` | Pulmonary Hypertension | Comprehensive PAH risk stratification | ESC/ERS PAH 2022 | Referenced |
 | `reveal2_lite` | Pulmonary Hypertension | Non-invasive PAH risk | ESC/ERS PAH 2022 | Referenced |
 | `hcm_risk_scd` | Inherited Cardiomyopathies | SCD risk in HCM (≥16) | ESC Cardiomyopathies 2023 | Referenced |

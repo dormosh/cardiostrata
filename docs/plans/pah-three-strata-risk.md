@@ -379,7 +379,7 @@ Total ≈ 6–7 h. Steps 1–4 are a shippable increment on their own.
 
 ## 12. Explicitly out of scope
 
-- **Four-strata simplified tool** (T18: WHO-FC, 6MWD, BNP/NT-proBNP; points 1–4; mean rounded to the next integer; strata low / intermediate-low / intermediate-high / high) — `missing.md` #2, natural next PR as `pah_risk_4strata`.
+- **Four-strata simplified tool** (T18: WHO-FC, 6MWD, BNP/NT-proBNP; points 1–4; mean rounded to the nearest integer; strata low / intermediate-low / intermediate-high / high) — `missing.md` #2, since implemented as `pah_risk_4strata` (see `docs/plans/pah-four-strata-risk.md`). The two calculators deliberately do **not** share their threshold tables — each module is self-contained (ADR-0003).
 - SPAHR **modified-mean** sub-stratification as a first-class output (kept as an optional extra field, §4.7).
 - Longitudinal / follow-up comparison (baseline vs follow-up delta).
 - Core changes to `CalculatorResult`, `BaseCalculator` or the registry (Option B subclasses locally; nothing in `core/` changes).

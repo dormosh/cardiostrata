@@ -78,7 +78,7 @@ The primary PAH risk-stratification tool of the 2022 ESC/ERS Guidelines, Table 1
 
 The 2015 strata used <5% / 5–10% / >10%; registry data showed observed mortality up to 20% in intermediate and >20% in high, so the 2022 guidelines widened the bands (Sec 6.2.7).
 
-**Baseline vs follow-up.** The three-strata model is for **at-diagnosis (baseline)** assessment because it includes echocardiographic and haemodynamic variables for which four-strata cut-offs do not exist. At follow-up on PAH-targeted therapy the guidelines recommend the simplified four-strata tool (Table 18) — not yet implemented here.
+**Baseline vs follow-up.** The three-strata model is for **at-diagnosis (baseline)** assessment because it includes echocardiographic and haemodynamic variables for which four-strata cut-offs do not exist. At follow-up on PAH-targeted therapy the guidelines recommend the simplified four-strata tool (Table 18), implemented here as [`pah_risk_4strata`](#escers-four-strata-pah-risk-follow-up-compera-20).
 
 **Caveats to keep in mind**
 
@@ -93,6 +93,56 @@ The 2015 strata used <5% / 5–10% / >10%; registry data showed observed mortali
 - **Intermediate-heavy by construction.** 60–70% of patients fall into the intermediate stratum (Sec 6.2.7). The `intermediate_substratum` field reports the SPAHR modified-mean sub-strata (`intermediate_low` 1.5–1.99, `intermediate_high` 2.0–2.49) as extra information; it does not change `risk_level`.
 
 **Verification.** Arithmetic was checked against the reference ESC/ERS baseline calculator by executing its own page JavaScript under a stub DOM: 15/16 scenarios (3–10 graded variables) produced identical means to one decimal and identical strata; the 16th (2 graded variables) is blank on the site and a validation error here — both refuse to score it.
+
+## ESC/ERS Four-Strata PAH Risk (follow-up, COMPERA 2.0)
+
+The follow-up tool of the 2022 ESC/ERS Guidelines, Table 18 (`ehac237-T18`) — "Variables used to calculate the simplified four-strata risk-assessment tool". Recommended in prose (Sec 6.2.7, no separate recommendation class assigned):
+
+> *"At follow-up, the four-strata model (T18) is recommended as a basic risk-stratification tool, but additional variables should be considered as needed, especially right heart imaging and haemodynamics."*
+
+It exists because the three-strata model is intermediate-heavy: in COMPERA 2.0, 76.0% of patients at baseline and 63.9% at first follow-up landed in intermediate risk. Subdividing that stratum detects prognostically relevant risk change in 49.2% of patients versus 31.1% for the three-strata model (PMID 34737226), and the subdivision was externally validated in the French PH registry (PMID 34737227).
+
+**Method.** Exactly three variables — WHO-FC, 6MWD and BNP **or** NT-proBNP — each graded 1–4; the score is the **mean of the three grades rounded to the nearest integer**. `score` is that integer (1–4), the stratum the guideline and both registries report; the unrounded mean is returned separately as `mean_score`.
+
+| Mean score | `score` | Stratum (`risk_level`) | Observed 1-year mortality |
+|---|---|---|---|
+| <1.5 | 1 | `low` | 0–3% |
+| 1.5 – <2.5 | 2 | `intermediate_low` | 2–7% |
+| 2.5 – <3.5 | 3 | `intermediate_high` | 9–19% |
+| ≥3.5 | 4 | `high` | >20% |
+
+**Variable table (Table 18).**
+
+| Variable | Low (1) | Intermediate-low (2) | Intermediate-high (3) | High (4) |
+|---|---|---|---|---|
+| `who_functional_class` | I or II | — (no entry) | III | IV |
+| `six_minute_walk_distance_m` | >440 | 320–440 | 165–319 | <165 |
+| `bnp_ng_l` | <50 | 50–199 | 200–800 | >800 |
+| `nt_probnp_ng_l` | <300 | 300–649 | 650–1100 | >1100 |
+
+**Caveats to keep in mind**
+
+- **WHO-FC III is worth 3 points, never 2.** Table 18 puts WHO-FC in the *intermediate-high* column and leaves the intermediate-low cell empty (`-`), so functional class contributes only 1, 3 or 4 points. COMPERA 2.0 explains why: only 7 patients were FC I, and FC II has repeatedly shown good long-term survival, so I and II stay grouped as one low-risk group. Treating FC III as 2 would silently push a large group of patients down a whole stratum.
+- **The mean is rounded to the nearest integer, not up.** Table 18's footnote says *"rounding to the next integer"*, which reads like a ceiling, but the published bands require nearest-integer rounding. The FPHR validation states it explicitly: *"an average score of <1.5 classified a patient as low risk, a score of 1.5–2.49 was intermediate-low risk, 2.5–3.49 was intermediate-high risk and ≥3.5 was classified as high risk"*, the average being *"rounded to the nearest integer"*. A ceiling rule would contradict those bands — e.g. grades 3+2+2 = 2.33 is intermediate-low, not intermediate-high.
+- **All three variables are required.** COMPERA 2.0 included only patients with *"all three variables of interest (WHO FC, 6MWD, BNP or NT-proBNP) available at baseline"*, FPHR excluded those *"missing data for WHO FC, 6MWD and/or NT-proBNP/BNP"*, and the guideline says the four-strata model *"was developed and validated in patients for whom all three variables were available"*. There is deliberately no 2-variable fallback: with n = 2 the rounding becomes ambiguous (total 5 → mean 2.5 sits exactly on a band edge). If a variable is genuinely unavailable, use `pah_risk_3strata` (≥3 of 10 variables) or `reveal2_lite`.
+- **The NT-proBNP 650 ng/L cut-off is the softest number in the table.** The 6MWD and BNP cut-offs were adopted from REVEAL, but no equivalent NT-proBNP split existed, so COMPERA 2.0 derived one inside its own database — the 50 ng/L step between 300 and 1100 ng/L with the lowest log-rank p-value (p = 0.091 at 650 ng/L). A supplied NT-proBNP within 50 ng/L of that boundary (inclusive, so 600 and 700 both warn) returns a `warning`.
+- **Boundary convention.** As in Table 16, where the guideline writes `>X` for the better stratum and `X–Y` for the next one, the boundary belongs to the **worse** stratum: 6MWD 440 → 2, 320 → 2, 319 → 3, 165 → 3, 164 → 4; BNP 50 → 2, 200 → 3, 800 → 3, 801 → 4; NT-proBNP 300 → 2, 650 → 3, 1100 → 3, 1101 → 4.
+- **Two printed gaps are closed half-open.** Table 18 leaves 6MWD (319, 320) and NT-proBNP (649, 650) unclassified. `six_minute_walk_distance_m` is an `int`, so the 6MWD gap cannot arise; for the biomarkers the printed intermediate-low upper bound is exclusive and the intermediate-high lower bound inclusive, so 199.9 → 2, 200 → 3, 649.5 → 2, 650 → 3.
+- **Baseline use is possible but not the intended framing.** COMPERA 2.0 also computed the four-strata score at diagnosis, and it performed slightly better than the three-strata model there (FPHR). The guideline still keeps the three-strata model for initial assessment, because that assessment should include echo and haemodynamic variables for which four-strata cut-offs do not exist.
+- **Group 1 PAH only.** Derived in PAH; the four-strata approach has been validated separately in CpcPH (PMID 37528902), which is outside this calculator's stated scope.
+
+**Which PAH tool when.**
+
+| Tool | Setting | Variables | Arithmetic |
+|---|---|---|---|
+| `pah_risk_3strata` | Baseline (at diagnosis) | up to 10 (Table 16), ≥3 required | mean of 1–3 grades, bands 1.0–<1.5 / 1.5–<2.5 / 2.5–3.0 |
+| `pah_risk_4strata` | Follow-up on PAH-targeted therapy | exactly 3 (Table 18) | mean of 1–4 grades, rounded to nearest integer 1–4 |
+| `reveal2` | Either; US registry-derived | 14 (clinical, echo, haemodynamic) | point-additive → 3 strata |
+| `reveal2_lite` | Either, non-invasive | 3 (WHO-FC, 6MWD, BNP/NT-proBNP) | point-additive → 3 strata |
+
+`pah_risk_4strata` and `reveal2_lite` take the same three variables but are different tools — one averages grades and rounds, the other adds weighted points — so their outputs are not interchangeable.
+
+**Verification.** No public four-strata web calculator exists (pahriskcalculatoreu.com implements only the baseline three-strata tool; its four-strata paths return 404), so there was no parity run to perform. Verification is instead: (a) the reachable-score table — with three mandatory variables, `total ∈ [3, 12]` and only ten means are reachable, each asserted against Table 18's own arithmetic; (b) an exhaustive test that nearest-integer rounding and the published mean bands agree for all 4³ = 64 grade combinations; (c) hand-computed cases in `tests/test_pah_risk_4strata.py` that a reviewer can re-check against Table 18 by eye.
 
 ## REVEAL 2.0 / REVEAL Lite 2
 

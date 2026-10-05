@@ -1,10 +1,10 @@
 # Missing Risk Calculators — Gap Analysis Report
 
-**Scope:** All 42 ESC guideline episodes in the `ecs-guidelines` MCP corpus (2015–2026), **1,526 tables** scanned. 168 risk-related tables identified by title; every table defining a named score/calculator/model was extracted in full and diffed against the 24 calculators currently implemented in `cardioriskmcp/calculators/`.
+**Scope:** All 42 ESC guideline episodes in the `ecs-guidelines` MCP corpus (2015–2026), **1,526 tables** scanned. 168 risk-related tables identified by title; every table defining a named score/calculator/model was extracted in full and diffed against the 26 calculators currently implemented in `cardioriskmcp/calculators/`.
 
 **Citation format:** *Guideline (year) — Section x.y (title) — table/figure ID*. All IDs are node IDs in the `ecs-guidelines` corpus and can be fetched via `get_node`.
 
-**Baseline (implemented):** score2, score2_op, score2_diabetes, smart, smart2, prevent_cvd_base10y, framingham_hard_chd, qrisk3, cha2ds2_va, cha2ds2_vasc, has_bled, grace2, dapt, precise_dapt, euroscore_ii, pesi, spezi, pah_risk_3strata, reveal2, reveal2_lite, hcm_risk_scd, lmna_risk_vta, pln_risk, duke_treadmill, khorana.
+**Baseline (implemented):** score2, score2_op, score2_diabetes, smart, smart2, prevent_cvd_base10y, framingham_hard_chd, qrisk3, cha2ds2_va, cha2ds2_vasc, has_bled, grace2, dapt, precise_dapt, euroscore_ii, pesi, spezi, pah_risk_3strata, pah_risk_4strata, reveal2, reveal2_lite, hcm_risk_scd, lmna_risk_vta, pln_risk, duke_treadmill, khorana.
 
 ---
 
@@ -20,7 +20,7 @@
 | # | Score | Cross-reference | Exact location | Description | Implementation notes |
 |---|-------|-----------------|----------------|-------------|---------------------|
 | 1 | **ESC/ERS three-strata PAH risk model** ✅ **implemented** as `pah_risk_3strata` | **Table — full definition** (T16) | 2022 ESC/ERS PAH (`ehac237`) — Sec 6.2.2 *Imaging* (`sec_049_622_imaging`) — **Table T16** `tbl_ehac237-T16` | The **primary** PAH risk-stratification model (low / intermediate / high). Your `reveal2`/`reveal2_lite` are the "other tools" referenced *alongside* it (Sec 6.2.7, `chk_054_02`) — implementing it completes the PAH set | Done. Variable table taken from `tbl_ehac237-T16`; 1/2/3-point methodology and mean-score bands from the SPAHR adaptation. See `docs/plans/pah-three-strata-risk.md` and `docs/calculators.md` |
-| 2 | **Simplified four-strata PAH tool** | **Table — full definition** (T18) | 2022 ESC/ERS PAH (`ehac237`) — Sec 6.2.7 *Comprehensive prognostic evaluation, risk assessment, and treatment goals* (`sec_054_627_…`) — **Table T18** `tbl_ehac237-T18` | Points-based: WHO-FC, 6MWD, BNP/NT-proBNP; risk = round(sum of grades / number of variables) → 4 strata (low, intermediate-low, intermediate-high, high) | Variable cut-points in T18: 6MWD >440 / 320–440 / 165–319 / <165 m; BNP <50 / 50–199 / 200–800 / >800 ng/L; NT-proBNP <300 / 300–649 / 650–1100 / >1100 ng/L; WHO-FC I–II=1 pt, III=2 (implied), IV=4 |
+| 2 | **Simplified four-strata PAH tool** ✅ **implemented** as `pah_risk_4strata` | **Table — full definition** (T18) | 2022 ESC/ERS PAH (`ehac237`) — Sec 6.2.7 *Comprehensive prognostic evaluation, risk assessment, and treatment goals* (`sec_054_627_…`) — **Table T18** `tbl_ehac237-T18` | Points-based: WHO-FC, 6MWD, BNP/NT-proBNP; risk = round(sum of grades / number of variables) → 4 strata (low, intermediate-low, intermediate-high, high) | Done. Two corrections to the note below: **WHO-FC III = 3 points, not 2** (T18 leaves the intermediate-low WHO-FC cell empty), and the mean is **rounded to the nearest integer, not up** (the FPHR bands — <1.5 / 1.5–2.49 / 2.5–3.49 / ≥3.5 — require it). Derived in COMPERA 2.0 (PMID 34737226), validated in FPHR (PMID 34737227). See `docs/plans/pah-four-strata-risk.md` and `docs/calculators.md` |
 | 3 | **SCORE2-HF** | **Table — named** (2026 CKD T4) + prose (2026 HF 4.1.2) | 2026 ESC HF (`ehag100`) — Sec 4.1.2 *Risk scores for individuals without heart failure* (`sec_024_412_risk_scores_for_individuals_without_heart_failure`, chunk `chk_024_01`); also 2026 CKD (`ehag098`) — Sec 4.2.1 (`sec_030_421_cardiovascular_disease_risk-estimating_equations`) — Table T4 | Incidental HF risk, ESC-derived, age ≥40, any diabetes status (per 2026 CKD T4) | Fetch variable definition from 2026 HF Sec 4.1.2; companion to your SCORE2 family |
 | 4 | **SMART2-HF** | **Table — named** (2026 CKD T4) | 2026 ESC/ERA CKD (`ehag098`) — Sec 4.2.1 — **Table T4** `tbl_ehag098-T4` | Incident HF risk in patients with CKD + pre-existing ASCVD, age ≥40 | Companion to your `smart2` |
 | 5 | **LIFE-HF** | **Prose only** (2026 HF 4.3) | 2026 ESC HF (`ehag100`) — Sec 4.3 *Risk prediction in patients with established heart failure* (`sec_030_43_risk_prediction_in_patients_with_established_heart_failure`, chunk `chk_030_01`) | ESC-initiated risk model, established HF (LVEF ≤40%), HFH/mortality | Fetch definition from 2026 HF Sec 4.3 |
@@ -74,7 +74,7 @@
 2. **Revised Geneva rule** — fully specified in `tbl_ehz405-T5`, easy to implement, natural PESI/sPESI companion
 3. **RCRI** — fully specified in `tbl_ehac270-T6`, self-contained (6 binary inputs), high clinical demand for perioperative assessment
 4. **SCORE2-HF / SMART2-HF / LIFE-HF / LIFE-Preserved** — 2026 HF/CKD family, extends your prevention/secondary-prevention lineup (definitions need extraction first)
-5. **Modified four-strata PAH tool** — variables already tabulated (`tbl_ehac237-T18`)
+5. ~~**Modified four-strata PAH tool**~~ ✅ **done** — implemented as `pah_risk_4strata` (COMPERA 2.0; `tbl_ehac237-T18`)
 6. **Modified long-QT score** — fully specified (`tbl_ehac262-T10`); diagnostic but simple
 7. NCS set (SRIC, NSQIP, SORT, AUB-HAS2 from `tbl_ehac270-T6`), SYNTAX (`tbl_ehy394-T10`), STS-PROM, SCORE v1 — progressively more complex / externally dependent
 
@@ -83,6 +83,7 @@
 | Node ID | Episode | What it gives you |
 |---------|---------|-------------------|
 | `tbl_ehac237-T16` | ehac237 | ESC/ERS three-strata PAH model variables (Sec 6.2.2) — ✅ consumed by `pah_risk_3strata` |
+| `tbl_ehac237-T18` | ehac237 | ESC/ERS simplified four-strata PAH model variables (Sec 6.2.7) — ✅ consumed by `pah_risk_4strata` |
 | `tbl_ehac270-T6` | ehac270 | Full rows for SRIC, NSQIP, SORT, AUB-HAS2 (Sec 4.1.1) |
 | `sec_024_412_risk_scores_for_individuals_without_heart_failure` + `chk_024_01` | ehag100 | SCORE2-HF, PREVENT-HF context (Sec 4.1.2) |
 | `sec_030_43_risk_prediction_in_patients_with_established_heart_failure` + `chk_030_01` | ehag100 | MAGGIC, Seattle, LIFE-HF, LIFE-Preserved context (Sec 4.3) |
