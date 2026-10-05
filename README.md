@@ -6,7 +6,7 @@
 <p align="center">
   <a href="https://www.python.org/downloads/" alt="Python 3.10+"><img src="https://img.shields.io/badge/python-3.10%2B-blue"></a>
   <a href="LICENSE" alt="MIT License"><img src="https://img.shields.io/badge/license-MIT-green"></a>
-  <a href="#"><img src="https://img.shields.io/badge/tests-516-passing"></a>
+  <a href="#"><img src="https://img.shields.io/badge/tests-658-passing"></a>
 </p>
 
 <p align="center">
@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <strong>24 calculators — 14 with formal ESC recommendation (Class I / IIa).</strong>
+  <strong>25 calculators — 14 with formal ESC recommendation (Class I / IIa).</strong>
 </p>
 
 ---
@@ -31,7 +31,7 @@ Cardiovascular risk assessment is broken for AI-assisted workflows:
 
 CardioRiskMCP splits the work: the **LLM extracts** variables from natural language; **CardioRiskMCP computes** the exact score from published algorithms. This tool-augmented pattern raises accuracy from **40.9% to 87.7%** (AgentMD, *Nature Communications* 2025).
 
-24 cardiovascular risk calculators — **14 with formal ESC recommendation (Class I / IIa)** — implemented as Pydantic-validated, deterministic MCP tools. No hallucination. No approximation.
+25 cardiovascular risk calculators — **14 with formal ESC recommendation (Class I / IIa)** — implemented as Pydantic-validated, deterministic MCP tools. No hallucination. No approximation.
 
 ## Overview
 
@@ -69,7 +69,7 @@ python -m cardioriskmcp.server
 ### Run Tests
 
 ```bash
-pytest tests/ -v  # 516 tests
+pytest tests/ -v  # 658 tests
 ```
 
 ---
@@ -153,16 +153,46 @@ AI: CHA2DS2-VASc score: 4.0 (high risk)
 ```json
 {
   "score": 4.0,
-  "risk_level": "high",
-  "metadata": {
-    "details": {
-      "age": 1,
-      "hypertension": 1,
-      "diabetes": 1,
-      "sex_category": 1
-    },
-    "recommendation": "Anticoagulation recommended"
+  "score_type": "points",
+  "risk_level": "high"
+}
+```
+
+Calculators that accept an incomplete variable set return the grading detail as well. Example — `pah_risk_3strata` (2022 ESC/ERS three-strata PAH model):
+
+```json
+{
+  "calculator_id": "pah_risk_3strata",
+  "parameters": {
+    "who_functional_class": 3,
+    "six_minute_walk_distance_m": 380,
+    "bnp_ng_l": 600,
+    "rap_mmhg": 10,
+    "cardiac_index_l_min_m2": 2.2,
+    "cmri_rvef_pct": 45
   }
+}
+```
+
+**Response:**
+
+```json
+{
+  "score": 2.0,
+  "score_type": "points",
+  "risk_level": "intermediate",
+  "total_points": 10,
+  "variables_used": 5,
+  "variable_grades": {
+    "who_functional_class": 2,
+    "six_minute_walk_distance": 2,
+    "biomarkers": 2,
+    "cmri": 2,
+    "haemodynamics": 2
+  },
+  "estimated_one_year_mortality_pct": "5-20",
+  "intermediate_substratum": "intermediate_high",
+  "warnings": []
 }
 ```
 
@@ -189,6 +219,7 @@ AI: CHA2DS2-VASc score: 4.0 (high risk)
 | `euroscore_ii` | Acute Cardiovascular Care | Perioperative mortality (cardiac surgery) | ESC VHD 2021 / 2025 | Class I, Level B (low-risk SAVR) |
 | `pesi` | Acute Cardiovascular Care | Risk stratification in acute PE | ESC PE 2019 | Class IIa, Level B |
 | `spesi` | Acute Cardiovascular Care | Simplified PE risk stratification | ESC PE 2019 | Class IIa, Level B |
+| `pah_risk_3strata` | Pulmonary Hypertension | Baseline 1-year mortality risk, ESC/ERS three-strata model | ESC/ERS PAH 2022 (Table 16) | Recommended at diagnosis (no class assigned) |
 | `reveal2` | Pulmonary Hypertension | Comprehensive PAH risk stratification | ESC/ERS PAH 2022 | Referenced |
 | `reveal2_lite` | Pulmonary Hypertension | Non-invasive PAH risk | ESC/ERS PAH 2022 | Referenced |
 | `hcm_risk_scd` | Inherited Cardiomyopathies | SCD risk in HCM (≥16) | ESC Cardiomyopathies 2023 | Referenced |

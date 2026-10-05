@@ -62,6 +62,38 @@ Class IIa, Level B per 2019 ESC PE guidelines (T18):
 
 No updated PE guideline exists.
 
+## ESC/ERS Three-Strata PAH Risk (baseline)
+
+The primary PAH risk-stratification tool of the 2022 ESC/ERS Guidelines, Table 16 (`ehac237-T16`) — "Comprehensive risk assessment in pulmonary arterial hypertension (three-strata model)". Recommended in prose (Sec 6.2.7, no separate recommendation class assigned):
+
+> *"For risk stratification at diagnosis, use of the three-strata model is recommended taking into account as many factors as possible (Table 16), with a strong emphasis on disease type, WHO-FC, 6MWD, BNP/NT-proBNP, and haemodynamics."*
+
+**Method.** Each of the 10 Table 16 variables is graded 1 (low), 2 (intermediate) or 3 (high); the score is the **mean of the graded variables**. Bands and the 1/2/3-point operationalisation come from the Swedish PAH Registry (SPAHR) adaptation of the table, not from the table itself:
+
+| Mean score | Stratum | Est. 1-year mortality |
+|---|---|---|
+| 1.0 – <1.5 | low | <5% |
+| 1.5 – <2.5 | intermediate | 5–20% |
+| 2.5 – 3.0 | high | >20% |
+
+The 2015 strata used <5% / 5–10% / >10%; registry data showed observed mortality up to 20% in intermediate and >20% in high, so the 2022 guidelines widened the bands (Sec 6.2.7).
+
+**Baseline vs follow-up.** The three-strata model is for **at-diagnosis (baseline)** assessment because it includes echocardiographic and haemodynamic variables for which four-strata cut-offs do not exist. At follow-up on PAH-targeted therapy the guidelines recommend the simplified four-strata tool (Table 18) — not yet implemented here.
+
+**Caveats to keep in mind**
+
+- **Biomarker cut-offs changed in 2022.** Table 16 footnote d harmonised them with the four-strata model using REVEAL data: BNP <50 / 50–800 / >800 ng/L and NT-proBNP <300 / 300–1100 / >1100 ng/L. European validation studies still report the 2015 values (BNP <50 / 50–300 / >300; NT-proBNP <300 / 300–1400 / >1400, Sec 6.2.5). This calculator uses the **2022** values.
+- **6MWD is graded strictly by its value.** `>440 m` low, `165–440 m` intermediate, `<165 m` high, with no grade override — the distance is the measurement. Table 16 footnote c still applies as clinical context (*"Observe that 6MWD is dependent upon age, height, and burden of comorbidities"*), but it does not change the arithmetic here.
+- **"Signs of right HF" is ambiguous by design.** Table 16 lists *absent* for **both** low and intermediate risk and *present* for high. The calculator therefore requires an explicit `signs_of_right_hf_grade` and never infers it.
+- **Composite rows need judgment.** The CPET, echocardiography, cMRI and haemodynamics rows each contain 2–4 sub-criteria. The guideline leaves disagreements to *"a clinician's best judgment"*; this implementation averages the available sub-criteria and rounds half-up, reports a warning when they disagree, and accepts an explicit `*_grade` override.
+- **Peak VO₂ is one criterion, not two.** Table 16 writes it twice ("Peak VO₂ >15 mL/min/kg (>65% pred.)"). `peak_vo2_ml_kg_min` takes precedence; `peak_vo2_pct_predicted` is used only when the absolute value is absent, and a disagreement between the two is reported in `warnings`. They are never averaged together.
+- **Cardiac index gap.** Table 16 gives CI ≥2.5 (low), 2.0–2.4 (intermediate), <2.0 (high), leaving (2.4, 2.5) unclassified. Values in that gap are graded intermediate and flagged in `warnings`.
+- **Two different SVI cut-offs.** cMRI SVI (>40 / 26–40 / <26 mL/m²) and catheter SVI (>38 / 31–38 / <31 mL/m²) are separate inputs (`cmri_svi_ml_m2`, `cath_svi_ml_m2`); the catheter SVI criterion was newly added in 2022 (Sec 6.2.3).
+- **Minimum variable count.** At least 3 variables must be graded, matching the reference ESC/ERS baseline calculator. The guidelines note that the SPAHR/COMPERA three-strata tool was developed with at least two variables available, and recommend using WHO-FC, 6MWD and BNP/NT-proBNP where possible — a warning is returned when any of those three is missing.
+- **Intermediate-heavy by construction.** 60–70% of patients fall into the intermediate stratum (Sec 6.2.7). The `intermediate_substratum` field reports the SPAHR modified-mean sub-strata (`intermediate_low` 1.5–1.99, `intermediate_high` 2.0–2.49) as extra information; it does not change `risk_level`.
+
+**Verification.** Arithmetic was checked against the reference ESC/ERS baseline calculator by executing its own page JavaScript under a stub DOM: 15/16 scenarios (3–10 graded variables) produced identical means to one decimal and identical strata; the 16th (2 graded variables) is blank on the site and a validation error here — both refuse to score it.
+
 ## REVEAL 2.0 / REVEAL Lite 2
 
 Referenced in 2022 ESC/ERS PAH guidelines (Sec 6.2.7) alongside the primary ESC/ERS three-strata risk model:

@@ -10,6 +10,7 @@ from .hcm_risk_scd import HcmRiskScdCalculator
 from .khorana import KhoranaCalculator
 from .lmna_risk_vta import LmnaRiskVtaCalculator
 from .pesi import PesiCalculator
+from .pah_risk_3strata import PahRisk3StrataCalculator
 from .pln_risk import PlnRiskCalculator
 from .prevent_cvd_base10y import PreventCvdBase10yCalculator
 from .qrisk3 import QRISK3Calculator

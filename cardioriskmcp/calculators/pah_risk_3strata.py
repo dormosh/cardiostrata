@@ -1,0 +1,959 @@
+"""ESC/ERS three-strata baseline risk model for pulmonary arterial hypertension (PAH).
+
+Predicts estimated 1-year mortality in treatment-naive patients with WHO Group 1
+pulmonary arterial hypertension (risk assessment at diagnosis / baseline).
+
+Source of the variable table and all cut-offs:
+    2022 ESC/ERS Guidelines for the diagnosis and treatment of pulmonary
+    hypertension, Table 16 - "Comprehensive risk assessment in pulmonary
+    arterial hypertension (three-strata model)" (corpus node `tbl_ehac237-T16`).
+
+Source of the scoring methodology (1 = low, 2 = intermediate, 3 = high point
+value per variable, mean of graded variables, bands 1 to <1.5 / 1.5 to <2.5 /
+2.5 to 3): the Swedish PAH Registry (SPAHR) adaptation of Table 16
+(Duner et al., Lancet Respir Med 2018; Spriet et al., 2019), as operationalised
+by the 2022 ESC/ERS baseline risk calculator.
+
+Guideline context (2022 ESC/ERS, Sec 6.2.7):
+    "For risk stratification at diagnosis, use of the three-strata model is
+    recommended taking into account as many factors as possible (Table 16),
+    with a strong emphasis on disease type, WHO-FC, 6MWD, BNP/NT-proBNP, and
+    haemodynamics."
+
+Use this calculator at BASELINE (at diagnosis). For follow-up assessment on
+PAH-targeted therapy the guidelines recommend the simplified four-strata tool
+(Table 18), which is a separate calculator.
+"""
+
+from dataclasses import dataclass
+from decimal import Decimal, ROUND_HALF_UP
+from enum import StrEnum
+from typing import Annotated, Any, Optional
+
+from pydantic import BeforeValidator, Field, model_validator
+
+from cardioriskmcp.core.base import (
+    BaseCalculator,
+    CalculatorInput,
+    CalculatorResult,
+    ScoreType,
+)
+
+
+# ── Enums ────────────────────────────────────────────────────────────────────
+
+class StratumGrade(StrEnum):
+    """Risk grade of a single Table 16 variable.
+
+    LOW = 1 point, INTERMEDIATE = 2 points, HIGH = 3 points.
+    """
+
+    LOW = "low"
+    INTERMEDIATE = "intermediate"
+    HIGH = "high"
+
+
+class PericardialEffusion(StrEnum):
+    """Pericardial effusion extent on echocardiography (Table 16, echocardiography row)."""
+
+    NONE = "none"
+    MINIMAL = "minimal"
+    MODERATE_LARGE = "moderate_large"
+
+
+_GRADE_POINTS: dict[StratumGrade, int] = {
+    StratumGrade.LOW: 1,
+    StratumGrade.INTERMEDIATE: 2,
+    StratumGrade.HIGH: 3,
+}
+
+# Canonical variable keys, in Table 16 order. Used as keys of
+# PahRisk3StrataResult.variable_grades.
+VARIABLE_KEYS: tuple[str, ...] = (
+    "signs_of_right_hf",
+    "progression_of_symptoms",
+    "syncope",
+    "who_functional_class",
+    "six_minute_walk_distance",
+    "cpet",
+    "biomarkers",
+    "echocardiography",
+    "cmri",
+    "haemodynamics",
+)
+
+# The three variables the guidelines single out as the strongest prognostic
+# predictors (2022 ESC/ERS Sec 6.2.7 / Table 18).
+KEY_VARIABLES: tuple[str, ...] = (
+    "who_functional_class",
+    "six_minute_walk_distance",
+    "biomarkers",
+)
+
+# The reference ESC/ERS baseline calculator requires at least 3 variables to be
+# graded before it produces a mean score.
+MIN_GRADED_VARIABLES = 3
+
+# Estimated 1-year mortality per stratum (2022 ESC/ERS Table 16 column headers).
+_MORTALITY_BY_LEVEL: dict[str, str] = {
+    "low": "<5",
+    "intermediate": "5-20",
+    "high": ">20",
+}
+
+
+# ── Normalizers ──────────────────────────────────────────────────────────────
+
+def _normalize_stratum_grade(v: Any) -> StratumGrade:
+    """Normalize a grade: case-insensitive, accepts common synonyms and point values."""
+    if isinstance(v, StratumGrade):
+        return v
+    if isinstance(v, bool):
+        raise ValueError("Invalid grade. Must be 'low', 'intermediate' or 'high'")
+    if isinstance(v, (int, float)) and float(v).is_integer():
+        v = str(int(v))
+    if isinstance(v, str):
+        key = v.strip().lower().replace(" ", "_").replace("-", "_")
+        aliases = {
+            "low": StratumGrade.LOW,
+            "low_risk": StratumGrade.LOW,
+            "1": StratumGrade.LOW,
+            "intermediate": StratumGrade.INTERMEDIATE,
+            "intermediate_risk": StratumGrade.INTERMEDIATE,
+            "interm": StratumGrade.INTERMEDIATE,
+            "int": StratumGrade.INTERMEDIATE,
+            "2": StratumGrade.INTERMEDIATE,
+            "high": StratumGrade.HIGH,
+            "high_risk": StratumGrade.HIGH,
+            "3": StratumGrade.HIGH,
+        }
+        if key in aliases:
+            return aliases[key]
+    raise ValueError(
+        f"Invalid grade '{v}'. Must be one of: low, intermediate, high"
+    )
+
+
+def _normalize_pericardial_effusion(v: Any) -> PericardialEffusion:
+    """Normalize pericardial effusion extent: case-insensitive, accepts synonyms."""
+    if isinstance(v, PericardialEffusion):
+        return v
+    if isinstance(v, str):
+        key = v.strip().lower().replace(" ", "_").replace("-", "_")
+        aliases = {
+            "none": PericardialEffusion.NONE,
+            "no": PericardialEffusion.NONE,
+            "absent": PericardialEffusion.NONE,
+            "minimal": PericardialEffusion.MINIMAL,
+            "small": PericardialEffusion.MINIMAL,
+            "moderate": PericardialEffusion.MODERATE_LARGE,
+            "large": PericardialEffusion.MODERATE_LARGE,
+            "moderate_large": PericardialEffusion.MODERATE_LARGE,
+            "moderate_or_large": PericardialEffusion.MODERATE_LARGE,
+        }
+        if key in aliases:
+            return aliases[key]
+    raise ValueError(
+        f"Invalid pericardial effusion '{v}'. "
+        "Must be one of: none, minimal, moderate_large"
+    )
+
+
+# ── Single-measurement graders (Table 16 cut-offs) ───────────────────────────
+#
+# Boundary convention, taken from the wording of Table 16: where the guideline
+# writes ">X" for low risk and "X-Y" for intermediate risk, the boundary value
+# belongs to the INTERMEDIATE column; likewise "<X" for high risk vs "X-Y".
+
+def _grade_six_minute_walk(distance_m: float) -> StratumGrade:
+    """6MWD: >440 m low, 165-440 m intermediate, <165 m high."""
+    if distance_m > 440:
+        return StratumGrade.LOW
+    if distance_m < 165:
+        return StratumGrade.HIGH
+    return StratumGrade.INTERMEDIATE
+
+
+def _grade_bnp(bnp_ng_l: float) -> StratumGrade:
+    """BNP: <50 ng/L low, 50-800 intermediate, >800 high (2022 cut-offs)."""
+    if bnp_ng_l < 50:
+        return StratumGrade.LOW
+    if bnp_ng_l > 800:
+        return StratumGrade.HIGH
+    return StratumGrade.INTERMEDIATE
+
+
+def _grade_nt_probnp(nt_probnp_ng_l: float) -> StratumGrade:
+    """NT-proBNP: <300 ng/L low, 300-1100 intermediate, >1100 high (2022 cut-offs)."""
+    if nt_probnp_ng_l < 300:
+        return StratumGrade.LOW
+    if nt_probnp_ng_l > 1100:
+        return StratumGrade.HIGH
+    return StratumGrade.INTERMEDIATE
+
+
+def _grade_who_fc(who_fc: int) -> StratumGrade:
+    """WHO functional class: I/II low, III intermediate, IV high."""
+    if who_fc in (1, 2):
+        return StratumGrade.LOW
+    if who_fc == 3:
+        return StratumGrade.INTERMEDIATE
+    return StratumGrade.HIGH
+
+
+def _grade_peak_vo2(peak_vo2_ml_kg_min: float) -> StratumGrade:
+    """CPET peak VO2: >15 mL/min/kg low, 11-15 intermediate, <11 high."""
+    if peak_vo2_ml_kg_min > 15:
+        return StratumGrade.LOW
+    if peak_vo2_ml_kg_min < 11:
+        return StratumGrade.HIGH
+    return StratumGrade.INTERMEDIATE
+
+
+def _grade_peak_vo2_pct(peak_vo2_pct_predicted: float) -> StratumGrade:
+    """CPET peak VO2 percent predicted: >65% low, 35-65% intermediate, <35% high."""
+    if peak_vo2_pct_predicted > 65:
+        return StratumGrade.LOW
+    if peak_vo2_pct_predicted < 35:
+        return StratumGrade.HIGH
+    return StratumGrade.INTERMEDIATE
+
+
+def _grade_ve_vco2_slope(slope: float) -> StratumGrade:
+    """CPET VE/VCO2 slope: <36 low, 36-44 intermediate, >44 high."""
+    if slope < 36:
+        return StratumGrade.LOW
+    if slope > 44:
+        return StratumGrade.HIGH
+    return StratumGrade.INTERMEDIATE
+
+
+def _grade_ra_area(ra_area_cm2: float) -> StratumGrade:
+    """Echo RA area: <18 cm2 low, 18-26 intermediate, >26 high."""
+    if ra_area_cm2 < 18:
+        return StratumGrade.LOW
+    if ra_area_cm2 > 26:
+        return StratumGrade.HIGH
+    return StratumGrade.INTERMEDIATE
+
+
+def _grade_tapse_over_spap(ratio: float) -> StratumGrade:
+    """Echo TAPSE/sPAP: >0.32 mm/mmHg low, 0.19-0.32 intermediate, <0.19 high."""
+    if ratio > 0.32:
+        return StratumGrade.LOW
+    if ratio < 0.19:
+        return StratumGrade.HIGH
+    return StratumGrade.INTERMEDIATE
+
+
+def _grade_pericardial_effusion(effusion: PericardialEffusion) -> StratumGrade:
+    """Echo pericardial effusion: none low, minimal intermediate, moderate/large high."""
+    if effusion == PericardialEffusion.NONE:
+        return StratumGrade.LOW
+    if effusion == PericardialEffusion.MINIMAL:
+        return StratumGrade.INTERMEDIATE
+    return StratumGrade.HIGH
+
+
+def _grade_cmri_rvef(rvef_pct: float) -> StratumGrade:
+    """cMRI RVEF: >54% low, 37-54% intermediate, <37% high."""
+    if rvef_pct > 54:
+        return StratumGrade.LOW
+    if rvef_pct < 37:
+        return StratumGrade.HIGH
+    return StratumGrade.INTERMEDIATE
+
+
+def _grade_cmri_svi(svi_ml_m2: float) -> StratumGrade:
+    """cMRI stroke volume index: >40 low, 26-40 intermediate, <26 high.
+
+    Note: different cut-offs from the catheter SVI used in the haemodynamics row.
+    """
+    if svi_ml_m2 > 40:
+        return StratumGrade.LOW
+    if svi_ml_m2 < 26:
+        return StratumGrade.HIGH
+    return StratumGrade.INTERMEDIATE
+
+
+def _grade_cmri_rvesvi(rvesvi_ml_m2: float) -> StratumGrade:
+    """cMRI RV end-systolic volume index: <42 low, 42-54 intermediate, >54 high."""
+    if rvesvi_ml_m2 < 42:
+        return StratumGrade.LOW
+    if rvesvi_ml_m2 > 54:
+        return StratumGrade.HIGH
+    return StratumGrade.INTERMEDIATE
+
+
+def _grade_rap(rap_mmhg: float) -> StratumGrade:
+    """RAP: <8 mmHg low, 8-14 intermediate, >14 high."""
+    if rap_mmhg < 8:
+        return StratumGrade.LOW
+    if rap_mmhg > 14:
+        return StratumGrade.HIGH
+    return StratumGrade.INTERMEDIATE
+
+
+def _grade_cardiac_index(ci_l_min_m2: float) -> StratumGrade:
+    """Cardiac index: >=2.5 low, 2.0-2.4 intermediate, <2.0 high.
+
+    Table 16 leaves values strictly between 2.4 and 2.5 unclassified; they are
+    treated as intermediate (documented convention, see docs/calculators.md).
+    """
+    if ci_l_min_m2 >= 2.5:
+        return StratumGrade.LOW
+    if ci_l_min_m2 < 2.0:
+        return StratumGrade.HIGH
+    return StratumGrade.INTERMEDIATE
+
+
+def _grade_cath_svi(svi_ml_m2: float) -> StratumGrade:
+    """Catheter stroke volume index: >38 low, 31-38 intermediate, <31 high.
+
+    Note: different cut-offs from the cMRI SVI used in the cMRI row.
+    """
+    if svi_ml_m2 > 38:
+        return StratumGrade.LOW
+    if svi_ml_m2 < 31:
+        return StratumGrade.HIGH
+    return StratumGrade.INTERMEDIATE
+
+
+def _grade_svo2(svo2_pct: float) -> StratumGrade:
+    """Mixed venous oxygen saturation: >65% low, 60-65% intermediate, <60% high."""
+    if svo2_pct > 65:
+        return StratumGrade.LOW
+    if svo2_pct < 60:
+        return StratumGrade.HIGH
+    return StratumGrade.INTERMEDIATE
+
+
+# ── Composite rows ───────────────────────────────────────────────────────────
+
+def _combine_sub_grades(sub_grades: dict[str, StratumGrade]) -> Optional[StratumGrade]:
+    """Combine the sub-criteria of one composite Table 16 row into a single grade.
+
+    Table 16 lists several sub-criteria per row (e.g. RA area, TAPSE/sPAP and
+    pericardial effusion for echocardiography) and leaves disagreements to
+    "a clinician's best judgment". Implementation convention: average the
+    available sub-criteria point values and round half-up (ties to the worse
+    grade). A clinician can always override the row with its `*_grade` field.
+
+    Returns None when no sub-criterion is available.
+    """
+    if not sub_grades:
+        return None
+    points = [_GRADE_POINTS[g] for g in sub_grades.values()]
+    total = sum(points)
+    n = len(points)
+    # Integer round-half-up of total / n, avoiding float error.
+    combined = (2 * total + n) // (2 * n)
+    return {1: StratumGrade.LOW, 2: StratumGrade.INTERMEDIATE, 3: StratumGrade.HIGH}[combined]
+
+
+@dataclass(frozen=True)
+class _VariableGrades:
+    """Resolved grading of one Table 16 variable.
+
+    Attributes:
+        supplied: grade stated by the caller (clinician judgment).
+        derived: grade computed from supplied measurements (None if no measurement).
+        sub_grades: per-sub-criterion grades for composite rows (empty otherwise).
+        strict: True when the derived grade follows from unambiguous single
+            cut-offs (WHO-FC, 6MWD, BNP/NT-proBNP), so a stated grade that
+            contradicts it is a caller error. False for composite rows, where
+            the derived grade is our averaging convention and an explicit
+            `*_grade` is a legitimate clinician override.
+        note: per-variable explanation of a grading decision, surfaced in the
+            result warnings (e.g. a measurement that was ignored).
+    """
+
+    supplied: Optional[StratumGrade] = None
+    derived: Optional[StratumGrade] = None
+    sub_grades: Optional[dict[str, StratumGrade]] = None
+    strict: bool = True
+    note: Optional[str] = None
+
+    @property
+    def effective(self) -> Optional[StratumGrade]:
+        """Grade actually used: the supplied grade wins over the derived one."""
+        if self.supplied is not None:
+            return self.supplied
+        return self.derived
+
+
+# ── Input model ──────────────────────────────────────────────────────────────
+
+GradeField = Annotated[StratumGrade, BeforeValidator(_normalize_stratum_grade)]
+
+
+class PahRisk3StrataInput(CalculatorInput):
+    """Input model for the ESC/ERS three-strata baseline PAH risk model.
+
+    Every Table 16 variable is optional. Each variable can be supplied either as
+    a grade (`*_grade`, clinician judgment) or - where Table 16 gives unambiguous
+    cut-offs - as raw measurements, from which the grade is derived. Supplying
+    both is allowed only when they agree. At least 3 variables must be graded.
+    """
+
+    # 1. Clinical observations (no measurable form in Table 16)
+    signs_of_right_hf_grade: Optional[GradeField] = Field(
+        None,
+        description=(
+            "Clinical signs of right heart failure. Table 16 lists 'absent' for BOTH "
+            "low and intermediate risk, and 'present' for high risk, so choose 'low' "
+            "or 'intermediate' by clinical judgment when signs are absent. "
+            "Values: low, intermediate, high."
+        ),
+    )
+    progression_of_symptoms_grade: Optional[GradeField] = Field(
+        None,
+        description=(
+            "Progression of symptoms and clinical manifestations. "
+            "low = no progression, intermediate = slow progression, high = rapid progression. "
+            "Values: low, intermediate, high."
+        ),
+    )
+    syncope_grade: Optional[GradeField] = Field(
+        None,
+        description=(
+            "Syncope. low = none, intermediate = occasional syncope during heavy exercise "
+            "or occasional orthostatic syncope in a stable patient, "
+            "high = repeated syncope even with little or regular physical activity. "
+            "Values: low, intermediate, high."
+        ),
+    )
+
+    # 2. Functional / exercise variables
+    who_functional_class: Optional[int] = Field(
+        None, ge=1, le=4,
+        description=(
+            "WHO functional class as a number (1, 2, 3 or 4). "
+            "Graded automatically: I or II = low, III = intermediate, IV = high."
+        ),
+    )
+    who_functional_class_grade: Optional[GradeField] = Field(
+        None,
+        description=(
+            "Optional grade override for WHO-FC. Must agree with who_functional_class "
+            "if both are given. Values: low, intermediate, high."
+        ),
+    )
+    six_minute_walk_distance_m: Optional[int] = Field(
+        None, ge=0, le=1000,
+        description=(
+            "6-minute walk distance in metres. Graded strictly by value: "
+            ">440 m = low, 165-440 m = intermediate, <165 m = high. "
+            "There is no grade override for this variable."
+        ),
+    )
+
+    # 3. Cardiopulmonary exercise testing (composite)
+    peak_vo2_ml_kg_min: Optional[float] = Field(
+        None, ge=1, le=50,
+        description=(
+            "CPET peak VO2 in mL/min/kg. Graded automatically: "
+            ">15 = low, 11-15 = intermediate, <11 = high."
+        ),
+    )
+    peak_vo2_pct_predicted: Optional[float] = Field(
+        None, ge=5, le=150,
+        description=(
+            "CPET peak VO2 as percent predicted. Used only when peak_vo2_ml_kg_min is "
+            "absent: Table 16 lists peak VO2 as one criterion written two ways. "
+            "Graded automatically: >65% = low, 35-65% = intermediate, <35% = high."
+        ),
+    )
+    ve_vco2_slope: Optional[float] = Field(
+        None, ge=5, le=100,
+        description=(
+            "CPET VE/VCO2 slope. Graded automatically: "
+            "<36 = low, 36-44 = intermediate, >44 = high."
+        ),
+    )
+    cpet_grade: Optional[GradeField] = Field(
+        None,
+        description=(
+            "Optional grade override for the whole CPET row when its sub-criteria "
+            "disagree and clinical judgment decides. Values: low, intermediate, high."
+        ),
+    )
+
+    # 4. Biomarkers
+    bnp_ng_l: Optional[float] = Field(
+        None, ge=0, le=5000,
+        description=(
+            "BNP in ng/L (numerically identical to pg/mL). Graded automatically: "
+            "<50 = low, 50-800 = intermediate, >800 = high. "
+            "Mutually exclusive with nt_probnp_ng_l."
+        ),
+    )
+    nt_probnp_ng_l: Optional[float] = Field(
+        None, ge=0, le=50000,
+        description=(
+            "NT-proBNP in ng/L (numerically identical to pg/mL). Graded automatically: "
+            "<300 = low, 300-1100 = intermediate, >1100 = high. "
+            "Mutually exclusive with bnp_ng_l."
+        ),
+    )
+    biomarkers_grade: Optional[GradeField] = Field(
+        None,
+        description=(
+            "Optional grade override for the biomarker row. Must agree with "
+            "bnp_ng_l / nt_probnp_ng_l if both are given. Values: low, intermediate, high."
+        ),
+    )
+
+    # 5. Echocardiography (composite)
+    echo_ra_area_cm2: Optional[float] = Field(
+        None, ge=5, le=100,
+        description=(
+            "Right atrial area in cm2. Graded automatically: "
+            "<18 = low, 18-26 = intermediate, >26 = high."
+        ),
+    )
+    echo_tapse_over_spap_mm_mmhg: Optional[float] = Field(
+        None, ge=0, le=5,
+        description=(
+            "TAPSE/sPAP ratio in mm/mmHg. Graded automatically: "
+            ">0.32 = low, 0.19-0.32 = intermediate, <0.19 = high."
+        ),
+    )
+    echo_pericardial_effusion: Optional[Annotated[PericardialEffusion, BeforeValidator(_normalize_pericardial_effusion)]] = Field(
+        None,
+        description=(
+            "Pericardial effusion on echocardiography. "
+            "Values: none (low), minimal (intermediate), moderate_large (high). "
+            "Accepts 'none', 'no', 'absent', 'minimal', 'small', 'moderate', 'large', "
+            "'moderate_large' (case-insensitive)."
+        ),
+    )
+    echocardiography_grade: Optional[GradeField] = Field(
+        None,
+        description=(
+            "Optional grade override for the whole echocardiography row when its "
+            "sub-criteria disagree and clinical judgment decides. Values: low, intermediate, high."
+        ),
+    )
+
+    # 6. Cardiac MRI (composite)
+    cmri_rvef_pct: Optional[float] = Field(
+        None, ge=0, le=80,
+        description=(
+            "cMRI right ventricular ejection fraction in %. Graded automatically: "
+            ">54 = low, 37-54 = intermediate, <37 = high."
+        ),
+    )
+    cmri_svi_ml_m2: Optional[float] = Field(
+        None, ge=1, le=200,
+        description=(
+            "cMRI stroke volume index in mL/m2. Graded automatically: "
+            ">40 = low, 26-40 = intermediate, <26 = high. "
+            "Different cut-offs from catheter SVI (cath_svi_ml_m2)."
+        ),
+    )
+    cmri_rvesvi_ml_m2: Optional[float] = Field(
+        None, ge=1, le=200,
+        description=(
+            "cMRI right ventricular end-systolic volume index in mL/m2. "
+            "Graded automatically: <42 = low, 42-54 = intermediate, >54 = high."
+        ),
+    )
+    cmri_grade: Optional[GradeField] = Field(
+        None,
+        description=(
+            "Optional grade override for the whole cMRI row when its sub-criteria "
+            "disagree and clinical judgment decides. Values: low, intermediate, high."
+        ),
+    )
+
+    # 7. Haemodynamics (composite, right heart catheterization)
+    rap_mmhg: Optional[float] = Field(
+        None, ge=0, le=60,
+        description=(
+            "Right atrial pressure in mmHg. Graded automatically: "
+            "<8 = low, 8-14 = intermediate, >14 = high."
+        ),
+    )
+    cardiac_index_l_min_m2: Optional[float] = Field(
+        None, ge=0.5, le=10,
+        description=(
+            "Cardiac index in L/min/m2. Graded automatically: "
+            ">=2.5 = low, 2.0-2.4 = intermediate, <2.0 = high."
+        ),
+    )
+    cath_svi_ml_m2: Optional[float] = Field(
+        None, ge=1, le=200,
+        description=(
+            "Catheter stroke volume index in mL/m2. Graded automatically: "
+            ">38 = low, 31-38 = intermediate, <31 = high. "
+            "Different cut-offs from cMRI SVI (cmri_svi_ml_m2)."
+        ),
+    )
+    svo2_pct: Optional[float] = Field(
+        None, ge=20, le=100,
+        description=(
+            "Mixed venous oxygen saturation in %. Graded automatically: "
+            ">65 = low, 60-65 = intermediate, <60 = high."
+        ),
+    )
+    haemodynamics_grade: Optional[GradeField] = Field(
+        None,
+        description=(
+            "Optional grade override for the whole haemodynamics row when its "
+            "sub-criteria disagree and clinical judgment decides. Values: low, intermediate, high."
+        ),
+    )
+
+    # ── Derived grading ──────────────────────────────────────────────────────
+
+    def resolved_grades(self) -> dict[str, _VariableGrades]:
+        """Resolve every Table 16 variable to supplied / derived / effective grades."""
+        return {
+            "signs_of_right_hf": _VariableGrades(
+                supplied=self.signs_of_right_hf_grade,
+            ),
+            "progression_of_symptoms": _VariableGrades(
+                supplied=self.progression_of_symptoms_grade,
+            ),
+            "syncope": _VariableGrades(
+                supplied=self.syncope_grade,
+            ),
+            "who_functional_class": _VariableGrades(
+                supplied=self.who_functional_class_grade,
+                derived=(
+                    _grade_who_fc(self.who_functional_class)
+                    if self.who_functional_class is not None else None
+                ),
+            ),
+            "six_minute_walk_distance": _VariableGrades(
+                derived=(
+                    _grade_six_minute_walk(self.six_minute_walk_distance_m)
+                    if self.six_minute_walk_distance_m is not None else None
+                ),
+            ),
+            "cpet": self._resolve_cpet(),
+            "biomarkers": self._resolve_biomarkers(),
+            "echocardiography": self._resolve_echo(),
+            "cmri": self._resolve_cmri(),
+            "haemodynamics": self._resolve_haemodynamics(),
+        }
+
+    def _resolve_cpet(self) -> _VariableGrades:
+        subs: dict[str, StratumGrade] = {}
+        note: Optional[str] = None
+        # Table 16 lists peak VO2 as ONE criterion written two ways
+        # ("Peak VO2 >15 mL/min/kg (>65% pred.)"), so the two fields must not be
+        # averaged as separate sub-criteria. The absolute value takes precedence;
+        # percent predicted is used only when the absolute value is absent.
+        if self.peak_vo2_ml_kg_min is not None:
+            absolute = _grade_peak_vo2(self.peak_vo2_ml_kg_min)
+            subs["peak_vo2"] = absolute
+            if self.peak_vo2_pct_predicted is not None:
+                percent = _grade_peak_vo2_pct(self.peak_vo2_pct_predicted)
+                if percent != absolute:
+                    note = (
+                        "peak_vo2_pct_predicted was ignored: peak VO2 is a single Table 16 "
+                        f"criterion and peak_vo2_ml_kg_min takes precedence "
+                        f"(absolute -> '{absolute}', percent predicted -> '{percent}')."
+                    )
+        elif self.peak_vo2_pct_predicted is not None:
+            subs["peak_vo2"] = _grade_peak_vo2_pct(self.peak_vo2_pct_predicted)
+        if self.ve_vco2_slope is not None:
+            subs["ve_vco2_slope"] = _grade_ve_vco2_slope(self.ve_vco2_slope)
+        return _VariableGrades(
+            supplied=self.cpet_grade,
+            derived=_combine_sub_grades(subs),
+            sub_grades=subs or None,
+            strict=False,
+            note=note,
+        )
+
+    def _resolve_biomarkers(self) -> _VariableGrades:
+        subs: dict[str, StratumGrade] = {}
+        if self.bnp_ng_l is not None:
+            subs["bnp_ng_l"] = _grade_bnp(self.bnp_ng_l)
+        if self.nt_probnp_ng_l is not None:
+            subs["nt_probnp_ng_l"] = _grade_nt_probnp(self.nt_probnp_ng_l)
+        return _VariableGrades(
+            supplied=self.biomarkers_grade,
+            derived=_combine_sub_grades(subs),
+            sub_grades=subs or None,
+        )
+
+    def _resolve_echo(self) -> _VariableGrades:
+        subs: dict[str, StratumGrade] = {}
+        if self.echo_ra_area_cm2 is not None:
+            subs["echo_ra_area_cm2"] = _grade_ra_area(self.echo_ra_area_cm2)
+        if self.echo_tapse_over_spap_mm_mmhg is not None:
+            subs["echo_tapse_over_spap_mm_mmhg"] = _grade_tapse_over_spap(self.echo_tapse_over_spap_mm_mmhg)
+        if self.echo_pericardial_effusion is not None:
+            subs["echo_pericardial_effusion"] = _grade_pericardial_effusion(self.echo_pericardial_effusion)
+        return _VariableGrades(
+            supplied=self.echocardiography_grade,
+            derived=_combine_sub_grades(subs),
+            sub_grades=subs or None,
+            strict=False,
+        )
+
+    def _resolve_cmri(self) -> _VariableGrades:
+        subs: dict[str, StratumGrade] = {}
+        if self.cmri_rvef_pct is not None:
+            subs["cmri_rvef_pct"] = _grade_cmri_rvef(self.cmri_rvef_pct)
+        if self.cmri_svi_ml_m2 is not None:
+            subs["cmri_svi_ml_m2"] = _grade_cmri_svi(self.cmri_svi_ml_m2)
+        if self.cmri_rvesvi_ml_m2 is not None:
+            subs["cmri_rvesvi_ml_m2"] = _grade_cmri_rvesvi(self.cmri_rvesvi_ml_m2)
+        return _VariableGrades(
+            supplied=self.cmri_grade,
+            derived=_combine_sub_grades(subs),
+            sub_grades=subs or None,
+            strict=False,
+        )
+
+    def _resolve_haemodynamics(self) -> _VariableGrades:
+        subs: dict[str, StratumGrade] = {}
+        if self.rap_mmhg is not None:
+            subs["rap_mmhg"] = _grade_rap(self.rap_mmhg)
+        if self.cardiac_index_l_min_m2 is not None:
+            subs["cardiac_index_l_min_m2"] = _grade_cardiac_index(self.cardiac_index_l_min_m2)
+        if self.cath_svi_ml_m2 is not None:
+            subs["cath_svi_ml_m2"] = _grade_cath_svi(self.cath_svi_ml_m2)
+        if self.svo2_pct is not None:
+            subs["svo2_pct"] = _grade_svo2(self.svo2_pct)
+        return _VariableGrades(
+            supplied=self.haemodynamics_grade,
+            derived=_combine_sub_grades(subs),
+            sub_grades=subs or None,
+            strict=False,
+        )
+
+    # ── Validation ───────────────────────────────────────────────────────────
+
+    @model_validator(mode="after")
+    def check_bnp_nt_probnp_mutual_exclusivity(self) -> "PahRisk3StrataInput":
+        """Ensure at most one of bnp_ng_l or nt_probnp_ng_l is provided."""
+        if self.bnp_ng_l is not None and self.nt_probnp_ng_l is not None:
+            raise ValueError(
+                "Only one of bnp_ng_l or nt_probnp_ng_l may be provided, not both"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def check_grade_measurement_conflicts(self) -> "PahRisk3StrataInput":
+        """Reject a stated grade that contradicts an unambiguous measurement.
+
+        Applies to the single-criterion variables (WHO-FC, 6MWD, BNP/NT-proBNP),
+        where Table 16 gives one cut-off set and a silent disagreement between a
+        stated grade and the supplied measurement would be unsafe. Composite rows
+        (CPET, echocardiography, cMRI, haemodynamics) accept an explicit
+        `*_grade` as a clinician override of our averaging convention.
+        """
+        conflicts = []
+        for key, resolved in self.resolved_grades().items():
+            if (
+                resolved.strict
+                and resolved.supplied is not None
+                and resolved.derived is not None
+                and resolved.supplied != resolved.derived
+            ):
+                conflicts.append(
+                    f"{key}: stated grade '{resolved.supplied}' conflicts with grade "
+                    f"'{resolved.derived}' derived from the supplied measurements"
+                )
+        if conflicts:
+            raise ValueError("; ".join(conflicts))
+        return self
+
+    @model_validator(mode="after")
+    def check_minimum_graded_variables(self) -> "PahRisk3StrataInput":
+        """Require at least MIN_GRADED_VARIABLES graded Table 16 variables."""
+        graded = sum(1 for r in self.resolved_grades().values() if r.effective is not None)
+        if graded < MIN_GRADED_VARIABLES:
+            raise ValueError(
+                f"At least {MIN_GRADED_VARIABLES} Table 16 variables must be provided "
+                f"(as a *_grade value or as measurements), got {graded}. Available variables: "
+                "signs_of_right_hf, progression_of_symptoms, syncope, who_functional_class, "
+                "six_minute_walk_distance, cpet, biomarkers, echocardiography, cmri, haemodynamics"
+            )
+        return self
+
+
+# ── Result model ─────────────────────────────────────────────────────────────
+
+class PahRisk3StrataResult(CalculatorResult):
+    """Result of the ESC/ERS three-strata baseline PAH risk model.
+
+    Extends the shared CalculatorResult with the per-variable grading, because
+    the model deliberately accepts an incomplete set of variables.
+    """
+
+    """Sum of the point values of all graded variables (3-30)."""
+    total_points: int
+    """Number of Table 16 variables that were graded."""
+    variables_used: int
+    """Point value per graded variable, keyed by canonical Table 16 variable name."""
+    variable_grades: dict[str, int]
+    """Estimated 1-year mortality band in percent for the computed stratum."""
+    estimated_one_year_mortality_pct: str
+    """SPAHR modified-mean sub-stratum ('intermediate_low' / 'intermediate_high'), only when risk_level is 'intermediate'."""
+    intermediate_substratum: Optional[str] = None
+    """Non-blocking notes: missing key variables, disagreeing sub-criteria, guideline gaps."""
+    warnings: list[str] = []
+
+
+# ── Calculator ───────────────────────────────────────────────────────────────
+
+class PahRisk3StrataCalculator(BaseCalculator[PahRisk3StrataInput]):
+    """ESC/ERS three-strata baseline risk model for pulmonary arterial hypertension.
+
+    Grades up to 10 Table 16 variables as 1 (low), 2 (intermediate) or 3 (high)
+    and reports the mean of the graded variables. At least 3 variables must be
+    graded. Score range 1.0-3.0 (fractional, unlike integer point scores).
+
+    Reference: 2022 ESC/ERS Guidelines for the diagnosis and treatment of
+    pulmonary hypertension, Table 16; scoring methodology adapted from the
+    Swedish PAH Registry (SPAHR).
+    """
+
+    @property
+    def name(self) -> str:
+        return "pah_risk_3strata"
+
+    @property
+    def description(self) -> str:
+        return (
+            "ESC/ERS three-strata baseline risk model estimates 1-year mortality "
+            "risk in treatment-naive WHO Group 1 pulmonary arterial hypertension "
+            "(PAH) using up to 10 guideline variables (2022 ESC/ERS Table 16). "
+            "Each graded variable scores 1 (low), 2 (intermediate) or 3 (high); "
+            "the score is the mean of the graded variables and ranges 1.0-3.0. "
+            "At least 3 variables must be graded. "
+            "Low: 1.0 to <1.5 (<5% 1-year mortality), Intermediate: 1.5 to <2.5 "
+            "(5-20%), High: 2.5 to 3.0 (>20%). Use at diagnosis; for follow-up on "
+            "PAH-targeted therapy use the four-strata tool instead."
+        )
+
+    @property
+    def score_unit(self) -> ScoreType:
+        return "points"
+
+    def get_input_model(self) -> type[PahRisk3StrataInput]:
+        return PahRisk3StrataInput
+
+    def _calculate_from_validated(self, validated_input: PahRisk3StrataInput) -> PahRisk3StrataResult:
+        """Compute the three-strata mean score from validated input."""
+        resolved = validated_input.resolved_grades()
+
+        grades: dict[str, int] = {}
+        warnings: list[str] = []
+
+        for key in VARIABLE_KEYS:
+            entry = resolved[key]
+            grade = entry.effective
+            if grade is None:
+                continue
+            grades[key] = _GRADE_POINTS[grade]
+
+            if (
+                entry.sub_grades
+                and entry.supplied is not None
+                and entry.derived is not None
+                and entry.supplied != entry.derived
+            ):
+                warnings.append(
+                    f"{key}: clinician grade '{entry.supplied}' overrides the grade "
+                    f"'{entry.derived}' derived from its sub-criteria."
+                )
+            elif entry.sub_grades and len(set(entry.sub_grades.values())) > 1:
+                detail = ", ".join(f"{name}={value}" for name, value in entry.sub_grades.items())
+                warnings.append(
+                    f"{key} sub-criteria disagreed ({detail}); graded '{grade}' as the "
+                    f"mean of sub-criteria. Override with {key}_grade if clinical judgment differs."
+                )
+
+            if entry.note:
+                warnings.append(f"{key}: {entry.note}")
+
+        total = sum(grades.values())
+        n = len(grades)
+
+        if validated_input.cardiac_index_l_min_m2 is not None:
+            ci = validated_input.cardiac_index_l_min_m2
+            if 2.4 < ci < 2.5:
+                warnings.append(
+                    f"cardiac_index_l_min_m2={ci} falls in the gap between the guideline's "
+                    "intermediate (2.0-2.4) and low (>=2.5) ranges; treated as intermediate."
+                )
+
+        missing_key = [k for k in KEY_VARIABLES if k not in grades]
+        if missing_key:
+            warnings.append(
+                "WHO-FC, 6MWD and BNP/NT-proBNP are the strongest prognostic predictors; "
+                "not graded: " + ", ".join(missing_key)
+            )
+
+        risk_level = self._risk_level_from_mean(total, n)
+        score = _round_half_up_2dp(total, n)
+
+        substratum: Optional[str] = None
+        if risk_level == "intermediate":
+            # SPAHR modified mean: low-intermediate 1.5-1.99, high-intermediate 2.0-2.49.
+            substratum = (
+                "intermediate_low" if _mean_lt(total, n, 2, 1) else "intermediate_high"
+            )
+
+        return PahRisk3StrataResult(
+            score=score,
+            score_type=self.score_unit,
+            risk_level=risk_level,
+            total_points=total,
+            variables_used=n,
+            variable_grades=grades,
+            estimated_one_year_mortality_pct=_MORTALITY_BY_LEVEL[risk_level],
+            intermediate_substratum=substratum,
+            warnings=warnings,
+        )
+
+    @staticmethod
+    def _risk_level_from_mean(total: int, n: int) -> str:
+        """Classify using exact integer arithmetic on total / n.
+
+        Bands: low 1.0 to <1.5, intermediate 1.5 to <2.5, high 2.5 to 3.0.
+        """
+        if _mean_lt(total, n, 3, 2):
+            return "low"
+        if _mean_lt(total, n, 5, 2):
+            return "intermediate"
+        return "high"
+
+    def _get_risk_level(self, score: float, *, validated_input: PahRisk3StrataInput | None = None) -> str:
+        """Determine risk level from a mean score.
+
+        Low: 1.0 to <1.5 (<5% estimated 1-year mortality)
+        Intermediate: 1.5 to <2.5 (5-20%)
+        High: 2.5 to 3.0 (>20%)
+
+        Equivalent to `_risk_level_from_mean` for every reachable mean of 3-10
+        integer grades; `_calculate_from_validated` classifies exactly.
+        """
+        if score < 1.5:
+            return "low"
+        if score < 2.5:
+            return "intermediate"
+        return "high"
+
+
+# ── Numeric helpers ──────────────────────────────────────────────────────────
+
+def _mean_lt(total: int, n: int, num: int, den: int) -> bool:
+    """Return True when total / n < num / den, using exact integer arithmetic."""
+    return total * den < num * n
+
+
+def _round_half_up_2dp(total: int, n: int) -> float:
+    """Round total / n to 2 decimal places, half up (no banker's rounding)."""
+    value = Decimal(total) / Decimal(n)
+    return float(value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+

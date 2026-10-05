@@ -7,7 +7,7 @@ from cardioriskmcp.core.base import CalculatorDescription
 EXPECTED_CALCULATOR_IDS = {
     "dapt", "duke_treadmill", "cha2ds2_va", "cha2ds2_vasc",
     "euroscore_ii", "framingham_hard_chd", "grace2", "has_bled",
-    "hcm_risk_scd", "khorana", "lmna_risk_vta", "pesi", "pln_risk",
+    "hcm_risk_scd", "khorana", "lmna_risk_vta", "pah_risk_3strata", "pesi", "pln_risk",
     "prevent_cvd_base10y", "qrisk3", "reveal2", "reveal2_lite",
     "score2", "score2_diabetes", "score2_op", "precise_dapt",
     "smart", "smart2", "spesi",
@@ -18,7 +18,7 @@ def test_describe_all_returns_expected_calculators():
     descriptions = registry.describe_all()
     ids = {d.id for d in descriptions}
     assert ids == EXPECTED_CALCULATOR_IDS
-    assert len(descriptions) >= 24
+    assert len(descriptions) >= 25
 
 def test_describe_all_returns_sorted_descriptions():
     registry = CalculatorRegistry()
@@ -60,6 +60,19 @@ def test_calculate_success():
     })
     assert result.score == 2.0
     assert result.score_type == "points"
+
+def test_calculate_pah_risk_3strata_success():
+    """Registry exposes the ESC/ERS three-strata PAH calculator end to end."""
+    registry = CalculatorRegistry()
+    result = registry.calculate("pah_risk_3strata", {
+        "who_functional_class": 3,
+        "six_minute_walk_distance_m": 380,
+        "bnp_ng_l": 600,
+    })
+    assert result.score == 2.0
+    assert result.score_type == "points"
+    assert result.risk_level == "intermediate"
+
 
 def test_calculate_not_found_raises_with_context():
     registry = CalculatorRegistry()
