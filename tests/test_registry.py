@@ -9,7 +9,7 @@ EXPECTED_CALCULATOR_IDS = {
     "euroscore_ii", "framingham_hard_chd", "grace2", "has_bled",
     "hcm_risk_scd", "khorana", "lmna_risk_vta", "pah_risk_3strata", "pah_risk_4strata", "pesi", "pln_risk",
     "prevent_cvd_base10y", "qrisk3", "reveal2", "reveal2_lite",
-    "score2", "score2_diabetes", "score2_op", "precise_dapt",
+    "score2", "score2_diabetes", "score2_op", "score2_hf", "precise_dapt",
     "smart", "smart2", "smart2_hf", "spesi",
 }
 
@@ -18,7 +18,7 @@ def test_describe_all_returns_expected_calculators():
     descriptions = registry.describe_all()
     ids = {d.id for d in descriptions}
     assert ids == EXPECTED_CALCULATOR_IDS
-    assert len(descriptions) >= 27
+    assert len(descriptions) >= 28
 
 def test_describe_all_returns_sorted_descriptions():
     registry = CalculatorRegistry()
@@ -135,6 +135,39 @@ def test_calculate_smart2_hf_requires_established_ascvd():
             "region": "europe_low",
         })
     assert "established ASCVD" in str(exc_info.value)
+
+
+def test_calculate_score2_hf_success():
+    """Registry exposes the SCORE2-HF calculator end to end.
+
+    The default patient of the official Appendix S1 workbook: a 55-year-old man
+    from the low-risk region, SBP 120, BMI 25, current smoker, no type 2
+    diabetes, no antihypertensive medication, eGFR 90. The workbook's cached
+    cells give 2.7133789347180803% at 10 years and 15.904201381912975% at 30.
+    """
+    registry = CalculatorRegistry()
+    result = registry.calculate("score2_hf", {
+        "age": 55, "sex": "male", "systolic_bp": 120, "bmi": 25,
+        "current_smoking": True, "antihypertensive_medication": False,
+        "egfr": 90, "diabetes": False, "region": "low",
+    })
+    assert result.score == 2.71
+    assert result.score_type == "percentage"
+    assert result.risk_30y_pct == 15.9
+    assert result.risk_level == "Not available"
+    assert result.imputed_fields == {}
+
+
+def test_calculate_score2_hf_rejects_age_outside_official_range():
+    """The official calculator's domain is 40-84; 85 is refused."""
+    registry = CalculatorRegistry()
+    with pytest.raises(ValueError) as exc_info:
+        registry.calculate("score2_hf", {
+            "age": 85, "sex": "male", "systolic_bp": 120, "bmi": 25,
+            "current_smoking": False, "antihypertensive_medication": False,
+            "egfr": 90, "diabetes": False, "region": "low",
+        })
+    assert "validation error" in str(exc_info.value).lower()
 
 
 def test_calculate_not_found_raises_with_context():

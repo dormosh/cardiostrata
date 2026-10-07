@@ -6,7 +6,7 @@
 <p align="center">
   <a href="https://www.python.org/downloads/" alt="Python 3.10+"><img src="https://img.shields.io/badge/python-3.10%2B-blue"></a>
   <a href="LICENSE" alt="MIT License"><img src="https://img.shields.io/badge/license-MIT-green"></a>
-  <a href="#"><img src="https://img.shields.io/badge/tests-931-passing"></a>
+  <a href="#"><img src="https://img.shields.io/badge/tests-1069-passing"></a>
 </p>
 
 <p align="center">
@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <strong>27 calculators — 14 with formal ESC recommendation (Class I / IIa).</strong>
+  <strong>28 calculators — 14 with formal ESC recommendation (Class I / IIa).</strong>
 </p>
 
 ---
@@ -31,7 +31,7 @@ Cardiovascular risk assessment is broken for AI-assisted workflows:
 
 CardioRiskMCP splits the work: the **LLM extracts** variables from natural language; **CardioRiskMCP computes** the exact score from published algorithms. This tool-augmented pattern raises accuracy from **40.9% to 87.7%** (AgentMD, *Nature Communications* 2025).
 
-27 cardiovascular risk calculators — **14 with formal ESC recommendation (Class I / IIa)** — implemented as Pydantic-validated, deterministic MCP tools. No hallucination. No approximation.
+28 cardiovascular risk calculators — **14 with formal ESC recommendation (Class I / IIa)** — implemented as Pydantic-validated, deterministic MCP tools. No hallucination. No approximation.
 
 ## Overview
 
@@ -69,7 +69,7 @@ python -m cardioriskmcp.server
 ### Run Tests
 
 ```bash
-pytest tests/ -v  # 931 tests
+pytest tests/ -v  # 1069 tests
 ```
 
 ---
@@ -205,6 +205,7 @@ Calculators that accept an incomplete variable set return the grading detail as 
 | `score2` | CVD Prevention | 10-year ASCVD risk (40–69) | ESC CVD Prevention 2021; HTN 2024; CKD 2026 | Class I, Level B |
 | `score2_op` | CVD Prevention | 10-year ASCVD risk (≥70) | ESC CVD Prevention 2021; HTN 2024; CKD 2026 | Class I, Level B |
 | `score2_diabetes` | CVD Prevention | 10-year ASCVD risk in T2DM | ESC Diabetes 2023; CKD 2026 | Class I, Level B |
+| `score2_hf` | CVD Prevention | 10-year & 30-year incident heart failure risk (40–84) | ESC HF 2026 §4.1.2; ESC/ERA CKD 2026 Table 4 | Referenced (no class assigned) |
 | `smart` | CVD Prevention (Secondary) | Residual 10-year CVD risk in stable ASCVD | ESC CVD Prevention 2021 | Referenced |
 | `smart2` | CVD Prevention (Secondary) | Recurrent event risk in established CAD | ESC CKD 2026 | Class I, Level B |
 | `smart2_hf` | CVD Prevention (Secondary) | Incident heart failure risk in established ASCVD | ESC HF 2026 §4.1.2; ESC/ERA CKD 2026 Table 4 | Referenced (no class assigned) |

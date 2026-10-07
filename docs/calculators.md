@@ -15,6 +15,51 @@ Re-confirmed by newer guidelines:
 
 Primary recommendation for SCORE2-Diabetes in T2DM: **2023 ESC Diabetes guidelines** (Table T3, Class I, B).
 
+### SCORE2-HF
+
+Named in two 2026 guidelines, with **no recommendation class assigned**.
+
+2026 ESC HF guidelines (Sec 4.1.2 *Risk scores for individuals without heart failure*, `ehag100`):
+
+> *"To assist in more individualized HF risk estimation, the use of risk scores may be considered… The American Heart Association (AHA) PREVENT-HF risk score and the ESC SCORE2-HF were both derived to estimate risk in people without pre-existing HF over a 10-and 30-year horizon. The ESC risk scores have been calibrated for low-, moderate-, high-, and very high-risk countries to fit the European population."*
+
+2026 ESC/ERA CKD guidelines (Sec 4.2.1, **Table 4** `ehag098-T4`) list SCORE2-HF among the scores that incorporate eGFR — for individuals **without** pre-existing ASCVD, age ≥40, **any diabetes status**, outcome "Incident HF". Table 4's footnote governs how its output may be used:
+
+> *"Scores not for use in patients with kidney failure. Risk of ASCVD and HF from separate equations should not be summed as combined estimates could be inflated."*
+
+Note that 2026 HF Table ILT1 (*Recommendations for prevention of heart failure*) contains **no row about risk scores at all** — Sec 4.1.2 is prose, which is why no class is assigned.
+
+Primary source: SCORE2-HF Writing Group and ESC Cardiovascular Risk Collaboration. Prediction of incident heart failure in individuals without prior cardiovascular disease: the SCORE2-HF risk model. *Eur Heart J* 2026;47(34):4758–4772 — PMID 41810943, PMC13549722. Derived in UK Biobank + 23 ERFC cohorts (611 778 people without prior CVD or HF, 21 818 incident HF events), recalibrated with WHO mortality data plus five population data sources (>36 million people, 515 466 incident HF events), externally validated in CPRD, HUNT3 and the Estonian Biobank (1 336 824 people, 36 841 HF events); C-indices 0.827 / 0.839 / 0.874.
+
+**Method.** One sex-specific **Fine–Gray subdistribution** linear predictor over age, smoking, systolic blood pressure, antihypertensive medication use, BMI (with a quadratic whose sign flips by sex), ln eGFR (with its square), and type 2 diabetes — plus, in diabetics only, age at diagnosis and HbA1c. Every predictor also carries an age interaction, because associations with HF weaken with age. The competing risk of non-HF death is already inside the subdistribution coefficients and the recalibration, so unlike `smart2_hf` there is **no lifetable at use time**: `uncalibrated = 1 − baseline_survival^exp(LP)`, then a region- and horizon-specific rescaling of `ln(−ln(1 − uncalibrated))`. Closed-form, exactly like `score2`.
+
+**SCORE2 vs SCORE2-HF** — same population, same four European regions, different endpoint:
+
+| | `score2` / `score2_op` / `score2_diabetes` | `score2_hf` |
+|---|---|---|
+| Predicts | fatal + non-fatal atherothrombotic CVD (MI, stroke, CVD death) | **incident heart failure** (any ejection fraction) |
+| Lipids | total and HDL cholesterol (non-HDL in SCORE2-Diabetes) | **none** — no cholesterol input at all |
+| Adds | — | eGFR, BMI, antihypertensive medication use |
+| Horizons | 10-year | 10-year, **and 30-year for ages 40–59** |
+| Baseline survival | 0.9605 M / 0.9776 F | 0.9885 M / 0.9924 F |
+| Age range | 40–69 (SCORE2-OP ≥70) | 40–84 (the official calculator's own domain) |
+
+**One model, two input modes.** SCORE2-HF uses age at diabetes diagnosis and HbA1c only in people with type 2 diabetes, and those are the least available variables in the whole model — missing for **53%** and **49%** of diabetics in the derivation cohorts. The official Excel refuses to output anything when a diabetic patient's details are blank. `score2_hf` instead imputes them at the derivation-cohort medians (**HbA1c 51 mmol/mol men, 52 women; age at diagnosis 54 / 55**), records exactly what was assumed in `imputed_fields`, and warns. Imputing at the model's centring values instead (HbA1c 31 mmol/mol — a *non-diabetic* level) would understate 10-year risk by 0.6–1.3 percentage points; for a long-duration, poorly controlled diabetic the gap can reach 7.8 points. There is no separate "lite" calculator: the Excel is the full model, and no simplified SCORE2-HF has been published (see `docs/plans/score2-hf-risk.md` §0).
+
+**Caveats to keep in mind**
+
+- **No risk categories exist.** Neither the paper nor either guideline defines cut-offs, so `risk_level` is `"Not available"`. The paper uses a **≥10% 10-year HF risk** descriptively when characterising populations ("6%, 8%, 25%, and 38% were estimated to have ≥10% risk of incident HF") without attaching any clinical action to it.
+- **Do not sum it with a SCORE2 CVD risk.** The paper: *"simple summation of SCORE2 CVD and HF risk estimates to give total CVD risk is not advisable and may result in inflated estimates of overall CVD risk"*; the 2026 CKD Table 4 footnote says the same. The calculator returns that warning on every result.
+- **Primary prevention only.** The model excludes people with prior CVD or HF. For incident HF in established ASCVD use `smart2_hf`; for established HF use LIFE-HF / LIFE-Preserved (not yet implemented).
+- **`antihypertensive_medication` is medication use, not hypertension.** A patient with lifestyle-controlled hypertension who is not on treatment is `false`. The paper's Figure 3 definition of hypertension ("antihypertensive use or SBP ≥140 mmHg") is a grouping for that figure, not a model input. Even the official workbook's hidden sheet mislabels this row "Hypertension status".
+- **Smoking is current vs everything else** — former and never smokers are both `false`. **Diabetes means type 2**; there is no type 1 representation.
+- **eGFR must be CKD-EPI 2021** (race-free), unlike `score2_diabetes` and `smart2_hf`, which specify CKD-EPI 2009. Range 30–150; kidney failure is excluded per the CKD footnote.
+- **The 30-year estimate exists only for ages 40–59** (`risk_30y_pct = null` with a warning above that), and it is calibrated from the **uncalibrated 10-year risk** — there is no 30-year baseline survival.
+- **Region ordering is not monotone at 30 years.** The high- and very-high-risk 30-year slopes (0.3944 and 0.3275 in men) are much flatter than the moderate-risk one, so past an uncalibrated 10-year risk of about 6.8% (men) / 10.4% (women) the high region estimates *less* 30-year risk than the moderate region. That is in the publication, not a transcription error. Ten-year risks stay ordered across regions at all realistic inputs.
+- **Extreme inputs saturate** at ~100% and can invert both the horizon and region ordering; a warning is issued above 95%.
+
+**Verification.** `docs/SCORE2-HF_calculator.xlsm` is byte-identical (md5 `2667a503e50ce8cea51a2cae8aa30866`) to the published Supplementary Appendix S1. `tests/test_score2_hf.py::TestOfficialExcelParity` reproduces that workbook's cached cells — both linear predictors, both uncalibrated risks, and all 16 region × sex × horizon outputs for its default patient (a 55-year-old man, low-risk region, SBP 120, BMI 25, current smoker, eGFR 90) — with a difference of exactly zero.
+
 ## CHA2DS2-VA
 
 Preferred stroke risk score per 2024 ESC AF guidelines (ILT6). Sex-neutral: score ≥2 is Class I recommendation for OAC; score =1 is Class IIa.

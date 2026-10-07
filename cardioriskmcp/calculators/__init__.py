@@ -20,6 +20,7 @@ from .reveal2_lite import Reveal2LiteCalculator
 from .score2 import Score2Calculator
 from .score2_op import Score2OPCalculator
 from .score2_diabetes import Score2DiabetesCalculator
+from .score2_hf import Score2HfCalculator
 from .smart import SmartCalculator
 from .smart2 import Smart2Calculator
 from .smart2_hf import Smart2HfCalculator
