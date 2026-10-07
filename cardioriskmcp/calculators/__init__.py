@@ -22,5 +22,6 @@ from .score2_op import Score2OPCalculator
 from .score2_diabetes import Score2DiabetesCalculator
 from .smart import SmartCalculator
 from .smart2 import Smart2Calculator
+from .smart2_hf import Smart2HfCalculator
 from .precise_dapt import PreciseDaptCalculator
 from .spesi import SpesiCalculator

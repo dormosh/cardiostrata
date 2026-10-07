@@ -166,6 +166,49 @@ Formally recommended in the 2026 ESC/ERA Guidelines for the management of cardio
 
 > *"When an accurate estimation of an individual's absolute risk is required, the use of the SMART2 risk score is recommended in patients who have CKD and pre-existing atherosclerotic vascular disease to estimate the risk of recurrent vascular events."*
 
+### SMART2-HF
+
+Named in two 2026 guidelines, with **no recommendation class assigned**.
+
+2026 ESC HF guidelines (Sec 4.1.2 *Risk scores for individuals without heart failure*, `ehag100`):
+
+> *"To assist in more individualized HF risk estimation, the use of risk scores may be considered… The ESC SMART2-HF risk score was derived to estimate 10-year risk of HF in people with pre-existing ASCVD."*
+
+2026 ESC/ERA CKD guidelines (Sec 4.2.1, **Table 4** `ehag098-T4`), which lists it among the scores that incorporate eGFR for patients *with pre-existing ASCVD and without HF*, age ≥40, any diabetes status. Table 4's footnote governs how its output may be used:
+
+> *"Scores not for use in patients with kidney failure. Risk of ASCVD and HF from separate equations should not be summed as combined estimates could be inflated."*
+
+Primary source: Reitsma TH et al. Prediction of incident heart failure in established atherosclerotic cardiovascular disease: the SMART2-HF model. *Eur Heart J* 2026;47(34):4743–4757 — PMID 41810961, PMC13549727. Derived in 7 698 UCC-SMART patients, externally validated in 240 741 patients across six cohorts (CPRD, HUNT3, SWEDEHEART, ASCVD-Particles, Estonian Biobank, REACH); pooled C-statistic 0.696 (95% CI 0.674–0.717).
+
+**Method.** Two cause-specific Cox models with **age as the time scale** — one for incident HF (HF hospitalisation or HF death), one for competing non-HF death — each with a full set of sex-interaction terms, combined in a **1-year age lifetable**. The reported number is therefore a competing-risk cumulative incidence, not a single-hazard 1−exp(−H·e^LP). Interval baseline survivals come from Supplementary Table S7 (ages 40–89), the linear predictors from Table S8, and the sex-specific expected-observed regional recalibration factors from Table S10. `score` is the incident-HF risk for the requested horizon (`years`, 1–10, default 10); the result also returns `lifetime_risk_pct` (to age 90), `competing_non_hf_death_pct` (same horizon as `score`) and `hf_free_life_expectancy_years` (age at which predicted HF-free survival falls below 50%).
+
+**SMART2 vs SMART2-HF** — same population, same 12 shared input fields, different endpoint:
+
+| | `smart2` | `smart2_hf` |
+|---|---|---|
+| Predicts | recurrent atherothrombotic events (MI, stroke, CV death) | **incident heart failure** (HF hospitalisation or HF death) |
+| Models | one cause-specific hazard | two (incident HF + competing non-HF death) |
+| Aspirin term | yes | **no** — treatment variables were deliberately excluded |
+| Extra predictors | — | atrial fibrillation (HR 2.37, the strongest HF-specific weight) and BMI |
+| Sex effects | main effect for male only | centering factors **plus** interactions on every predictor |
+| Competing risk | not modelled | modelled explicitly via the lifetable |
+| Regional recalibration | 9 world regions | 3 European regions (+ very-high, which reuses the high-risk factors) |
+| Outputs | 1–10-year risk | 1/5/10-year, lifetime, and HF-free life expectancy |
+
+**Caveats to keep in mind**
+
+- **No risk categories exist.** Neither the paper nor either guideline defines cut-offs, so `risk_level` is `"Not available"`. The paper's decision curve analysis only shows net benefit of individualised treatment at decision thresholds of **15–30%**. Third-party pages that publish <5 / 5–10 / 10–20 / >20% tiers are not quoting the publication.
+- **Do not sum it with `smart2`.** Explicitly warned against in the 2026 CKD Table 4 footnote; the calculator returns that warning on every result.
+- **Established ASCVD is a precondition.** The calculator rejects an input with none of `cad`/`cevd`/`pad`/`aaa`. Patients with prior HF (Stage C/D) are outside the model entirely and cannot be excluded from the inputs — they should be assessed with the established-HF scores instead.
+- **Age ceiling of 90.** Table S7 ends at the age-89 interval, so `age + years ≤ 90` is enforced: a 10-year horizon requires age ≤ 80, matching the paper ("only patients aged 80 years or younger have a 10-year predicted risk"). Above age 80 a warning notes that external validation of 10-year risk covered ≤80.
+- **CRP is optional and defaults to 2.0 mg/L.** That is the model's own centring value, so the term contributes nothing; the derivation-cohort medians were 2.1 mg/L (women) and 1.8 mg/L (men). The paper published no missing-biomarker rule for clinical use, so this is an inference — and unlike `smart2`, which requires hsCRP. A warning is returned whenever the default is used.
+- **eGFR ≥ 15 is enforced** (kidney failure excluded, per the CKD footnote); `smart2` allows eGFR down to 10 and that is deliberately not copied here.
+- **European regions only.** Recalibration outside Europe was not supported: validation outside Europe used REACH, with 2–3 years' follow-up and no continuous HF recording. `smart2`'s nine-region map does not transfer. The very-high-risk region reuses the high-risk factors, as the paper states.
+- **The women's moderate- and high-risk incident-HF factors are not monotonic** (0.457197 vs 0.531005), so a moderate-risk region yields a slightly higher predicted risk than a high-risk one for women. That is in the publication, not a transcription error — the high-risk region was recalibrated on ASCVD-Particles (n = 1456).
+- **Extreme inputs saturate.** Where an interval's event-free survival is exhausted, longer horizons return the same value and a warning is issued.
+
+**Verification.** The supplementary material publishes a 30-row individual lifetable *with* the patient profile that generated it (a 60-year-old woman from the low-risk region with CAD and atrial fibrillation, BMI 30, SBP 150, CRP 5, eGFR 70, non-HDL 2.0, 2 years since diagnosis). `tests/test_smart2_hf.py::TestPublishedLifetable` reproduces every row — interval survivals, event-free survivals, cumulative survival, interval incidences and cumulative risks — to within 2 × 10⁻⁵ percentage points, along with the quoted 10-year risk of 17.001%, lifetime risks of 69.5924% (HF) and 29.7431% (non-HF death), and cumulative event-free survival at age 90 of 0.664501%. The official reference app (tessa-r.shinyapps.io/smart2-hfapp) computes in R on the server and self-describes as "a place holder… not intended for clinical use", so no automated parity run against it was possible.
+
 ## Duke Treadmill Score
 
 Formal recommendation in the 2024 ESC Guidelines for the management of chronic coronary syndromes (Table ILT14, **Class I, Level B**):

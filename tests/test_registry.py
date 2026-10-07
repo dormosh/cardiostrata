@@ -10,7 +10,7 @@ EXPECTED_CALCULATOR_IDS = {
     "hcm_risk_scd", "khorana", "lmna_risk_vta", "pah_risk_3strata", "pah_risk_4strata", "pesi", "pln_risk",
     "prevent_cvd_base10y", "qrisk3", "reveal2", "reveal2_lite",
     "score2", "score2_diabetes", "score2_op", "precise_dapt",
-    "smart", "smart2", "spesi",
+    "smart", "smart2", "smart2_hf", "spesi",
 }
 
 def test_describe_all_returns_expected_calculators():
@@ -18,7 +18,7 @@ def test_describe_all_returns_expected_calculators():
     descriptions = registry.describe_all()
     ids = {d.id for d in descriptions}
     assert ids == EXPECTED_CALCULATOR_IDS
-    assert len(descriptions) >= 26
+    assert len(descriptions) >= 27
 
 def test_describe_all_returns_sorted_descriptions():
     registry = CalculatorRegistry()
@@ -100,6 +100,41 @@ def test_calculate_pah_risk_4strata_requires_all_three_variables():
             "six_minute_walk_distance_m": 380,
         })
     assert "bnp_ng_l or nt_probnp_ng_l" in str(exc_info.value)
+
+
+def test_calculate_smart2_hf_success():
+    """Registry exposes the SMART2-HF calculator end to end.
+
+    The worked example published in the SMART2-HF supplementary material: a
+    60-year-old woman from the low-risk region, CAD and atrial fibrillation,
+    BMI 30, SBP 150, CRP 5, eGFR 70, non-HDL 2.0, 2 years since diagnosis.
+    Published 10-year incident-HF risk 17.001%, lifetime 69.5924%.
+    """
+    registry = CalculatorRegistry()
+    result = registry.calculate("smart2_hf", {
+        "age": 60, "sex": "female", "years_since_ascvd": 2,
+        "cad": True, "cevd": False, "pad": False, "aaa": False,
+        "atrial_fibrillation": True, "diabetes": False, "current_smoking": False,
+        "systolic_bp": 150, "bmi": 30, "hscrp": 5, "egfr": 70, "non_hdl_c": 2.0,
+        "region": "europe_low", "years": 10,
+    })
+    assert result.score == 17.0
+    assert result.score_type == "percentage"
+    assert result.lifetime_risk_pct == 69.59
+
+
+def test_calculate_smart2_hf_requires_established_ascvd():
+    """SMART2-HF is a secondary-prevention model; no vascular bed is refused."""
+    registry = CalculatorRegistry()
+    with pytest.raises(ValueError) as exc_info:
+        registry.calculate("smart2_hf", {
+            "age": 60, "sex": "female", "years_since_ascvd": 2,
+            "cad": False, "cevd": False, "pad": False, "aaa": False,
+            "atrial_fibrillation": False, "diabetes": False, "current_smoking": False,
+            "systolic_bp": 130, "bmi": 27, "egfr": 80, "non_hdl_c": 3.0,
+            "region": "europe_low",
+        })
+    assert "established ASCVD" in str(exc_info.value)
 
 
 def test_calculate_not_found_raises_with_context():
