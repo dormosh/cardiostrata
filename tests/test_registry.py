@@ -7,7 +7,7 @@ from cardioriskmcp.core.base import CalculatorDescription
 EXPECTED_CALCULATOR_IDS = {
     "dapt", "duke_treadmill", "cha2ds2_va", "cha2ds2_vasc",
     "euroscore_ii", "framingham_hard_chd", "grace2", "has_bled",
-    "hcm_risk_scd", "khorana", "life_preserved", "lmna_risk_vta", "pah_risk_3strata", "pah_risk_4strata", "pesi", "pln_risk",
+    "hcm_risk_scd", "khorana", "life_hf", "life_preserved", "lmna_risk_vta", "pah_risk_3strata", "pah_risk_4strata", "pesi", "pln_risk",
     "prevent_cvd_base10y", "qrisk3", "reveal2", "reveal2_lite",
     "score2", "score2_diabetes", "score2_op", "score2_hf", "precise_dapt",
     "smart", "smart2", "smart2_hf", "spesi",
@@ -18,7 +18,7 @@ def test_describe_all_returns_expected_calculators():
     descriptions = registry.describe_all()
     ids = {d.id for d in descriptions}
     assert ids == EXPECTED_CALCULATOR_IDS
-    assert len(descriptions) >= 29
+    assert len(descriptions) >= 30
 
 def test_describe_all_returns_sorted_descriptions():
     registry = CalculatorRegistry()
