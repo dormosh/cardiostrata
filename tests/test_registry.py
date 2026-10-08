@@ -7,7 +7,7 @@ from cardioriskmcp.core.base import CalculatorDescription
 EXPECTED_CALCULATOR_IDS = {
     "dapt", "duke_treadmill", "cha2ds2_va", "cha2ds2_vasc",
     "euroscore_ii", "framingham_hard_chd", "grace2", "has_bled",
-    "hcm_risk_scd", "khorana", "lmna_risk_vta", "pah_risk_3strata", "pah_risk_4strata", "pesi", "pln_risk",
+    "hcm_risk_scd", "khorana", "life_preserved", "lmna_risk_vta", "pah_risk_3strata", "pah_risk_4strata", "pesi", "pln_risk",
     "prevent_cvd_base10y", "qrisk3", "reveal2", "reveal2_lite",
     "score2", "score2_diabetes", "score2_op", "score2_hf", "precise_dapt",
     "smart", "smart2", "smart2_hf", "spesi",
@@ -18,7 +18,7 @@ def test_describe_all_returns_expected_calculators():
     descriptions = registry.describe_all()
     ids = {d.id for d in descriptions}
     assert ids == EXPECTED_CALCULATOR_IDS
-    assert len(descriptions) >= 28
+    assert len(descriptions) >= 29
 
 def test_describe_all_returns_sorted_descriptions():
     registry = CalculatorRegistry()
@@ -168,6 +168,45 @@ def test_calculate_score2_hf_rejects_age_outside_official_range():
             "egfr": 90, "diabetes": False, "region": "low",
         })
     assert "validation error" in str(exc_info.value).lower()
+
+
+def test_calculate_life_preserved_success():
+    """Registry exposes the LIFE-Preserved calculator end to end.
+
+    The patient of the worked lifetable in the paper's Supplementary Methods:
+    a 75-year-old woman with atrial fibrillation, prior HF hospitalization but
+    none in the past 6 months, NYHA II, BMI 30, Hb 7.8 mmol/L, eGFR 55, heart
+    rate 75, NT-proBNP 2120. Published 2-year risk 18.2%, lifetime 66.2%,
+    HF hospitalization-free life expectancy 80.4 years.
+    """
+    registry = CalculatorRegistry()
+    result = registry.calculate("life_preserved", {
+        "age": 75, "sex": "female", "lvef": 58, "diabetes": False,
+        "current_smoking": False, "hf_hospitalization": "prior", "copd": False,
+        "atrial_fibrillation": True, "ischemic_heart_disease": False,
+        "nyha_class": "ii", "ntprobnp": 2120, "bmi": 30, "heart_rate": 75,
+        "hemoglobin_mmol_l": 7.8, "egfr": 55, "years": 2,
+    })
+    assert result.score == 18.19
+    assert result.score_type == "percentage"
+    assert result.lifetime_risk_pct == 66.2
+    assert result.hf_hosp_free_life_expectancy_years == 80.4
+    assert result.risk_level == "Not available"
+    assert result.treatment_hazard_ratio is None
+
+
+def test_calculate_life_preserved_rejects_reduced_ejection_fraction():
+    """LIFE-Preserved was derived in HFpEF (LVEF >= 50%); HFrEF is refused."""
+    registry = CalculatorRegistry()
+    with pytest.raises(ValueError) as exc_info:
+        registry.calculate("life_preserved", {
+            "age": 70, "sex": "male", "lvef": 35, "diabetes": False,
+            "current_smoking": False, "hf_hospitalization": "never", "copd": False,
+            "atrial_fibrillation": False, "ischemic_heart_disease": False,
+            "nyha_class": "ii", "ntprobnp": 1000, "bmi": 28, "heart_rate": 75,
+            "hemoglobin_mmol_l": 8.0, "egfr": 60,
+        })
+    assert "LVEF >= 50%" in str(exc_info.value)
 
 
 def test_calculate_not_found_raises_with_context():
