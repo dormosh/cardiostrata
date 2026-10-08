@@ -5,7 +5,8 @@ The reference values come from three places, in decreasing order of authority:
 1. The cached cells of the official Appendix S1 workbook
    (`docs/SCORE2-HF_calculator.xlsm`, sheet `values`), which reproduce
    Supplementary Methods Table 1 exactly. `TestOfficialExcelParity` asserts
-   bit-for-bit agreement with them.
+   bit-for-bit agreement (`==`) for 19 of its 20 golden values; the male linear
+   predictor alone differs by 1 ULP, as documented in that class.
 2. The published model constants themselves (Supplementary Methods Table 1),
    which `TestLinearPredictorTerms` pins one coefficient at a time.
 3. The paper's narrative risk examples and the derived properties of the
@@ -132,22 +133,26 @@ class TestOfficialExcelParity:
     """
 
     def test_linear_predictor_men(self):
+        # The one golden value that is NOT bit-identical: the workbook's cached
+        # cell holds one fewer significant digit than a double does, so the two
+        # differ by 1 ULP (4e-17 absolute, 4e-16 relative). Every other value in
+        # this class is asserted with ==.
         assert lp(sex="male", age=55, current_smoking=True, egfr=90) == pytest.approx(
-            0.1002417530469735, rel=1e-13
+            0.1002417530469735, abs=1e-16
         )
 
     def test_linear_predictor_women(self):
-        assert lp(sex="female", age=55, current_smoking=True, egfr=90) == pytest.approx(
-            0.29857131742800397, rel=1e-13
+        assert lp(sex="female", age=55, current_smoking=True, egfr=90) == (
+            0.29857131742800397
         )
 
     def test_uncalibrated_risk_men(self):
         uncalibrated = _uncalibrated_risk("male", lp(sex="male", age=55, current_smoking=True, egfr=90))
-        assert uncalibrated == pytest.approx(1.2704804686102467e-02, rel=1e-13)
+        assert uncalibrated == 1.2704804686102467e-02
 
     def test_uncalibrated_risk_women(self):
         uncalibrated = _uncalibrated_risk("female", lp(sex="female", age=55, current_smoking=True, egfr=90))
-        assert uncalibrated == pytest.approx(1.0230713831270721e-02, rel=1e-13)
+        assert uncalibrated == 1.0230713831270721e-02
 
     @pytest.mark.parametrize("region", ["low", "moderate", "high", "very_high"])
     @pytest.mark.parametrize("sex", ["male", "female"])
@@ -156,7 +161,7 @@ class TestOfficialExcelParity:
             sex, lp(sex=sex, age=55, current_smoking=True, egfr=90)
         )
         got = _calibrated_risk(uncalibrated, region=region, sex=sex, horizon="10") * 100
-        assert got == pytest.approx(EXCEL_10Y[sex][region], rel=1e-13)
+        assert got == EXCEL_10Y[sex][region]
 
     @pytest.mark.parametrize("region", ["low", "moderate", "high", "very_high"])
     @pytest.mark.parametrize("sex", ["male", "female"])
@@ -165,7 +170,7 @@ class TestOfficialExcelParity:
             sex, lp(sex=sex, age=55, current_smoking=True, egfr=90)
         )
         got = _calibrated_risk(uncalibrated, region=region, sex=sex, horizon="30") * 100
-        assert got == pytest.approx(EXCEL_30Y[sex][region], rel=1e-13)
+        assert got == EXCEL_30Y[sex][region]
 
     def test_workbook_transformed_variables(self):
         """Spot-check the workbook's own intermediate cells (values!C, D6, D9)."""
@@ -399,6 +404,29 @@ class TestCalibration:
         high = _calibrated_risk(uncalibrated, region="high", sex="female", horizon="30")
         assert high < moderate
 
+    def test_e3_non_monotonicity_witness_end_to_end(self, calculator):
+        """The plan Sec 6 witness, pinned through the public API.
+
+        E3 (58 F, SBP 150, BMI 32, smoker, T2DM dx 45 with HbA1c 69, antihyp,
+        eGFR 60) has an uncalibrated 10-year risk of 0.1108141, past the female
+        crossing point of 10.4%. The published row gives moderate 30-year
+        79.5840 against high 30-year 79.0631 - the moderate region estimates
+        MORE at 30 years for the same patient, while the 10-year ordering stays
+        normal (20.6021 < 33.2726). Derived from the patient, not from a
+        hardcoded linear predictor, so a regression in the T2DM block or the
+        calibration would be caught here.
+        """
+        moderate = calculator.calculate({**E3_PATIENT, "region": "moderate"})
+        high = calculator.calculate({**E3_PATIENT, "region": "high"})
+        assert moderate.score == pytest.approx(20.6021, abs=0.005)
+        assert high.score == pytest.approx(33.2726, abs=0.005)
+        assert moderate.score < high.score, "10-year region ordering must hold"
+        assert moderate.risk_30y_pct == pytest.approx(79.5840, abs=0.005)
+        assert high.risk_30y_pct == pytest.approx(79.0631, abs=0.005)
+        assert moderate.risk_30y_pct > high.risk_30y_pct, (
+            "published 30-year inversion: moderate must exceed high for E3"
+        )
+
     def test_scores_are_probabilities_in_the_open_unit_interval(self):
         for sex in ("male", "female"):
             for age in (40, 60, 84):
@@ -509,6 +537,18 @@ class TestInputModel:
             )
         assert "cannot be greater than age" in str(exc_info.value)
 
+    def test_age_at_diagnosis_after_age_allowed_for_non_diabetic(self):
+        """Plan Sec 2: corrected rather than blocked.
+
+        The T2DM fields cannot contribute when diabetes is False, so an
+        impossible age at diagnosis attached to a non-diabetic is not a reason
+        to refuse the estimate.
+        """
+        model = Score2HfInput.model_validate(
+            self._valid_data({"diabetes": False, "age_at_diabetes_diagnosis": 70})
+        )
+        assert model.age_at_diabetes_diagnosis == 70.0
+
     def test_diabetes_without_details_is_valid_reduced_mode(self):
         model = Score2HfInput.model_validate(self._valid_data({"diabetes": True}))
         assert model.diabetes is True
@@ -592,6 +632,28 @@ class TestReducedMode:
         result = calculator.calculate(
             {**EXCEL_PATIENT, "diabetes": False, "hba1c": 60.0, "region": "low"}
         )
+        assert any("were ignored" in w for w in result.warnings)
+
+    def test_impossible_t2dm_details_do_not_block_a_non_diabetic(self, calculator):
+        """A stray, impossible age at diagnosis on a non-diabetic is dropped.
+
+        Same estimate as the clean patient, no imputation reported, and the
+        existing "were ignored" warning carries the note.
+        """
+        stray = {
+            **EXCEL_PATIENT,
+            "diabetes": False,
+            "age_at_diabetes_diagnosis": 70.0,  # > age 55
+            "hba1c": 60.0,
+            "region": "low",
+        }
+        clean = {
+            k: v for k, v in stray.items()
+            if k not in ("age_at_diabetes_diagnosis", "hba1c")
+        }
+        result = calculator.calculate(stray)
+        assert result.score == calculator.calculate(clean).score
+        assert result.imputed_fields == {}
         assert any("were ignored" in w for w in result.warnings)
 
     def test_reduced_mode_understates_a_severe_diabetic_profile(self, calculator):
@@ -705,6 +767,15 @@ class TestSaturation:
 
 # ── Published expected values ────────────────────────────────────────────────
 
+# E3 of plan Sec 5: the profile that demonstrates the published 30-year region
+# inversion, so it is referenced by name rather than re-typed per test.
+E3_PATIENT = dict(
+    sex="female", age=58, systolic_bp=150, bmi=32, current_smoking=True,
+    antihypertensive_medication=True, egfr=60, diabetes=True,
+    age_at_diabetes_diagnosis=45, hba1c=69,
+)
+
+
 class TestExpectedValues:
     """The pinned table in docs/plans/score2-hf-risk.md Sec 5."""
 
@@ -717,10 +788,8 @@ class TestExpectedValues:
             ("E2", dict(sex="female", age=55, systolic_bp=120, bmi=25, current_smoking=True,
                         antihypertensive_medication=False, egfr=90, diabetes=False),
              "low", 2.2844, 17.1246),
-            ("E3", dict(sex="female", age=58, systolic_bp=150, bmi=32, current_smoking=True,
-                        antihypertensive_medication=True, egfr=60, diabetes=True,
-                        age_at_diabetes_diagnosis=45, hba1c=69),
-             "high", 33.2726, 79.0631),
+            ("E3", E3_PATIENT, "high", 33.2726, 79.0631),
+            ("E3", E3_PATIENT, "moderate", 20.6021, 79.5840),
             ("E4", dict(sex="male", age=45, systolic_bp=118, bmi=26, current_smoking=False,
                         antihypertensive_medication=False, egfr=100, diabetes=False),
              "moderate", 1.0974, 8.3741),

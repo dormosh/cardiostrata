@@ -71,14 +71,17 @@ Five implementation details that are easy to get wrong:
 
 Verification: this arithmetic reproduces all 16 region x sex x horizon outputs
 cached in the official Appendix S1 workbook, plus its linear predictors and
-uncalibrated risks, with a difference of exactly zero. See
+uncalibrated risks. Nineteen of those 20 golden values match bit-for-bit
+(`==`); the male linear predictor differs by one unit in the last place
+(4e-17 absolute), because the workbook's cached cell carries one fewer
+significant digit than IEEE-754 double precision holds. See
 ``tests/test_score2_hf.py::TestOfficialExcelParity`` and
 ``docs/plans/score2-hf-risk.md`` Sec 1.5.
 """
 
 import math
 from enum import StrEnum
-from typing import Annotated, Any, Dict, Literal
+from typing import Annotated, Dict, Literal
 
 from pydantic import BeforeValidator, Field, model_validator
 
@@ -413,9 +416,22 @@ class Score2HfInput(CalculatorInput):
 
         Mirrors the official calculator's VBA check, which raises "Current age
         cannot be less than age at diagnosis."
+
+        Enforced only when ``diabetes`` is True. For a non-diabetic the two
+        T2DM fields cannot contribute to the linear predictor at all -
+        ``_resolve_t2dm_predictors`` drops them - so a stray value, even an
+        impossible one, is dropped with a warning rather than blocking the
+        estimate (plan Sec 2: "corrected rather than blocked"). Plan Sec 11.2,
+        as amended by Sec 13.1, keeps the hard ValueError for actual diabetic
+        patients.
+
+        Note that the field's own ``ge=20``/``le=84`` bounds still reject an
+        out-of-range value before this validator runs; those are the official
+        calculator's input range and apply to every patient.
         """
         if (
-            self.age_at_diabetes_diagnosis is not None
+            self.diabetes
+            and self.age_at_diabetes_diagnosis is not None
             and self.age_at_diabetes_diagnosis > self.age
         ):
             raise ValueError(
@@ -720,24 +736,3 @@ class Score2HfCalculator(BaseCalculator[Score2HfInput]):
         characterising populations, without attaching a clinical action to it.
         """
         return "Not available"
-
-
-def _schema_example() -> Dict[str, Any]:
-    """Worked example kept next to the model for documentation and doctests.
-
-    The default patient of the official Appendix S1 workbook: a 55-year-old
-    man from the low-risk region, SBP 120, BMI 25, current smoker, no type 2
-    diabetes, no antihypertensive medication, eGFR 90. The workbook's cached
-    cells give 2.7133789347180803% at 10 years and 15.904201381912975% at 30.
-    """
-    return {
-        "age": 55,
-        "sex": "male",
-        "systolic_bp": 120,
-        "bmi": 25,
-        "current_smoking": True,
-        "antihypertensive_medication": False,
-        "egfr": 90,
-        "diabetes": False,
-        "region": "low",
-    }
