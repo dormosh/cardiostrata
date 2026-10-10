@@ -277,13 +277,15 @@ These five stress every feature. Do them before the mechanical batches so envelo
 
 **Files:** `cardioriskmcp/calculators/geneva.py`, `tests/test_geneva.py`
 
-**Produces:** measures `pe_points`, `pe_points_other_scale`, `estimated_pe_prevalence_pct`, `estimated_pe_prevalence_two_level_pct`; audit `GenevaAudit(item_points: dict[str, int])`.
+**Produces:** measures `pe_points`, `pe_points_other_scale`, `pe_points_two_level`, `estimated_pe_prevalence_pct`, `estimated_pe_prevalence_two_level_pct`; audit `GenevaAudit(item_points: dict[str, int])`.
 
-- [ ] **Step 1: Rewrite tests.** Keep all existing numbers. Add: `pe_points` band thresholds are `[4, 11]` for `version="original"` and `[2, 5]` for `version="simplified"`; `pe_points_other_scale` always carries the *other* scale's total; the `scales_disagree` warning fires at original 4-5 and simplified 2; `assumptions` records `defaulted_selector` for `version` when it is not supplied.
+**Warning codes this task registers:** `boundary_is_exclusive` (age 65 scores nothing because Table 5 says **>65**, not **≥65**) and `conjunction_not_satisfied` (the deep-venous item needs palpation pain **and** unilateral oedema; one finding alone awards nothing). Both names are generic — the geneva detail goes in the message, so the next calculator with an exclusive bound or a conjunctive item reuses the code instead of inventing a near-duplicate.
+
+- [ ] **Step 1: Rewrite tests.** Keep all existing numbers. Add: `pe_points` band thresholds are `[4, 11]` for `version="original"` and `[2, 5]` for `version="simplified"`; `pe_points_other_scale` always carries the *other* scale's total; `pe_points_two_level` bands the same total under `[6]` (original) / `[3]` (simplified); the `scales_disagree` warning fires at original 4-5 and simplified 2; `assumptions` records `defaulted_selector` for `version` when it is not supplied.
 
 - [ ] **Step 2: Verify failure.**
 
-- [ ] **Step 3: Migrate.** Delete `three_level_probability` and `two_level_classification` as fields — the two band systems become two measures (`pe_points` carries the three-level ladder, `estimated_pe_prevalence_two_level_pct` carries the two-level ladder with slugs `pe_unlikely`/`pe_likely`). `THREE_LEVEL_BANDS`/`TWO_LEVEL_BANDS` become `ByInput(field="version", ...)` ladders. `GenevaResult` shrinks to `GenevaAudit`.
+- [ ] **Step 3: Migrate.** Delete `three_level_probability` and `two_level_classification` as fields — the two band systems become two **points** measures: `pe_points` carries the three-level ladder and `pe_points_two_level` carries the two-level ladder with slugs `pe_unlikely`/`pe_likely`. `THREE_LEVEL_BANDS`/`TWO_LEVEL_BANDS` become `ByInput(field="version", ...)` ladders. The two prevalence measures keep their percent values (10/30/65 and 12/30) and are declared `NOT_APPLICABLE`: the guideline publishes an observed prevalence per category, not thresholds on prevalence. Never give a `_pct` key a points value, and never inherit a points ladder onto a rate measure (spec §6.1). `GenevaResult` shrinks to `GenevaAudit`.
 
 - [ ] **Step 4: Verify pass; add `"geneva"` to `MIGRATED_IDS`.**
 
@@ -531,8 +533,9 @@ Values an implementer cannot invent. Ladders are `(slug, at_least)` in ascending
 | `framingham_hard_chd` | `hard_chd_risk_10y` | `10y` | 2 | `low`/None · `moderate`/10.0 · `high`/20.0 |
 | `geneva` | `pe_points` | — | 0 | ByInput `version`: original `low`/None · `intermediate`/4 · `high`/11; simplified `low`/None · `intermediate`/2 · `high`/5 |
 | `geneva` | `pe_points_other_scale` | — | 0 | ladder of the *other* version |
-| `geneva` | `estimated_pe_prevalence_pct` | — | 0 | `low`/None · `intermediate`/4 · `high`/11 (percent values in `interpretation`) |
-| `geneva` | `estimated_pe_prevalence_two_level_pct` | — | 0 | `pe_unlikely`/None · `pe_likely`/6 (original), `/3` (simplified) |
+| `geneva` | `pe_points_two_level` | — | 0 | ByInput `version`: original `pe_unlikely`/None · `pe_likely`/6; simplified `pe_unlikely`/None · `pe_likely`/3 — the same points total as `pe_points`, banded under the guideline's **second** classification. Not a duplicate: one band per measure is the envelope's rule, and Table 5 publishes two classifications that can disagree |
+| `geneva` | `estimated_pe_prevalence_pct` | — | 0 | `NOT_APPLICABLE` — value is the observed prevalence percent for `pe_points`'s band (10 / 30 / 65). The guideline publishes a prevalence per category, not prevalence thresholds, so there is no ladder to declare and no standing warning to emit |
+| `geneva` | `estimated_pe_prevalence_two_level_pct` | — | 0 | `NOT_APPLICABLE` — observed prevalence for `pe_points_two_level`'s band (12 / 30) |
 | `grace2` | `death_risk_in_hospital` | `in_hospital` | 2 | `low`/None · `intermediate`/1.0 · `high`/3.01 |
 | `grace2` | `death_risk_6m` | `6m` | 2 | `low`/None · `intermediate`/3.0 · `high`/8.01 |
 | `grace2` | `death_risk_1y`, `death_risk_3y`, `death_or_mi_risk_1y` | `1y`, `3y`, `1y` | 2 | `NO_BANDS_PUBLISHED` |
