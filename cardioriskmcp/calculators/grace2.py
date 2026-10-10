@@ -1,45 +1,88 @@
 """GRACE 2.0 (Global Registry of Acute Coronary Events) risk calculator implementation.
 
 GRACE 2.0 predicts risk for patients with Acute Coronary Syndromes (ACS).
-Supports 5 outcomes:
+Reports 5 outcomes in every response:
   1. In-hospital mortality
   2. 6-month mortality
   3. 1-year mortality
   4. 3-year mortality
   5. 1-year mortality or MI (combined)
 
+The `outcome` selector chooses only which measure is the envelope's `headline`; it
+never filters data, because all five come from the same patient record (design
+§5.2). GRACE 2.0 publishes low / intermediate / high risk categories for the first
+two outcomes only, so `death_risk_1y`, `death_risk_3y` and `death_or_mi_risk_1y`
+are declared `NoBandsPublished` and the base emits the standing warning for them.
+
 Supports two calculation modes:
   - Long form: when both creatinine and Killip class are provided
   - Substituted form: when either creatinine or Killip class is missing,
     using renal_failure (bool) and diuretic_usage (bool) as substitutes.
 
+Two numbers in the 6-month path are disclosed rather than settled, because design
+§19.1 defers both until the GRACE 2.0 publication is checked: the `× 80/91`
+correction (an `applied_factor` assumption) and the `>90 -> 92` cap, whose comment
+says "Cap at 92%" while its condition triggers at 90 (a `result_clamped`
+assumption). The arithmetic is left exactly as it is; only the disclosure is new.
+
 Reference: https://www.outcomes-umassmed.org/grace/acs_risk2/
 """
 
+from enum import StrEnum
 import math
-from typing import Annotated, Any, Dict, Literal, Optional, Tuple
+from typing import Annotated, Any, Callable, Dict, Literal, Optional, Tuple
 
-from pydantic import Field, model_validator
+from pydantic import BeforeValidator, Field
 
 from cardioriskmcp.core.base import (
     BaseCalculator,
     CalculatorInput,
-    CalculatorResult,
-    ScoreType,
+    Computation,
 )
+from cardioriskmcp.core.declaration import (
+    Band,
+    BandLadder,
+    MeasureSpec,
+    NoBandsPublished,
+)
+from cardioriskmcp.core.envelope import Assumption, Guideline
 
 
 # ============================================================
 # GRADE 2.0 OUTCOME TYPES
 # ============================================================
 
-Grace2Outcome = Literal[
-    "in_hospital_death",
-    "six_month_death",
-    "one_year_death",
-    "three_year_death",
-    "one_year_death_or_mi",
-]
+class Grace2Outcome(StrEnum):
+    """The five GRACE 2.0 outcomes.
+
+    An enum rather than a free `str` so an unknown selector is a validation error
+    naming these five values, raised by the input model before any arithmetic
+    (plan Review Focus 5).
+    """
+
+    IN_HOSPITAL_DEATH = "in_hospital_death"
+    SIX_MONTH_DEATH = "six_month_death"
+    ONE_YEAR_DEATH = "one_year_death"
+    THREE_YEAR_DEATH = "three_year_death"
+    ONE_YEAR_DEATH_OR_MI = "one_year_death_or_mi"
+
+
+def _normalize_outcome(value: Any) -> Grace2Outcome:
+    """Normalize the outcome selector: case-insensitive, strip whitespace.
+
+    An unknown value raises with the five allowed spellings listed, which is what
+    turns the old `KeyError`-inside-`_OUTCOME_CALCULATORS` path into a validation
+    error a caller can act on.
+    """
+    if isinstance(value, Grace2Outcome):
+        return value
+    if isinstance(value, str):
+        try:
+            return Grace2Outcome(value.strip().lower())
+        except ValueError:
+            pass
+    valid = ", ".join(member.value for member in Grace2Outcome)
+    raise ValueError(f"Invalid outcome '{value}'. Must be one of: {valid}")
 
 
 # ============================================================
@@ -706,39 +749,65 @@ def _calc_in_hospital_death(i: 'Grace2Input') -> float:
     return temp / (1.0 + temp)
 
 
-def _calc_six_month_death(i: 'Grace2Input') -> float:
-    """Calculate 6-month mortality risk."""
+def _six_month_death_points(i: 'Grace2Input') -> float:
+    """The GRACE 2.0 6-month point total.
+
+    Split out of `_calc_six_month_death` so the disclosure in `_compute` can say
+    whether the `>90 -> 92` cap bit without re-deriving the number. The lookups and
+    the weighted sum are the statements this function always had, in the same order.
+    """
     age_value = _interpolate(i.age, _SIXMONTH_AGE)
     pulse_value = _interpolate(i.heart_rate, _SIXMONTH_PULSE)
     bp_value = _interpolate(i.systolic_bp, _SIXMONTH_BP)
-    
+
     if i.creatinine is not None:
         creatinine_value = _interpolate(i.creatinine, _SIXMONTH_CREATINE)
     else:
         creatinine_value = float(_SIXMONTH_RENAL["yes" if i.renal_failure else "no"])
-    
+
     if i.killip_class is not None:
         killip_value = float(_SIXMONTH_KILLIP[str(i.killip_class)])
     else:
         killip_value = float(_SIXMONTH_DIURETIC["yes" if i.diuretic_usage else "no"])
-    
+
     cardiac_value = float(_SIXMONTH_CARDIAC["yes" if i.cardiac_arrest else "no"])
     enzymes_value = float(_SIXMONTH_ENZYMES["yes" if i.elevated_cardiac_enzymes else "no"])
     stemi_value = float(_SIXMONTH_STEMI["yes" if i.st_segment_deviation else "no"])
-    
+
     points = (killip_value + bp_value + pulse_value + age_value +
               creatinine_value + (17 * stemi_value) + (13 * enzymes_value) + (30 * cardiac_value))
-    
-    probability = _six_month_death_probability(points)
+    return points
+
+
+# The `>90 -> 92` cap, named so the disclosure and the arithmetic cannot drift.
+# Design §19.1 defers whether the trigger should be 90 or 92; until the source is
+# checked the behaviour is kept as written and reported.
+_SIX_MONTH_CAP_TRIGGER = 90.0
+_SIX_MONTH_CAP_VALUE = 92.0
+
+
+def _six_month_death_uncapped(i: 'Grace2Input') -> float:
+    """The 6-month percentage after the ×80/91 factor and before the cap.
+
+    The three statements are the ones `_calc_six_month_death` has always run, in
+    the same order, so this is the number the cap is applied to.
+    """
+    probability = _six_month_death_probability(_six_month_death_points(i))
     probability = probability * 100
-    
+
     # Apply correction factor from JS: probability * (80 / 91)
     probability = probability * (80.0 / 91.0)
-    
+    return probability
+
+
+def _calc_six_month_death(i: 'Grace2Input') -> float:
+    """Calculate 6-month mortality risk."""
+    probability = _six_month_death_uncapped(i)
+
     # Cap at 92%
-    if probability > 90:
-        probability = 92
-    
+    if probability > _SIX_MONTH_CAP_TRIGGER:
+        probability = _SIX_MONTH_CAP_VALUE
+
     return probability
 
 
@@ -840,17 +909,6 @@ def _calc_three_year_death(i: 'Grace2Input') -> float:
 
 
 # ============================================================
-# RISK LEVEL DETERMINATION
-# ============================================================
-
-# Risk level thresholds vary by outcome
-_RISK_LEVEL_THRESHOLDS: Dict[str, Tuple[float, float]] = {
-    "in_hospital_death": (1.0, 3.0),       # low < 1%, intermediate 1-3%, high > 3%
-    "six_month_death": (3.0, 8.0),         # low < 3%, intermediate 3-8%, high > 8%
-}
-
-
-# ============================================================
 # INPUT MODEL
 # ============================================================
 
@@ -922,57 +980,153 @@ class Grace2Input(CalculatorInput):
             "Set to True if patient is on diuretic therapy."
         ),
     )
-    outcome: str = Field(
-        "one_year_death",
+    outcome: Annotated[Grace2Outcome, BeforeValidator(_normalize_outcome)] = Field(
+        Grace2Outcome.ONE_YEAR_DEATH,
         description=(
-            "Outcome to calculate. One of: "
+            "Outcome whose risk becomes the headline measure. One of: "
             "in_hospital_death, six_month_death, one_year_death, "
-            "three_year_death, one_year_death_or_mi"
+            "three_year_death, one_year_death_or_mi. All five risks are "
+            "reported on every call, so this selects emphasis, not data."
         ),
     )
 
-    @model_validator(mode="after")
-    def validate_outcome(self) -> "Grace2Input":
-        """Validate that outcome is one of the allowed values."""
-        valid_outcomes = [
-            "in_hospital_death", "six_month_death", "one_year_death",
-            "three_year_death", "one_year_death_or_mi",
-        ]
-        if self.outcome not in valid_outcomes:
-            raise ValueError(
-                f"Invalid outcome '{self.outcome}'. "
-                f"Must be one of: {', '.join(valid_outcomes)}"
-            )
-        return self
+    # The allowed `outcome` values are the `Grace2Outcome` members, checked by
+    # `_normalize_outcome` before any arithmetic; the hand-written `model_validator`
+    # this field used to carry restated the same five strings and is gone.
 
 
 # ============================================================
 # CALCULATOR
 # ============================================================
 
-_OUTCOME_LABELS = {
-    "in_hospital_death": "In-hospital mortality",
-    "six_month_death": "6-month mortality",
-    "one_year_death": "1-year mortality",
-    "three_year_death": "3-year mortality",
-    "one_year_death_or_mi": "1-year mortality or MI",
-}
+# ============================================================
+# MEASURE DECLARATIONS (design §6.1, §10.2; plan Appendix A)
+# ============================================================
+
+# The labels are the five strings the module's unused `_OUTCOME_LABELS` table
+# already carried; the table is gone and the labels now live on the declarations.
+#
+# Both ladders are stated on this measure's 2 dp grid, which is how GRACE 2.0's
+# strict upper bounds survive without a special case (design §6.3): the published
+# categories are `low <1% / 1-3% / >3%` in hospital and `low <3% / 3-8% / >8%` at
+# six months, so `high` starts one grid step above the closed bound — 3.01 and
+# 8.01 — and a reported 3.00 / 8.00 stays `intermediate`, exactly as the deleted
+# `_RISK_LEVEL_THRESHOLDS` + `score <= high` test did.
+
+DEATH_RISK_IN_HOSPITAL = MeasureSpec(
+    key="death_risk_in_hospital",
+    label="In-hospital mortality",
+    unit="percent",
+    direction="higher_is_worse",
+    horizon="in_hospital",
+    outcome="in_hospital_death",
+    precision=2,
+    bands=BandLadder(
+        bands=[
+            Band(slug="low", at_least=None),
+            Band(slug="intermediate", at_least=1.0),
+            Band(slug="high", at_least=3.01),
+        ]
+    ),
+)
+
+DEATH_RISK_6M = MeasureSpec(
+    key="death_risk_6m",
+    label="6-month mortality",
+    unit="percent",
+    direction="higher_is_worse",
+    horizon="6m",
+    outcome="six_month_death",
+    precision=2,
+    bands=BandLadder(
+        bands=[
+            Band(slug="low", at_least=None),
+            Band(slug="intermediate", at_least=3.0),
+            Band(slug="high", at_least=8.01),
+        ]
+    ),
+)
+
+# One reason for all three, so the base emits one standing warning naming all
+# three keys rather than three warnings (design §6.6). It states the published
+# fact this module already encoded by leaving those outcomes out of
+# `_RISK_LEVEL_THRESHOLDS`: GRACE 2.0 names risk categories for in-hospital and
+# six-month mortality only.
+_NO_BANDS_REASON = (
+    "GRACE 2.0 publishes low / intermediate / high risk categories for "
+    "in-hospital and 6-month mortality only"
+)
+
+DEATH_RISK_1Y = MeasureSpec(
+    key="death_risk_1y",
+    label="1-year mortality",
+    unit="percent",
+    direction="higher_is_worse",
+    horizon="1y",
+    outcome="one_year_death",
+    precision=2,
+    bands=NoBandsPublished(_NO_BANDS_REASON),
+)
+
+DEATH_RISK_3Y = MeasureSpec(
+    key="death_risk_3y",
+    label="3-year mortality",
+    unit="percent",
+    direction="higher_is_worse",
+    horizon="3y",
+    outcome="three_year_death",
+    precision=2,
+    bands=NoBandsPublished(_NO_BANDS_REASON),
+)
+
+DEATH_OR_MI_RISK_1Y = MeasureSpec(
+    key="death_or_mi_risk_1y",
+    label="1-year mortality or MI",
+    unit="percent",
+    direction="higher_is_worse",
+    horizon="1y",
+    outcome="one_year_death_or_mi",
+    precision=2,
+    bands=NoBandsPublished(_NO_BANDS_REASON),
+)
+
 
 # Map outcome -> calculation function
-_OUTCOME_CALCULATORS = {
-    "in_hospital_death": _calc_in_hospital_death,
-    "six_month_death": _calc_six_month_death,
-    "one_year_death": _calc_one_year_death,
-    "three_year_death": _calc_three_year_death,
-    "one_year_death_or_mi": _calc_one_year_death_or_mi,
+_OUTCOME_CALCULATORS: Dict[Grace2Outcome, Callable[[Grace2Input], float]] = {
+    Grace2Outcome.IN_HOSPITAL_DEATH: _calc_in_hospital_death,
+    Grace2Outcome.SIX_MONTH_DEATH: _calc_six_month_death,
+    Grace2Outcome.ONE_YEAR_DEATH: _calc_one_year_death,
+    Grace2Outcome.THREE_YEAR_DEATH: _calc_three_year_death,
+    Grace2Outcome.ONE_YEAR_DEATH_OR_MI: _calc_one_year_death_or_mi,
 }
+
+# The five measures in declaration order, each with the outcome that names it.
+# `_compute` walks this, so a measure can no longer be reachable only through the
+# `outcome` selector.
+_OUTCOME_MEASURES: Tuple[Tuple[Grace2Outcome, str], ...] = (
+    (Grace2Outcome.IN_HOSPITAL_DEATH, "death_risk_in_hospital"),
+    (Grace2Outcome.SIX_MONTH_DEATH, "death_risk_6m"),
+    (Grace2Outcome.ONE_YEAR_DEATH, "death_risk_1y"),
+    (Grace2Outcome.THREE_YEAR_DEATH, "death_risk_3y"),
+    (Grace2Outcome.ONE_YEAR_DEATH_OR_MI, "death_or_mi_risk_1y"),
+)
+
+# outcome selector -> the measure it makes the headline (design §5.1).
+_HEADLINE_BY_OUTCOME: Dict[Grace2Outcome, str] = {
+    outcome: key for outcome, key in _OUTCOME_MEASURES
+}
+
+
+def _headline_for(p: Grace2Input) -> str:
+    """The measure the `outcome` selector points at; the other four stay in scores[]."""
+    return _HEADLINE_BY_OUTCOME[p.outcome]
 
 
 class Grace2Calculator(BaseCalculator[Grace2Input]):
     """GRACE 2.0 ACS risk calculator.
 
-    Estimates risk for patients with Acute Coronary Syndromes (ACS).
-    Supports 5 outcomes:
+    Estimates risk for patients with Acute Coronary Syndromes (ACS). Reports all
+    5 outcomes as measures:
       - In-hospital mortality
       - 6-month mortality
       - 1-year mortality
@@ -984,6 +1138,26 @@ class Grace2Calculator(BaseCalculator[Grace2Input]):
     and ST-segment deviation.
     """
 
+    # Task 29 confirms the node ids against the corpus; these are the repo's
+    # existing cites (docs/calculators.md GRACE2 section, audit §3). The two
+    # published ladders come from the GRACE 2.0 publications rather than from an
+    # ESC table, so `bands` is left null until that is recorded.
+    guideline = Guideline(
+        episode="ehad191",
+        recommendation="tbl_ehad191-T5 (Class I, Level A)",
+        primary_publication="https://www.outcomes-umassmed.org/grace/acs_risk2/",
+    )
+    measures = (
+        DEATH_RISK_IN_HOSPITAL,
+        DEATH_RISK_6M,
+        DEATH_RISK_1Y,
+        DEATH_RISK_3Y,
+        DEATH_OR_MI_RISK_1Y,
+    )
+    # `staticmethod` because a function stored on the class is a descriptor: the
+    # base's `self.headline(validated)` would bind `self` and pass it first.
+    headline = staticmethod(_headline_for)
+
     @property
     def name(self) -> str:
         return "grace2"
@@ -993,7 +1167,7 @@ class Grace2Calculator(BaseCalculator[Grace2Input]):
         return (
             "GRACE 2.0 (Global Registry of Acute Coronary Events) estimates risk "
             "for patients with Acute Coronary Syndromes (ACS). "
-            "Supports 5 outcomes: in_hospital_death, six_month_death, "
+            "Reports 5 outcomes: in_hospital_death, six_month_death, "
             "one_year_death, three_year_death, one_year_death_or_mi. "
             "Uses age, heart rate, systolic BP, creatinine (or renal_failure), "
             "Killip class (or diuretic_usage), cardiac arrest, elevated enzymes, "
@@ -1001,57 +1175,126 @@ class Grace2Calculator(BaseCalculator[Grace2Input]):
         )
 
     @property
-    def score_unit(self) -> ScoreType:
+    def score_unit(self) -> Literal["points", "percentage"]:
         return "percentage"
 
     def get_input_model(self) -> type[Grace2Input]:
         return Grace2Input
 
-    def _calculate_from_validated(self, validated_input: Grace2Input) -> CalculatorResult:
-        """Compute the GRACE 2.0 risk from validated input."""
-        i = validated_input
-        outcome = i.outcome
-        
-        calc_func = _OUTCOME_CALCULATORS[outcome]
-        risk = calc_func(i)
-        
-        # Convert to percentage
-        if outcome == "in_hospital_death":
-            # _calc_in_hospital_death returns probability [0, 1]
-            risk_percent = round(risk * 100, 2)
-        elif outcome == "six_month_death":
-            # _calc_six_month_death already returns percentage
-            risk_percent = round(risk, 2)
-        else:
-            # Other outcomes return probability [0, 1]
-            risk_percent = round(risk * 100, 2)
-        
-        # Ensure non-negative
-        risk_percent = max(0.0, risk_percent)
-        
-        risk_level = self._get_risk_level(risk_percent, validated_input=validated_input)
-        
-        return CalculatorResult(
-            score=risk_percent,
-            score_type=self.score_unit,
-            risk_level=risk_level,
-        )
+    def _compute(self, validated_input: Grace2Input) -> Computation:
+        """Compute all five GRACE 2.0 outcome risks from validated input.
 
-    def _get_risk_level(self, score: float, *, validated_input: Grace2Input | None = None) -> str:
-        """Determine risk level based on outcome-specific thresholds."""
-        assert validated_input is not None
-        outcome = validated_input.outcome
-        low_thresh, high_thresh = _RISK_LEVEL_THRESHOLDS.get(outcome, (0, 0))
-        
-        # For outcomes without defined thresholds, default to not providing risk levels
-        if low_thresh == 0 and high_thresh == 0:
-            return "Not applicable"
-        
-        if score < low_thresh:
-            return "low"
-        elif score <= high_thresh:
-            return "intermediate"
-        else:
-            return "high"
-        
-        #return _get_risk_level(risk_percent, outcome)
+        The arithmetic is untouched by the migration: the same five outcome
+        functions, the same `× 100` for the four outcomes that return a
+        probability, the same `max(0.0, ...)` floor. What leaves is the
+        `round(..., 2)` — the base rounds to each measure's declared precision,
+        which is the same 2 dp — and the `_get_risk_level` branch (design §10.1).
+        """
+        i = validated_input
+        values: Dict[str, float] = {}
+        floored: list[str] = []
+
+        for outcome, key in _OUTCOME_MEASURES:
+            risk = _OUTCOME_CALCULATORS[outcome](i)
+
+            # Convert to percentage
+            if outcome is Grace2Outcome.SIX_MONTH_DEATH:
+                # _calc_six_month_death already returns percentage
+                risk_percent = risk
+            else:
+                # Other outcomes return probability [0, 1]
+                risk_percent = risk * 100
+
+            # Ensure non-negative
+            if risk_percent < 0.0:
+                floored.append(key)
+            risk_percent = max(0.0, risk_percent)
+            values[key] = risk_percent
+
+        assumptions = self._six_month_disclosures(i)
+        assumptions.extend(self._floor_disclosures(floored))
+        assumptions.extend(self._outcome_assumption(i))
+        return Computation(values=values, assumptions=assumptions)
+
+    @staticmethod
+    def _six_month_disclosures(p: Grace2Input) -> list[Assumption]:
+        """Disclose the `× 80/91` factor and, when it bites, the `>90 -> 92` cap.
+
+        Design §9.3 requires both and design §19.1 leaves both undecided, so the
+        numbers are reported as they are computed and the reason text says the
+        source check is outstanding. The factor is applied on every 6-month call,
+        so it is disclosed on every call; the cap is disclosed only when the
+        uncapped value actually passes the trigger.
+        """
+        assumptions = [
+            Assumption(
+                kind="applied_factor",
+                field="death_risk_6m",
+                value="80/91",
+                reason=(
+                    "'death_risk_6m' is the GRACE 2.0 six-month probability "
+                    "multiplied by 80/91, the correction the reference "
+                    "implementation applies; its publication basis is unverified "
+                    "(design §19.1)."
+                ),
+            )
+        ]
+
+        uncapped = _six_month_death_uncapped(p)
+        if uncapped > _SIX_MONTH_CAP_TRIGGER:
+            assumptions.append(
+                Assumption(
+                    kind="result_clamped",
+                    field="death_risk_6m",
+                    value=_SIX_MONTH_CAP_VALUE,
+                    reason=(
+                        f"the 6-month risk after the 80/91 factor was {uncapped:.2f}%, "
+                        "above 90, so it was set to 92%: the module comment says "
+                        "'Cap at 92%' while the condition triggers at 90, and design "
+                        "§19.1 defers which of the two is intended."
+                    ),
+                )
+            )
+        return assumptions
+
+    @staticmethod
+    def _floor_disclosures(keys: list[str]) -> list[Assumption]:
+        """Disclose the `max(0.0, risk_percent)` floor when it bites (design §9.3).
+
+        Unreachable for every input the model accepts — each path is a logistic or
+        a `1 - S(t)` survival complement — so in practice this returns nothing.
+        """
+        return [
+            Assumption(
+                kind="result_clamped",
+                field=key,
+                value=0.0,
+                reason=(
+                    f"'{key}' came out of the model below 0% and was floored to 0 "
+                    "by the module's non-negative guard."
+                ),
+            )
+            for key in keys
+        ]
+
+    @staticmethod
+    def _outcome_assumption(p: Grace2Input) -> list[Assumption]:
+        """Record that the caller did not choose an outcome (design §9.1, §9.3).
+
+        Nothing is hidden by the default — all five measures come back — but the
+        default does decide which one the `headline` points at.
+        """
+        if "outcome" in p.model_fields_set:
+            return []
+        return [
+            Assumption(
+                kind="defaulted_selector",
+                field="outcome",
+                value=p.outcome.value,
+                reason=(
+                    "'outcome' was not supplied, so 'death_risk_1y' is the "
+                    "headline measure; all five outcome risks are reported "
+                    "either way."
+                ),
+            )
+        ]

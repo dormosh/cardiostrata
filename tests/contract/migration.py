@@ -21,7 +21,7 @@ Every invariant runs over every sample.
 
 from typing import Any
 
-MIGRATED_IDS: list[str] = ["score2", "geneva"]
+MIGRATED_IDS: list[str] = ["score2", "geneva", "grace2"]
 
 SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
     "score2": [
@@ -83,6 +83,54 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "unilateral_lower_limb_pain": True,
             "pain_on_deep_venous_palpation": True,
             "unilateral_lower_limb_oedema": True,
+        },
+    ],
+    "grace2": [
+        # The long-form 65-year-old every pre-migration `test_typical_patient`
+        # pinned: 1.43 / 5.27 / 4.96 / 14.21 / 8.84. `outcome` is omitted, so this
+        # sample exercises the `defaulted_selector` record, the two published
+        # ladders and the three `NoBandsPublished` keys that share one reason
+        # (design §6.6 emits a single warning naming all three).
+        {
+            "age": 65,
+            "heart_rate": 75,
+            "systolic_bp": 120,
+            "creatinine": 1.2,
+            "killip_class": 1,
+            "cardiac_arrest": False,
+            "elevated_cardiac_enzymes": True,
+            "st_segment_deviation": False,
+        },
+        # The substituted form (no creatinine, no Killip class) with an explicit
+        # selector, so the second calculation mode and a non-default headline are
+        # both covered: 3.48 / 7.91 / 7.99 / 20.79 / 12.95, headline
+        # `death_risk_in_hospital`.
+        {
+            "age": 65,
+            "heart_rate": 75,
+            "systolic_bp": 120,
+            "cardiac_arrest": False,
+            "elevated_cardiac_enzymes": True,
+            "st_segment_deviation": False,
+            "renal_failure": False,
+            "diuretic_usage": True,
+            "outcome": "in_hospital_death",
+        },
+        # The Killip-4 elderly patient `test_elderly_high_risk` pinned, whose
+        # 6-month risk passes the `>90 -> 92` cap (design §19.1), so the contract
+        # suite sees the `result_clamped` record. `grace2` cannot produce a null
+        # measure value — all five models run on every call — so no null-triggering
+        # sample is required.
+        {
+            "age": 85,
+            "heart_rate": 120,
+            "systolic_bp": 80,
+            "creatinine": 3.0,
+            "killip_class": 4,
+            "cardiac_arrest": True,
+            "elevated_cardiac_enzymes": True,
+            "st_segment_deviation": True,
+            "outcome": "six_month_death",
         },
     ],
 }
