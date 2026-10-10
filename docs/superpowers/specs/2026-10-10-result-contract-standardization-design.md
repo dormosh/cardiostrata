@@ -152,7 +152,11 @@ The pattern alone accepts `12m`; only the validator rejects it. Do not collapse 
 
 ### 5.4 `value: None`
 
-Reserved for genuine model gaps, never for "not implemented". Two cases exist: `score2_hf`'s 30-year risk above age 59, and `life_hf`/`life_preserved` horizons beyond the published lifetable age range. A null value requires a non-null `interpretation` stating the reason, and that reason is declared on the measure as `MeasureSpec.null_reason` — it is a property of the measure's published domain, not of the call, so it is not threaded through `Computation`. The base raises `ValueError` naming the key if a value is null and its measure declares no `null_reason`.
+Reserved for genuine model gaps, never for "not implemented". Two cases exist: `score2_hf`'s 30-year risk above age 59, and `life_hf`/`life_preserved` fixed horizons beyond the published lifetable age range — `life_hf` at age 90 with `years=2` has a valid 2-year headline and a null `hf_hosp_or_death_risk_10y`. A null value requires a non-null `interpretation` stating the reason, and that reason is declared on the measure as `MeasureSpec.null_reason` — it is a property of the measure's published domain, not of the call, so it is not threaded through `Computation`. The base raises `ValueError` naming the key if a value is null and its measure declares no `null_reason`.
+
+**Null is for model gaps, not for caller choices.** When a calculator's counterfactual family depends on an input the caller may not have supplied — `life_hf`'s `_on_proposed_regimen` measures, `absolute_risk_reduction_pct`, `gained_event_free_years` — the family is **omitted** via `measures_for`, not declared and nulled. Twenty null measures all carrying the same reason is noise, and "the caller did not ask for a counterfactual" is not a gap in the model.
+
+A null **headline** is unreachable anywhere in the corpus, and that is by design rather than coincidence: `life_hf`'s `age + years <= 95` validator exists to keep the selected horizon inside the lifetable, and `score2_hf`'s nullable measure is never the headline. The contract handles a null headline sanely, but no migration may delete a clinical guard in order to produce one.
 
 ### 5.5 `direction` lives on the measure
 
@@ -422,6 +426,12 @@ class BaseCalculator(ABC, Generic[I]):
     measures: tuple[MeasureSpec, ...]
     headline: str | Callable[[I], str]
 
+    def measures_for(self, validated: I) -> tuple[MeasureSpec, ...]:
+        """Defaults to ``self.measures``. Override when the measure set depends
+        on the call — three calculators do: life_hf, life_preserved, smart2_hf.
+        The key-set assertion compares against this resolved set."""
+        return self.measures
+
     @abstractmethod
     def _compute(self, p: I) -> Computation: ...
 ```
@@ -496,7 +506,7 @@ Ground truth for what exists today is in `docs/audit/result-contract-2026-10.md`
 | `has_bled` | `major_bleeding_points` | — | — |
 | `hcm_risk_scd` | `scd_risk_5y` | — | — |
 | `khorana` | `vte_risk_points` | `estimated_vte_risk_2.5m` | — |
-| `life_hf` | `hf_hosp_or_death_risk_<years>` | `hf_hosp_or_death_risk_1y/2y/5y/10y/lifetime`; `all_cause_death_risk_1y/2y/5y/10y/lifetime`; `hf_hosp_or_death_free_survival_<years>`; `overall_survival_<years>`; `competing_non_cv_death_<years>`; `cv_death_or_hfh_incidence_<years>`; `hf_hosp_free_median_age`; `all_cause_median_survival_age`; `treatment_hazard_ratio`; the same set suffixed `_on_proposed_regimen`; `absolute_risk_reduction_pct`; `gained_event_free_years` | `LifeHfAudit`: region, current and proposed regimen, `trial_context`, `clamped_intervals` |
+| `life_hf` | `hf_hosp_or_death_risk_<years>` | `hf_hosp_or_death_risk_1y…10y/lifetime`; `all_cause_death_risk_1y…10y/lifetime`; `hf_hosp_or_death_free_survival_<years>`; `overall_survival_<years>`; `competing_non_cv_death_<years>`; `cv_death_or_hfh_incidence_<years>`; `hf_hosp_free_median_age`; `all_cause_median_survival_age`; `treatment_hazard_ratio`; the same set suffixed `_on_proposed_regimen`; `absolute_risk_reduction_pct`; `gained_event_free_years` — both risk families carry **all ten** yearly horizons because the lifetable yields them at no cost (§5.2); the `<years>`-keyed measures stay at the selected horizon | `LifeHfAudit`: region, current and proposed regimen, `trial_context`, `clamped_intervals` |
 | `life_preserved` | `hf_hosp_or_cv_death_risk_<years>` | `…_10y`, `…_lifetime`, `competing_non_cv_death_<years>`, `hf_hosp_free_life_expectancy`, `treatment_hazard_ratio` | `LifePreservedAudit`: therapies, lvef, eligibility flags |
 | `lmna_risk_vta` | `vta_risk_5y` | — | — |
 | `lqts_diagnostic_score` | `lqts_diagnostic_points` | — | `criteria_points`, `meets_score_criterion`, `meets_qtc_criterion`, `clinical_diagnosis_supported`, `genetic_testing_indicated` |

@@ -31,7 +31,7 @@
 
 The spec implies these five cases but no task's tests naturally exercise them. Each is pinned by a named test in the task that owns the code.
 
-1. **The headline measure's value is `None`.** `life_hf` with `years` beyond the published lifetable range makes the selector-resolved headline null. Expected: `headline` still names that key, `value: null`, `band`/`band_scale`/`band_thresholds` all `null`, and `interpretation` states the reason. No other measure is promoted into the headline slot. → Task 11.
+1. **A measure's value is `None` while the headline is not.** `life_hf` at age 90 with `years=2`: the selected 2-year horizon is inside the lifetable, but the fixed `hf_hosp_or_death_risk_10y` measure is not. Expected: that measure has `value: null`, all three band fields `null`, and `interpretation` of the form `"<label>: not available — <reason>."`; `headline` remains `hf_hosp_or_death_risk_2y` and **no other measure is promoted into the headline slot**. A null *headline* is unreachable anywhere in the corpus — `life_hf`'s `age + years <= 95` validator exists to prevent it, and `score2_hf`'s nullable measure (`hf_risk_30y`) is never the headline. The contract handles it sanely, but no task may manufacture one by deleting a clinical guard. → Task 11.
 2. **A value exactly on the first banded rung's lower bound.** `duke_treadmill` at `-10.0`, `pah_risk_3strata` at `1.5`, `hcm_risk_scd` at `4.0`. Expected: the value takes the **higher-severity-numbered rung** in ascending-value order, i.e. `at_least` is inclusive. → Task 3.
 3. **A ladder with a single rung.** `len(band_thresholds) == len(band_scale) - 1` degenerates to zero thresholds. Expected: the resolver returns that one slug unconditionally, and the proximity clause is suppressed because the interval has no closed edges. → Task 3.
 4. **A measure with a band, crossed actions, and a proximity trigger all at once.** Expected composition order is band, then action clause, then proximity clause, one sentence each, and the string never exceeds the three clauses. Pinned on a **synthetic** measure in Task 4's unit tests — never on a real calculator, because inventing a clinical action to make a test pass is exactly what the review gate exists to block. → Task 4.
@@ -325,15 +325,19 @@ These five stress every feature. Do them before the mechanical batches so envelo
 
 ### Task 11: `life_hf`
 
-**Files:** `cardioriskmcp/calculators/life_hf.py`, `tests/test_life_hf.py`
+**Files:** `cardioriskmcp/calculators/life_hf.py`, `tests/test_life_hf.py`, **plus `cardioriskmcp/core/base.py`, `tests/test_core_base.py` and `tests/test_contract_envelope.py`** — an authorised mid-batch addition, see Step 0.
 
-**Produces:** ~26 measures per spec §13; `LifeHfAudit(region, raas_therapy, beta_blocker, add_on_therapies, proposed_raas_therapy, proposed_beta_blocker, proposed_add_on_therapies, trial_context, clamped_intervals)`.
+- [ ] **Step 0: Add the `measures_for` hook to the base.** `BaseCalculator.measures_for(self, validated: I) -> tuple[MeasureSpec, ...]`, default returning `self.measures`. The key-set assertion compares against the **resolved** set, not the class attribute. Consistent with `headline` already being `str | Callable[[I], str]` — call-dependence is an accepted shape here. Used by three calculators (`life_hf`, `life_preserved`, `smart2_hf`), so not a special case. `tests/test_core_base.py` gains tests: the default returns the static tuple; the resolved set drives the key-set check; a subclass returning a different set is accepted. `tests/test_contract_envelope.py` enumerates measures **per sample input** through `measures_for`, and the generated boundary test likewise — every measure these three declare is `NoBandsPublished` or `NOT_APPLICABLE`, so no ladder walking is weakened for calculators that do have ladders.
 
-- [ ] **Step 1: Write the Review Focus 1 test first:** `years=25` on an 80-year-old makes the headline measure null; assert `headline == "hf_hosp_or_death_risk_25y"`, that no other measure is promoted into the headline slot, that `value is None`, that all three band fields are null, and that `interpretation` starts with the measure's own label and then contains `"not available — "` followed by the reason (spec §8.2 template is `<label>: not available — <reason>.`). The reason is declared as `null_reason` on the affected `MeasureSpec`s inside `life_hf.py` — there is no per-call channel for it. Then rewrite the rest, keeping every existing number.
+  **Why not declare all horizons statically:** the `<years>`-keyed measures cannot be declared once — a static `_2y` survival measure is wrong for a `years=5` call. Expanding all four families to 1y..10y instead takes `life_hf` to ~132 measures and 40-50 KB per call, roughly 12-15k tokens, most of it redundant complements at horizons nobody asked about. "Free to compute" is the wrong test; free to *read* is the one that matters.
+
+**Produces:** ~50 measures per spec §13 — the composite and all-cause-death families at all ten yearly horizons plus lifetime, for both regimens; the `<years>`-keyed measures at the selected horizon; plus audit `LifeHfAudit(region, raas_therapy, beta_blocker, add_on_therapies, proposed_raas_therapy, proposed_beta_blocker, proposed_add_on_therapies, trial_context, clamped_intervals)`.
+
+- [ ] **Step 1: Write the Review Focus 1 test first:** age 90, `years=2`. The selected 2-year horizon is inside the lifetable, but `hf_hosp_or_death_risk_10y` is not. Assert that measure has `value is None`, all three band fields null, and an `interpretation` starting with the measure's own label then `"not available — "` followed by the reason (spec §8.2 template). Assert `headline == "hf_hosp_or_death_risk_2y"` and that no other measure is promoted into the headline slot. The reason is declared as `null_reason` on the affected `MeasureSpec`s inside `life_hf.py` — there is no per-call channel for it. **Do not delete `_horizon_within_baseline_table`** and do not touch `test_rejects_horizon_past_age_95`; the age+years guard is what keeps the headline non-null, and it carries over verbatim. Then rewrite the rest, keeping every existing number.
 
 - [ ] **Step 2: Verify failure.**
 
-- [ ] **Step 3: Migrate.** `_build_result` disappears; `_compute` returns the value dict. **Complete the proposed-regimen measure set** (spec §18 decision 13): the current regimen's 1/2/5/10/lifetime all-cause-death measures, `overall_survival_<years>` and `all_cause_median_survival_age` must each have an `_on_proposed_regimen` twin. These are reads of the lifetable that already exists — no new arithmetic. Survival complements and hazard ratios are `NOT_APPLICABLE` band state with `direction: higher_is_better` where appropriate.
+- [ ] **Step 3: Migrate** `life_hf.py`: `_build_result` disappears; `_compute` returns the value dict. Declare **all ten yearly horizons plus lifetime** for the composite family (`hf_hosp_or_death_risk_*`) and the all-cause-death family (`all_cause_death_risk_*`), for both the current and the proposed regimen — the lifetable yields `risk_at_year` for any year 1–10 at no cost, which is the same reasoning that made `smart2` return ten horizons (spec §5.2). Measures keyed `<years>` stay at the **selected** horizon only. **Complete the proposed-regimen measure set** (spec §18 decision 13): the current regimen's horizons, `overall_survival_<years>` and `all_cause_median_survival_age` must each have an `_on_proposed_regimen` twin. These are reads of the lifetable that already exists — no new arithmetic. Survival complements and hazard ratios are `NOT_APPLICABLE` band state with `direction: higher_is_better` where appropriate.
 
 - [ ] **Step 4: Verify pass; add `"life_hf"` to `MIGRATED_IDS`.**
 
@@ -569,16 +573,16 @@ Values an implementer cannot invent. Ladders are `(slug, at_least)` in ascending
 | `smart2_hf` | `competing_non_hf_death_<years>` | `<years>` | 2 | `NOT_APPLICABLE` |
 | `smart2_hf` | `hf_free_life_expectancy` | — | 1 | `unit="years"`, `direction="higher_is_better"`, `NOT_APPLICABLE` |
 | `spesi` | `spesi_points` | `30d` | 0 | `low`/None · `high`/1 |
-| `life_hf` | `hf_hosp_or_death_risk_{1y,2y,5y,10y,lifetime}` | as named | 1 | `NO_BANDS_PUBLISHED` |
-| `life_hf` | `all_cause_death_risk_{1y,2y,5y,10y,lifetime}` | as named | 1 | `NO_BANDS_PUBLISHED` |
-| `life_hf` | `hf_hosp_or_death_free_survival_<years>`, `overall_survival_<years>` | `<years>` | 1 | `direction="higher_is_better"`, `NOT_APPLICABLE` |
-| `life_hf` | `competing_non_cv_death_<years>`, `cv_death_or_hfh_incidence_<years>` | `<years>` | 1 | `NOT_APPLICABLE` |
+| `life_hf` | `hf_hosp_or_death_risk_{1y..10y,lifetime}` | as named | 1 | `NO_BANDS_PUBLISHED` — all ten yearly horizons, because the lifetable yields `risk_at_year` for any year 1–10 at no cost, exactly as `smart2`'s baseline table does (spec §5.2) |
+| `life_hf` | `all_cause_death_risk_{1y..10y,lifetime}` | as named | 1 | `NO_BANDS_PUBLISHED` — same expansion |
+| `life_hf` | `hf_hosp_or_death_free_survival_<years>`, `overall_survival_<years>` | `<years>` = **selected horizon, resolved per call** | 1 | `direction="higher_is_better"`, `NOT_APPLICABLE` — do **not** expand to all ten; declared through `measures_for` |
+| `life_hf` | `competing_non_cv_death_<years>`, `cv_death_or_hfh_incidence_<years>` | `<years>` = selected horizon, per call | 1 | `NOT_APPLICABLE` — also via `measures_for` |
 | `life_hf` | `hf_hosp_free_median_age`, `all_cause_median_survival_age` | — | 1 | `unit="years"`, `direction="higher_is_better"`, `NOT_APPLICABLE` |
-| `life_hf` | `treatment_hazard_ratio` | — | 4 | `unit="ratio"`, `direction="higher_is_better"`, `NOT_APPLICABLE` |
-| `life_hf` | `absolute_risk_reduction_pct` | `<years>` | 1 | `NOT_APPLICABLE` |
+| `life_hf` | `treatment_hazard_ratio` | — | 4 | `unit="ratio"`, **`direction="higher_is_worse"`**, `NOT_APPLICABLE` — it is the net hazard multiplier applied to the CV functions, and the module docstring says a value above 1 means background therapy is missing and risk was raised. An earlier draft of this table had it backwards |
+| `life_hf` | `absolute_risk_reduction_pct` | `<years>` | 1 | `NOT_APPLICABLE`, **`direction="higher_is_better"`** — ARR is current minus proposed, so a larger value is a larger benefit. It must not inherit the percent default |
 | `life_hf` | `gained_event_free_years` | — | 1 | `unit="years"`, `direction="higher_is_better"`, `NOT_APPLICABLE` |
-| `life_hf` | every measure above, suffixed `_on_proposed_regimen` | as above | as above | as above — **completed per spec §18 decision 13** |
+| `life_hf` | every measure above, suffixed `_on_proposed_regimen` | as above | as above | as above — **completed per spec §18 decision 13**, and **omitted entirely** (not nulled) when no proposal was supplied; `measures_for` includes the family only then |
 | `life_preserved` | `hf_hosp_or_cv_death_risk_{<years>,10y,lifetime}` | as named | 2 | `NO_BANDS_PUBLISHED` |
 | `life_preserved` | `competing_non_cv_death_<years>` | `<years>` | 2 | `NOT_APPLICABLE` |
 | `life_preserved` | `hf_hosp_free_life_expectancy` | — | 1 | `unit="years"`, `direction="higher_is_better"`, `NOT_APPLICABLE` |
-| `life_preserved` | `treatment_hazard_ratio` | — | 4 | `unit="ratio"`, `NOT_APPLICABLE` |
+| `life_preserved` | `treatment_hazard_ratio` | — | 4 | `unit="ratio"`, **`direction="higher_is_worse"`**, `NOT_APPLICABLE` — same construction as `life_hf`'s |
