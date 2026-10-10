@@ -23,7 +23,8 @@
 - **Disclosure is not optional.** Every case in spec §9.3's catalogue must produce an `Assumption` or a `Warning`, and the contract suite asserts it. A measure declared `NoBandsPublished(reason)` gets its `no_published_risk_categories` warning **from the base**, using the spec §6.6 template plus that reason — a calculator never writes that warning itself, because a declaration that cannot be forgotten is the point.
 - `interpretation` may contain **no generator-composed numeral that is not equal to a field value of that measure** (the base rounds before assembly), and no band slug outside `band_scale`. `label`, `Action.action` and the null-value `reason` are exempt as verbatim echoes — never edit guideline copy to satisfy this check (spec §8.4).
 - Commit at the end of every task. One commit per task.
-- **Migration guard.** `tests/contract/migration.py` holds `MIGRATED_IDS: list[str]`. The contract suite parametrizes over it. From Task 5 onward the full suite is **not** green: the expected failure set is exactly the test files of calculators not yet in `MIGRATED_IDS`. Each migration task's gate is "this calculator's test file goes green and `MIGRATED_IDS` gains its id; no other file changes state." Task 30's gate is zero failures.
+- **Migration guard.** `tests/contract/migration.py` holds `MIGRATED_IDS: list[str]` and `SAMPLE_INPUTS: dict[str, list[dict]]`. The contract suite parametrizes over them. From Task 5 onward the full suite is **not** green. The red baseline is **35 collection errors** — 33 calculator test modules plus `test_registry.py` and `test_server.py` cannot import while their calculators still implement the deleted surface. Collection *aborts* the run, so **every gate command in every task must be** `python -m pytest tests/ -q --continue-on-collection-errors`; without the flag a task sees `Interrupted: 35 errors during collection` and no counts at all. Each migration task's gate is: its own test file goes green, `MIGRATED_IDS` and `SAMPLE_INPUTS` gain its entry, and the error count drops by exactly one. Task 30's gate is zero errors.
+- **Child time limit.** Subagent children time out at 30 minutes and Task 5's worker hit that ceiling with everything written but uncommitted. Batch 1 tasks must be launched with an explicit longer `timeoutMs`, and `life_hf` (Task 11) should be split into two commits if it approaches the ceiling: the measure declarations first, the proposed-regimen completion second.
 - The branch is not released and the version is not bumped until Task 30.
 
 ## Review Focus
@@ -209,7 +210,7 @@ Plus: the `no_bands_published` template; the null-value template with a reason; 
 
 - [ ] **Step 4: Create** `tests/contract/migration.py` holding `MIGRATED_IDS: list[str] = []` and `SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {}`. Every migration task appends its id **and** at least one sample input. Rules: the first sample must be the input that calculator's existing golden tests already pin, so the contract suite exercises values already under test rather than new ones; and any calculator able to produce a null measure value (`score2_hf`, `life_hf`, `life_preserved`) must contribute a second sample that triggers it. Create `tests/test_contract_envelope.py` parametrized over `MIGRATED_IDS`, running the 14 invariants of spec §17.2 against **every** sample for each id — including invariant 7 as both the horizon pattern and the `<n>m` with `n >= 12` canonicalization rule, and invariant 12 as "every `NoBandsPublished` key appears in at least one `no_published_risk_categories` warning". With an empty list the file must collect and pass trivially. In the same file add the **generated boundary test** that satisfies spec §17.3: for every migrated calculator, walk its declared `BandLadder`s and assert `resolve_band` returns the expected slug at `at_least`, at `at_least - one grid step`, and at `at_least + one grid step`, where the grid step is `10 ** -precision` — a test granularity, not a claim about the published scale (spec §6.3). This covers all ~60 band edges from the declarations alone, so no migration task has to write them by hand.
 
-- [ ] **Step 5: Run the suite and record the red baseline.** `pytest -q 2>&1 | tail -3`. Expected: every `tests/test_<calculator>.py` fails at collection or instantiation; `tests/test_core_*`, `tests/test_contract_envelope.py` pass. Record the failure count in the commit message body — Tasks 6-29 must each reduce it.
+- [ ] **Step 5: Run the suite and record the red baseline.** `python -m pytest tests/ -q --continue-on-collection-errors`. Expected: `416 passed, 16 skipped, 35 errors` — the 35 are collection errors for the 33 un-migrated calculator test modules plus `test_registry.py` and `test_server.py`; `tests/test_core_*` and `tests/test_contract_envelope.py` pass. Record the counts in the commit message body — Tasks 6-29 must each reduce the error count.
 
 - [ ] **Step 6: Commit.** `git commit -am "refactor!: base calculator assembles the result envelope (suite red until task 30)"`
 
@@ -243,7 +244,7 @@ Applies to every calculator task in Batches 1-3. Not a task itself — it has no
 - [ ] **Step 4:** Run the calculator's tests and `tests/test_contract_envelope.py`; both must pass. Append the calculator's id to `MIGRATED_IDS`.
 - [ ] **Step 5:** Commit as one commit.
 
-Gate for every migration task: the total failure count reported by `pytest -q` drops by exactly the count for that calculator's file, and no other file changes state.
+Gate for every migration task: `python -m pytest tests/ -q --continue-on-collection-errors` reports a collection-error count that has dropped by exactly one, that calculator's own test file is green, `MIGRATED_IDS` and `SAMPLE_INPUTS` each gained an entry, and no other file changed state.
 
 ---
 
@@ -489,7 +490,7 @@ Same cycle as **Standard Migration Steps**. Each task below lists only what diff
 
 - [ ] **Step 4: Update `docs/calculators.md`** with the confirmed node ids, and add the `tbl_ehab484-T5` citation for the SCORE2 band cut-offs (spec §19.3).
 
-- [ ] **Step 5: Verify the full suite passes.** `pytest -q` → zero failures.
+- [ ] **Step 2: Run the full suite.** `python -m pytest tests/ -q --continue-on-collection-errors` → zero errors.
 
 - [ ] **Step 6: Commit.** `git commit -am "docs: verify guideline node ids and complete the action pass"`
 
