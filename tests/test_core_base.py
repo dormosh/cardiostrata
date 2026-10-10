@@ -17,6 +17,12 @@ from a `NoBandsPublished(reason=...)` declaration and the same code a calculator
 not write by hand, the `null_reason` a measure able to return null must declare, and
 headline resolution from a string or a callable.
 
+The last section is Task 6: the shared envelope assertions in
+`tests/helpers/envelope.py`, exercised against the same `DummyCalculator` result.
+Every migration task rewrites its calculator's assertions onto those helpers, so
+their pass paths and their failure messages are pinned here rather than 33 times
+over.
+
 Variants subclass `DummyCalculator` and override only the declaration or the
 values they are about.
 """
@@ -25,6 +31,16 @@ from typing import Annotated
 
 import pytest
 from pydantic import BaseModel, BeforeValidator, ValidationError
+
+from tests.helpers.envelope import (
+    assert_action,
+    assert_band,
+    assert_headline,
+    assert_no_band,
+    assert_value,
+    assert_warning,
+    get_measure,
+)
 
 from cardioriskmcp.core.base import (
     BaseCalculator,
@@ -600,3 +616,184 @@ def test_normalize_sex_still_normalizes_for_input_models():
     assert normalize_sex("MALE") == "male"
     with pytest.raises(ValidationError):
         SexInput(sex="other")
+
+
+# ---------------------------------------------------------------------------
+# Task 6: the shared envelope assertions (design §17.1)
+# ---------------------------------------------------------------------------
+
+
+def test_get_measure_returns_the_measure_named_by_key(result: RiskResult):
+    measure = get_measure(result, "total_points")
+    assert (measure.key, measure.label, measure.unit) == (
+        "total_points",
+        "Total points",
+        "points",
+    )
+
+
+def test_get_measure_names_the_keys_that_are_there_when_one_is_missing(result: RiskResult):
+    """A typo in a measure key must say what the result actually holds."""
+    with pytest.raises(AssertionError) as excinfo:
+        get_measure(result, "risk_points")
+    message = str(excinfo.value)
+    assert "risk_points" in message
+    assert "unbanded_risk" in message
+
+
+def test_the_helpers_look_measures_up_by_key_not_position():
+    """`scores[]` order carries no meaning (design §5.1), so neither do the helpers.
+
+    Reordering the declaration must not move a single assertion: the same key still
+    resolves to the same measure.
+    """
+
+    class ReorderedCalculator(DummyCalculator):
+        measures = tuple(reversed(DummyCalculator.measures))
+
+    reordered = ReorderedCalculator().calculate({"age": 49})
+    assert [m.key for m in reordered.scores] == [
+        "unbanded_risk",
+        "hazard_ratio",
+        "total_points",
+        "risk_percent",
+    ]
+    assert get_measure(reordered, "total_points").unit == "points"
+    assert_value(reordered, "risk_percent", 4.57)
+    assert_band(reordered, "total_points", "high", [2.0])
+    assert_headline(reordered, "risk_percent")
+
+
+def test_assert_value_pins_the_value_as_the_base_rounded_it(result: RiskResult):
+    assert_value(result, "risk_percent", 4.57)
+    assert_value(result, "total_points", 2.0)
+    assert_value(result, "hazard_ratio", 0.8765)
+
+
+def test_assert_value_fails_on_a_number_one_grid_step_off(result: RiskResult):
+    """Design §17.1: expected numbers carry over verbatim, so a mismatch is a bug."""
+    with pytest.raises(AssertionError) as excinfo:
+        assert_value(result, "risk_percent", 4.56)
+    message = str(excinfo.value)
+    assert "4.57" in message
+    assert "4.56" in message
+
+
+def test_assert_value_accepts_null_for_a_measure_that_declares_a_null_reason():
+    """Design §5.4: `None` is a real value some measures produce."""
+    assert_value(NullWithReasonCalculator().calculate({"age": 70}), "risk_percent", None)
+
+
+def test_assert_band_pins_the_band_and_the_ladder_that_produced_it(dummy: DummyCalculator):
+    under_50 = dummy.calculate({"age": 49})
+    at_50 = dummy.calculate({"age": 50})
+    assert_band(under_50, "risk_percent", "high", [2.5, 7.5])
+    assert_band(at_50, "risk_percent", "low_to_moderate", [5.0, 10.0])
+
+
+def test_assert_band_fails_loudly_when_the_thresholds_differ(dummy: DummyCalculator):
+    """The plan's named case: right slug, wrong ladder.
+
+    `high` is the correct band for 4.57 at age 49, but `[5.0, 10.0]` is the
+    `age_50_69` ladder. A slug-only assertion would pass on a result that resolved
+    the wrong `ByInput` bucket, which is exactly the drift §17.1 calls strictly
+    stronger than the old `risk_level` check.
+    """
+    result = dummy.calculate({"age": 49})
+    with pytest.raises(AssertionError) as excinfo:
+        assert_band(result, "risk_percent", "high", [5.0, 10.0])
+    message = str(excinfo.value)
+    assert "[2.5, 7.5]" in message
+    assert "[5.0, 10.0]" in message
+
+
+def test_assert_band_fails_when_the_slug_differs(result: RiskResult):
+    with pytest.raises(AssertionError) as excinfo:
+        assert_band(result, "total_points", "low", [2.0])
+    message = str(excinfo.value)
+    assert "'high'" in message
+    assert "'low'" in message
+
+
+def test_assert_band_fails_on_an_unbanded_measure_and_says_which_helper_to_use(
+    result: RiskResult,
+):
+    with pytest.raises(AssertionError) as excinfo:
+        assert_band(result, "unbanded_risk", "high", [2.0])
+    assert "assert_no_band" in str(excinfo.value)
+
+
+def test_assert_no_band_covers_both_null_band_states(result: RiskResult):
+    """`NOT_APPLICABLE` and `NoBandsPublished` resolve to the same null triple."""
+    assert_no_band(result, "hazard_ratio")
+    assert_no_band(result, "unbanded_risk")
+
+
+def test_assert_no_band_fails_when_a_band_is_present(result: RiskResult):
+    """The plan's other named case."""
+    with pytest.raises(AssertionError) as excinfo:
+        assert_no_band(result, "total_points")
+    message = str(excinfo.value)
+    assert "'high'" in message
+    assert "[2.0]" in message
+
+
+def test_assert_action_returns_the_crossed_action_so_its_text_can_be_pinned(
+    result: RiskResult,
+):
+    action = assert_action(result, "total_points", 2, "tbl_dummy")
+    assert action.action == "treat"
+
+
+def test_assert_action_fails_when_that_threshold_is_not_crossed(result: RiskResult):
+    with pytest.raises(AssertionError) as excinfo:
+        assert_action(result, "total_points", 3, "tbl_dummy")
+    message = str(excinfo.value)
+    assert "at_least=3" in message
+    assert "at_least=2.0" in message
+
+
+def test_assert_action_fails_when_the_source_differs(result: RiskResult):
+    with pytest.raises(AssertionError) as excinfo:
+        assert_action(result, "total_points", 2, "tbl_invented")
+    message = str(excinfo.value)
+    assert "tbl_invented" in message
+    assert "tbl_dummy" in message
+
+
+def test_assert_action_fails_on_a_measure_that_declares_no_actions(result: RiskResult):
+    with pytest.raises(AssertionError) as excinfo:
+        assert_action(result, "risk_percent", 2, "tbl_dummy")
+    assert "declares no actions" in str(excinfo.value)
+
+
+def test_assert_warning_returns_the_standing_warning_by_code(result: RiskResult):
+    [warning] = assert_warning(result, "no_published_risk_categories")
+    assert UNBANDED_REASON in warning.message
+
+
+def test_assert_warning_fails_when_the_code_was_not_emitted(result: RiskResult):
+    with pytest.raises(AssertionError) as excinfo:
+        assert_warning(result, "guideline_gap")
+    message = str(excinfo.value)
+    assert "guideline_gap" in message
+    assert "no_published_risk_categories" in message
+
+
+def test_assert_headline_pins_the_declared_pointer(result: RiskResult):
+    assert_headline(result, "risk_percent")
+
+
+def test_assert_headline_fails_when_a_selector_moves_it():
+    """Design §5.2: a selector moves this pointer and nothing else, so each selector
+    value needs its own assertion."""
+
+    class SelectorCalculator(DummyCalculator):
+        headline = staticmethod(lambda p: "total_points")
+
+    result = SelectorCalculator().calculate({"age": 50})
+    with pytest.raises(AssertionError) as excinfo:
+        assert_headline(result, "risk_percent")
+    message = str(excinfo.value)
+    assert "total_points" in message
+    assert "risk_percent" in message
