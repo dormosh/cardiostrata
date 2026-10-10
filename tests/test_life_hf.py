@@ -1,4 +1,4 @@
-"""Tests for the LIFE-HF HFrEF risk calculator.
+"""Tests for the LIFE-HF HFrEF risk calculator (migrated to the result envelope).
 
 Verification strategy: every golden number in this file is transcribed from the
 primary publication (Burger PM et al., Eur J Heart Fail 2023;25:1962-1975 —
@@ -24,8 +24,21 @@ implementation under test. Three independent anchors are pinned:
    and uses a multiplicative lifetable in its mortality function.
 
 The remaining classes pin the therapy rules (Supplementary Table S7 and
-Methods S7), the regional and real-world recalibration (Tables S13/S18), and
-the input guards.
+Methods S7), the regional and real-world recalibration (Tables S13/S18), the
+input guards, and the envelope contract itself.
+
+Migration notes (plan 2026-10-10, Task 11). Every expected number carries over
+verbatim from the pre-envelope assertions (design §17.1): `result.score` at
+`years=Y` becomes `assert_value(result, "hf_hosp_or_death_risk_Yy", ...)`, and
+the assertions whose old tolerance spanned a grid step (the paper subtracts two
+rounded medians for `gained_event_free_years`; patient B's 5-year residual
+prints 41.9% where the model gives 42.0%) keep their `pytest.approx` tolerance
+verbatim through `get_measure(...).value`. What changed is the shape: the two
+risk families now carry every published horizon (1-10 years and lifetime) as
+measures on every call, and the `_on_proposed_regimen` family plus
+`absolute_risk_reduction_pct` and `gained_event_free_years` is OMITTED when no
+proposal was supplied — the old `None` fields become absent keys, matching that
+family's pre-migration name (`test_proposal_fields_absent_by_default`).
 """
 
 import json
@@ -42,18 +55,27 @@ from cardioriskmcp.calculators.life_hf import (
     MAX_AGE_INPUT,
     MIN_AGE,
     N_INTERVALS,
+    _BASELINE_3M_SURVIVAL_CV_DEATH,
+    _BASELINE_3M_SURVIVAL_CV_DEATH_OR_HFH,
+    _BASELINE_3M_SURVIVAL_NON_CV_DEATH,
+    _lifetable_null_reason,
+    _linear_predictors,
+    _NO_BANDS_REASON,
+    _Regimen,
+    _run_lifetable,
     AddOnTherapy,
     LifeHfCalculator,
     LifeHfInput,
     NyhaClass,
     RaasTherapy,
     Region,
-    _BASELINE_3M_SURVIVAL_CV_DEATH,
-    _BASELINE_3M_SURVIVAL_CV_DEATH_OR_HFH,
-    _BASELINE_3M_SURVIVAL_NON_CV_DEATH,
-    _linear_predictors,
-    _Regimen,
-    _run_lifetable,
+)
+from tests.helpers.envelope import (
+    assert_headline,
+    assert_no_band,
+    assert_value,
+    assert_warning,
+    get_measure,
 )
 
 
@@ -187,7 +209,7 @@ class TestPublishedLifetable:
     def test_cumulative_mortality_column_is_one_minus_survival(self):
         """The paper's cumulative risk column is 1 - prod(p_t), not an incidence.
 
-        This is the distinction that decides the headline `score`: for patient
+        This is the distinction that decides the headline measure: for patient
         B at 2 years the complement of event-free survival is 36.5% (published,
         Figure S13) while the cause-specific cumulative incidence is 32.4%.
         """
@@ -223,17 +245,20 @@ class TestFigureS13Exemplars:
         residual_5y, med_current, med_treated,
     ):
         current = calculator.calculate({**patient, "years": 2})
-        assert current.score == pytest.approx(current_2y, abs=0.06)
-        assert current.risk_5y_pct == pytest.approx(current_5y, abs=0.06)
-        assert current.hf_hosp_free_median_age_years == pytest.approx(med_current, abs=0.06)
+        assert_headline(current, "hf_hosp_or_death_risk_2y")
+        assert_value(current, "hf_hosp_or_death_risk_2y", current_2y)
+        assert_value(current, "hf_hosp_or_death_risk_5y", current_5y)
+        assert_value(current, "hf_hosp_free_median_age", med_current)
 
         treated = calculator.calculate({**patient, "years": 2, **QUADRUPLE_PROPOSAL})
+        assert_value(treated, "hf_hosp_or_death_risk_2y_on_proposed_regimen", residual_2y)
         # The paper prints 41.9% for patient B's 5-year residual; 42.0% is the
         # unrounded value at the published precision.
-        assert treated.proposed_risk_2y_pct == pytest.approx(residual_2y, abs=0.06)
-        assert treated.proposed_risk_5y_pct == pytest.approx(residual_5y, abs=0.11)
-        assert treated.proposed_hf_hosp_free_median_age_years == pytest.approx(
-            med_treated, abs=0.06
+        assert get_measure(
+            treated, "hf_hosp_or_death_risk_5y_on_proposed_regimen"
+        ).value == pytest.approx(residual_5y, abs=0.11)
+        assert_value(
+            treated, "hf_hosp_free_median_age_on_proposed_regimen", med_treated
         )
 
     @pytest.mark.parametrize(
@@ -242,32 +267,40 @@ class TestFigureS13Exemplars:
     )
     def test_exemplar_lifetime_benefit(self, calculator, patient, arr, years_gained):
         result = calculator.calculate({**patient, "years": 2, **QUADRUPLE_PROPOSAL})
-        assert result.absolute_risk_reduction_pct == pytest.approx(arr, abs=0.06)
+        assert_value(result, "absolute_risk_reduction_pct", arr)
         # The paper subtracts two rounded medians; we difference the unrounded
         # ones, so the two can differ by 0.1 year.
-        assert result.gained_event_free_years == pytest.approx(years_gained, abs=0.15)
+        assert get_measure(result, "gained_event_free_years").value == pytest.approx(
+            years_gained, abs=0.15
+        )
 
     def test_exemplar_net_hazard_ratio_of_the_quadruple_proposal(self):
         """0.80 (ARNI vs enalapril) x 0.67 (MRA) x 0.74 (SGLT2i) on the composite."""
         result = LifeHfCalculator().calculate(
             {**PATIENT_B, "years": 2, **QUADRUPLE_PROPOSAL}
         )
-        assert result.proposed_treatment_hazard_ratio == pytest.approx(
-            0.80 * 0.67 * 0.74, abs=1e-4
-        )
+        assert get_measure(
+            result, "treatment_hazard_ratio_on_proposed_regimen"
+        ).value == pytest.approx(0.80 * 0.67 * 0.74, abs=1e-4)
 
-    def test_survival_is_the_complement_of_score(self, calculator):
+    def test_survival_is_the_complement_of_the_headline_risk(self, calculator):
         result = calculator.calculate({**PATIENT_B, "years": 5})
-        assert result.survival_pct == pytest.approx(100 - result.score, abs=0.05)
-        assert result.overall_survival_pct == pytest.approx(
-            100 - result.death_risk_5y_pct, abs=0.05
+        assert_headline(result, "hf_hosp_or_death_risk_5y")
+        score = get_measure(result, "hf_hosp_or_death_risk_5y").value
+        assert get_measure(result, "hf_hosp_or_death_free_survival_5y").value == (
+            pytest.approx(100 - score, abs=0.05)
+        )
+        death = get_measure(result, "all_cause_death_risk_5y").value
+        assert get_measure(result, "overall_survival_5y").value == pytest.approx(
+            100 - death, abs=0.05
         )
 
-    def test_incidence_split_adds_up_to_score(self, calculator):
+    def test_incidence_split_adds_up_to_the_headline_risk(self, calculator):
         result = calculator.calculate({**PATIENT_B, "years": 2})
-        assert result.cv_death_or_hfh_incidence_pct + result.competing_non_cv_death_pct == (
-            pytest.approx(result.score, abs=0.15)
-        )
+        assert (
+            get_measure(result, "cv_death_or_hfh_incidence_2y").value
+            + get_measure(result, "competing_non_cv_death_2y").value
+        ) == pytest.approx(get_measure(result, "hf_hosp_or_death_risk_2y").value, abs=0.15)
 
 
 # ── 3. The baseline survival tables ──────────────────────────────────────────
@@ -344,35 +377,48 @@ class TestTreatmentRules:
         result = calculator.calculate(
             {**PATIENT_B, "years": 1, "raas_therapy": raas, "beta_blocker": beta_blocker}
         )
-        assert result.score == pytest.approx(composite_1y, abs=0.06)
-        assert result.death_risk_1y_pct == pytest.approx(death_1y, abs=0.06)
+        assert_value(result, "hf_hosp_or_death_risk_1y", composite_1y)
+        assert_value(result, "all_cause_death_risk_1y", death_1y)
+        hazard_ratio = get_measure(result, "treatment_hazard_ratio").value
         if raas == "acei_or_arb" and beta_blocker:
-            assert result.treatment_hazard_ratio == pytest.approx(1.0)
+            assert hazard_ratio == pytest.approx(1.0)
         else:
-            assert result.treatment_hazard_ratio > 1.0
+            assert hazard_ratio > 1.0
 
     def test_default_regimen_is_the_model_baseline(self, calculator):
         result = calculator.calculate({**PATIENT_B, "years": 2})
-        assert result.raas_therapy == "acei_or_arb"
-        assert result.beta_blocker is True
-        assert result.add_on_therapies == []
-        assert result.treatment_hazard_ratio == pytest.approx(1.0)
+        assert result.audit.raas_therapy == "acei_or_arb"
+        assert result.audit.beta_blocker is True
+        assert result.audit.add_on_therapies == []
+        assert get_measure(result, "treatment_hazard_ratio").value == pytest.approx(1.0)
 
     def test_arni_switch_factor(self, calculator):
         result = calculator.calculate({**PATIENT_B, "years": 2, "raas_therapy": "arni"})
-        assert result.treatment_hazard_ratio == pytest.approx(0.80, abs=1e-4)
+        assert get_measure(result, "treatment_hazard_ratio").value == pytest.approx(
+            0.80, abs=1e-4
+        )
 
     def test_add_on_hazard_ratios_multiply(self, calculator):
         result = calculator.calculate(
             {**PATIENT_B, "years": 2, "add_on_therapies": ["mra", "sglt2_inhibitor"]}
         )
-        assert result.treatment_hazard_ratio == pytest.approx(0.67 * 0.74, abs=1e-4)
+        assert get_measure(result, "treatment_hazard_ratio").value == pytest.approx(
+            0.67 * 0.74, abs=1e-4
+        )
 
     def test_therapies_never_touch_non_cv_mortality(self, calculator):
-        """Table S7 note: "It is assumed that therapies have no effect on non-CV mortality"."""
+        """Table S7 note: "It is assumed that therapies have no effect on non-CV mortality".
+
+        The current-regimen measures are identical whether or not a proposal was
+        supplied; the proposed twin is a read of the PROPOSED lifetable, whose
+        incidence split re-weights by the proposed composite hazard, so the
+        pre-migration comparison is the same measure across the two calls.
+        """
         current = calculator.calculate({**PATIENT_B, "years": 2})
         treated = calculator.calculate({**PATIENT_B, "years": 2, **QUADRUPLE_PROPOSAL})
-        assert treated.competing_non_cv_death_pct == current.competing_non_cv_death_pct
+        assert get_measure(
+            treated, "competing_non_cv_death_2y"
+        ).value == get_measure(current, "competing_non_cv_death_2y").value
 
     def test_cv_death_and_composite_factors_differ(self):
         """MRA and SGLT2i have different HRs per outcome (Table S7)."""
@@ -397,9 +443,11 @@ class TestTreatmentRules:
         result = calculator.calculate(
             {**PATIENT_B, "years": 2, "proposed_add_on_therapies": ["mra"]}
         )
-        assert result.proposed_raas_therapy == "acei_or_arb"
-        assert result.proposed_beta_blocker is True
-        assert result.proposed_treatment_hazard_ratio == pytest.approx(0.67, abs=1e-4)
+        assert result.audit.proposed_raas_therapy == "acei_or_arb"
+        assert result.audit.proposed_beta_blocker is True
+        assert get_measure(
+            result, "treatment_hazard_ratio_on_proposed_regimen"
+        ).value == pytest.approx(0.67, abs=1e-4)
 
 
 # ── 5. Regional and real-world recalibration ─────────────────────────────────
@@ -422,33 +470,39 @@ class TestRecalibration:
         self, calculator, region, composite_1y, death_1y
     ):
         result = calculator.calculate({**PATIENT_B, "years": 1, "region": region})
-        assert result.score == pytest.approx(composite_1y, abs=0.06)
-        assert result.death_risk_1y_pct == pytest.approx(death_1y, abs=0.06)
-        assert result.region == region
+        assert_value(result, "hf_hosp_or_death_risk_1y", composite_1y)
+        assert_value(result, "all_cause_death_risk_1y", death_1y)
+        assert result.audit.region == region
 
     def test_north_america_and_western_europe_share_the_cv_death_ratio(self, calculator):
         na = calculator.calculate({**PATIENT_B, "years": 1, "region": "north_america"})
         we = calculator.calculate({**PATIENT_B, "years": 1, "region": "western_europe"})
-        assert na.death_risk_1y_pct == we.death_risk_1y_pct
-        assert na.score != we.score
+        assert get_measure(na, "all_cause_death_risk_1y").value == get_measure(
+            we, "all_cause_death_risk_1y"
+        ).value
+        assert get_measure(na, "hf_hosp_or_death_risk_1y").value != get_measure(
+            we, "hf_hosp_or_death_risk_1y"
+        ).value
 
     def test_trial_context_drops_the_swedehf_terms(self, calculator):
         real_world = calculator.calculate({**PATIENT_B, "years": 1})
         trial = calculator.calculate({**PATIENT_B, "years": 1, "trial_context": True})
-        assert trial.death_risk_1y_pct == pytest.approx(10.9, abs=0.06)
-        assert real_world.death_risk_1y_pct == pytest.approx(9.7, abs=0.06)
+        assert_value(trial, "all_cause_death_risk_1y", 10.9)
+        assert_value(real_world, "all_cause_death_risk_1y", 9.7)
         # The composite's own real-world factor is ln(1.01), so it barely moves.
-        assert trial.score == pytest.approx(real_world.score, abs=0.3)
-        assert trial.trial_context is True
+        assert get_measure(trial, "hf_hosp_or_death_risk_1y").value == pytest.approx(
+            get_measure(real_world, "hf_hosp_or_death_risk_1y").value, abs=0.3
+        )
+        assert trial.audit.trial_context is True
 
     def test_trial_context_full_horizon_set(self, calculator):
         trial = calculator.calculate({**PATIENT_B, "years": 2, "trial_context": True})
-        assert trial.death_risk_1y_pct == pytest.approx(10.9, abs=0.06)
-        assert trial.death_risk_2y_pct == pytest.approx(20.8, abs=0.06)
-        assert trial.death_risk_5y_pct == pytest.approx(45.3, abs=0.06)
-        assert trial.death_risk_10y_pct == pytest.approx(73.0, abs=0.06)
-        assert trial.risk_1y_pct == pytest.approx(20.0, abs=0.06)
-        assert trial.risk_5y_pct == pytest.approx(68.4, abs=0.06)
+        assert_value(trial, "all_cause_death_risk_1y", 10.9)
+        assert_value(trial, "all_cause_death_risk_2y", 20.8)
+        assert_value(trial, "all_cause_death_risk_5y", 45.3)
+        assert_value(trial, "all_cause_death_risk_10y", 73.0)
+        assert_value(trial, "hf_hosp_or_death_risk_1y", 20.0)
+        assert_value(trial, "hf_hosp_or_death_risk_5y", 68.4)
 
     def test_region_is_required(self, calculator):
         with pytest.raises(ValidationError) as exc:
@@ -489,7 +543,7 @@ class TestInputValidation:
 
     def test_allows_the_longest_horizon_that_fits(self):
         result = LifeHfCalculator().calculate({**PATIENT_B, "age": 85, "years": 10})
-        assert result.death_risk_10y_pct is not None
+        assert get_measure(result, "all_cause_death_risk_10y").value is not None
 
     def test_rejects_no_op_proposal(self):
         with pytest.raises(ValidationError) as exc:
@@ -505,7 +559,9 @@ class TestInputValidation:
         calculator = LifeHfCalculator()
         one = calculator.calculate({**PATIENT_B, "nyha_class": "i", "years": 2})
         two = calculator.calculate({**PATIENT_B, "nyha_class": "ii", "years": 2})
-        assert one.score == two.score
+        assert get_measure(one, "hf_hosp_or_death_risk_2y").value == get_measure(
+            two, "hf_hosp_or_death_risk_2y"
+        ).value
 
     def test_add_on_aliases_and_deduplication(self):
         p = LifeHfInput(
@@ -518,51 +574,170 @@ class TestInputValidation:
         assert LifeHfInput(**{**PATIENT_C, "sex": "Female"}).sex == "female"
 
 
-# ── 7. Result contract ───────────────────────────────────────────────────────
+# ── 7. The result envelope ───────────────────────────────────────────────────
 
 
-class TestResultContract:
-    """The shared CalculatorResult contract, and what LIFE-HF adds to it."""
+class TestEnvelopeContract:
+    """The shared envelope, and what LIFE-HF puts in it."""
 
-    def test_score_is_a_percentage_and_risk_level_is_undefined(self, calculator):
+    def test_review_focus_1_a_horizon_beyond_the_lifetable_is_null(self, calculator):
+        """Plan Review Focus 1, re-pinned per the Task 11 ruling.
+
+        The `age + years <= 95` input guard exists precisely to keep the
+        SELECTED horizon inside the published lifetable, so the selector-
+        resolved headline is never null for LIFE-HF. The reachable null case is
+        a NON-headline horizon for an elderly patient: age 90 with `years=2` is
+        a valid call, but the table ends at 95, so the 10-year measures have
+        nothing to read. The envelope renders such a measure with `value:
+        null`, all three band fields null, and the declared reason in the
+        interpretation - and promotes nothing else into the headline slot.
+        """
+        result = calculator.calculate({**PATIENT_B, "age": 90, "years": 2})
+        assert_headline(result, "hf_hosp_or_death_risk_2y")
+
+        measure = get_measure(result, "hf_hosp_or_death_risk_10y")
+        assert measure.value is None
+        assert (measure.band, measure.band_scale, measure.band_thresholds) == (
+            None,
+            None,
+            None,
+        )
+        assert measure.interpretation == (
+            f"{measure.label}: not available — {_lifetable_null_reason(10)}."
+        )
+        assert get_measure(result, "all_cause_death_risk_10y").value is None
+
+        # The horizons that still fit stay numeric, and the lifetime measures
+        # are the risk to age 95; none of them moves into the headline slot.
+        assert get_measure(result, "hf_hosp_or_death_risk_5y").value is not None
+        assert get_measure(result, "hf_hosp_or_death_risk_lifetime").value is not None
+        assert_headline(result, "hf_hosp_or_death_risk_2y")
+        assert_warning(result, "value_not_available")
+
+    def test_every_published_horizon_is_a_measure_on_every_call(self, calculator):
+        """Design §5.2 as ruled for Task 11: the lifetable yields every year 1-10."""
         result = calculator.calculate({**PATIENT_B, "years": 2})
-        assert result.score_type == "percentage"
-        assert result.risk_level == "Not available"
-        assert 0.0 <= result.score <= 100.0
+        for years in range(1, 11):
+            assert get_measure(result, f"hf_hosp_or_death_risk_{years}y").value is not None
+            assert get_measure(result, f"all_cause_death_risk_{years}y").value is not None
+        assert get_measure(result, "hf_hosp_or_death_risk_lifetime").value is not None
+        assert get_measure(result, "all_cause_death_risk_lifetime").value is not None
+
+    def test_years_selector_moves_only_the_headline_and_horizon_keyed_names(
+        self, calculator
+    ):
+        two = calculator.calculate({**PATIENT_B, "years": 2})
+        three = calculator.calculate({**PATIENT_B, "years": 3})
+        assert_headline(two, "hf_hosp_or_death_risk_2y")
+        assert_headline(three, "hf_hosp_or_death_risk_3y")
+        # Nothing else moves: the fixed-horizon measures are identical.
+        assert get_measure(two, "hf_hosp_or_death_risk_5y").value == get_measure(
+            three, "hf_hosp_or_death_risk_5y"
+        ).value
+        # The horizon-keyed family names the selected horizon on both calls.
+        assert get_measure(two, "hf_hosp_or_death_free_survival_2y").value is not None
+        assert get_measure(three, "hf_hosp_or_death_free_survival_3y").value is not None
+
+    def test_measure_set_sizes_with_and_without_a_proposal(self, calculator):
+        plain = calculator.calculate({**PATIENT_B, "years": 2})
+        treated = calculator.calculate({**PATIENT_B, "years": 2, **QUADRUPLE_PROPOSAL})
+        assert len(plain.scores) == 29
+        assert len(treated.scores) == 60
+
+    def test_proposed_family_appears_only_with_a_proposal(self, calculator):
+        """The counterfactual family is OMITTED, not nulled, when not asked for.
+
+        The pre-migration result carried `proposed_* = None` fields
+        (`test_proposal_fields_absent_by_default`); under the envelope, "the
+        caller did not ask for a counterfactual" is not a model gap (§5.4), so
+        `measures_for` leaves the family out of the response entirely.
+        """
+        plain = calculator.calculate({**PATIENT_B, "years": 2})
+        plain_keys = {measure.key for measure in plain.scores}
+        assert not any(key.endswith("_on_proposed_regimen") for key in plain_keys)
+        assert "absolute_risk_reduction_pct" not in plain_keys
+        assert "gained_event_free_years" not in plain_keys
+
+        treated = calculator.calculate({**PATIENT_B, "years": 2, **QUADRUPLE_PROPOSAL})
+        treated_keys = {measure.key for measure in treated.scores}
+        assert sum(key.endswith("_on_proposed_regimen") for key in treated_keys) == 29
+        assert "absolute_risk_reduction_pct" in treated_keys
+        assert "gained_event_free_years" in treated_keys
+
+    def test_defaulted_years_is_disclosed(self, calculator):
+        """Design §9.3: `years` defaults to 2, moving the headline pointer."""
+        defaulted = calculator.calculate(dict(PATIENT_B))
+        records = [a for a in defaulted.assumptions if a.kind == "defaulted_selector"]
+        assert [(a.field, a.value) for a in records] == [("years", 2)]
+        assert "headline" in records[0].reason
+
+        supplied = calculator.calculate({**PATIENT_B, "years": 2})
+        assert not [a for a in supplied.assumptions if a.kind == "defaulted_selector"]
+
+    def test_risk_measures_are_unbanded_with_one_standing_warning(self, calculator):
+        result = calculator.calculate({**PATIENT_B, "years": 2})
+        assert_no_band(result, "hf_hosp_or_death_risk_2y")
+        assert_no_band(result, "all_cause_death_risk_lifetime")
+        assert_no_band(result, "hf_hosp_or_death_free_survival_2y")
+        [warning] = assert_warning(result, "no_published_risk_categories")
+        assert _NO_BANDS_REASON in warning.message
+        assert "hf_hosp_or_death_risk_2y" in warning.message
+        # NOT_APPLICABLE measures are named nowhere (design §17.2(12)).
+        assert "hf_hosp_or_death_free_survival_2y" not in warning.message
+        assert "treatment_hazard_ratio" not in warning.message
+
+    def test_headline_and_not_applicable_measures_carry_the_right_interpretation(
+        self, calculator
+    ):
+        result = calculator.calculate({**PATIENT_B, "years": 2})
+        headline = get_measure(result, "hf_hosp_or_death_risk_2y")
+        assert headline.interpretation == (
+            f"{headline.label}: {headline.value}%. No published risk categories "
+            "— do not categorise."
+        )
+        assert get_measure(result, "treatment_hazard_ratio").interpretation is None
+        assert get_measure(result, "hf_hosp_free_median_age").interpretation is None
 
     def test_result_is_serializable(self, calculator):
         payload = calculator.calculate(
             {**PATIENT_B, "years": 2, **QUADRUPLE_PROPOSAL}
         ).model_dump()
-        assert payload["score"] == pytest.approx(36.5, abs=0.06)
-        assert payload["proposed_risk_2y_pct"] == pytest.approx(19.0, abs=0.06)
+        assert payload["calculator_id"] == "life_hf"
+        assert payload["headline"] == "hf_hosp_or_death_risk_2y"
+        by_key = {measure["key"]: measure for measure in payload["scores"]}
+        assert by_key["hf_hosp_or_death_risk_2y"]["value"] == pytest.approx(
+            36.5, abs=0.06
+        )
+        assert by_key["hf_hosp_or_death_risk_2y_on_proposed_regimen"]["value"] == (
+            pytest.approx(19.0, abs=0.06)
+        )
         assert isinstance(payload["warnings"], list)
-
-    def test_proposal_fields_absent_by_default(self, calculator):
-        result = calculator.calculate({**PATIENT_B, "years": 2})
-        assert result.proposed_risk_2y_pct is None
-        assert result.absolute_risk_reduction_pct is None
-        assert result.gained_event_free_years is None
+        assert payload["audit"]["region"] == "western_europe"
 
     def test_warnings_mention_the_regimen_when_not_the_baseline(self, calculator):
         result = calculator.calculate({**PATIENT_B, "years": 2, "beta_blocker": False})
-        assert any("baseline hazard assumes an ACEi/ARB" in w for w in result.warnings)
+        warnings = assert_warning(result, "regimen_adjustment_applied")
+        assert any("baseline hazard assumes an ACEi/ARB" in w.message for w in warnings)
 
     def test_north_america_carries_the_validation_warning(self, calculator):
         result = calculator.calculate({**PATIENT_B, "years": 2, "region": "north_america"})
-        assert any("GUIDE-IT" in w for w in result.warnings)
+        warnings = assert_warning(result, "external_validation_gap")
+        assert any("GUIDE-IT" in w.message for w in warnings)
 
     def test_trial_context_carries_a_warning(self, calculator):
         result = calculator.calculate({**PATIENT_B, "years": 2, "trial_context": True})
-        assert any("trial_context=True" in w for w in result.warnings)
+        warnings = assert_warning(result, "trial_population_estimate")
+        assert any("trial_context=True" in w.message for w in warnings)
 
     def test_high_ntprobnp_carries_an_extrapolation_warning(self, calculator):
         result = calculator.calculate({**PATIENT_B, "years": 2, "ntprobnp": 20000})
-        assert any("turns over" in w for w in result.warnings)
+        warnings = assert_warning(result, "extrapolated_predictor")
+        assert any("turns over" in w.message for w in warnings)
 
     def test_lvef_above_35_carries_a_shape_warning(self, calculator):
         result = calculator.calculate({**PATIENT_B, "years": 2, "lvef": 38})
-        assert any("hazard falls as LVEF rises" in w for w in result.warnings)
+        warnings = assert_warning(result, "extrapolated_predictor")
+        assert any("hazard falls as LVEF rises" in w.message for w in warnings)
 
     def test_very_high_risk_saturates_rather_than_erroring(self, calculator):
         result = calculator.calculate(
@@ -571,5 +746,17 @@ class TestResultContract:
                 "lvef": 10, "systolic_bp": 70,
             }
         )
-        assert result.score <= 100.0
-        assert result.death_risk_1y_pct <= 100.0
+        assert get_measure(result, "hf_hosp_or_death_risk_1y").value <= 100.0
+        assert get_measure(result, "all_cause_death_risk_1y").value <= 100.0
+        assert_warning(result, "value_not_available")
+
+    def test_counterfactual_method_warnings_accompany_a_proposal(self, calculator):
+        plain = calculator.calculate({**PATIENT_B, "years": 2})
+        assert not [w for w in plain.warnings if w.code == "counterfactual_method"]
+        treated = calculator.calculate({**PATIENT_B, "years": 2, **QUADRUPLE_PROPOSAL})
+        assert len(assert_warning(treated, "counterfactual_method")) == 2
+
+    def test_do_not_sum_warning_is_always_present(self, calculator):
+        result = calculator.calculate({**PATIENT_B, "years": 2})
+        warnings = assert_warning(result, "do_not_sum_with_score2_cvd")
+        assert any("Do not sum these risks" in w.message for w in warnings)

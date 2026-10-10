@@ -108,6 +108,10 @@ class BaseCalculator(ABC, Generic[I]):
     - `headline`: the key of the measure the caller should read first, or a callable
       taking the validated input — a selector moves this pointer and nothing else
       (design §5.1, §5.2).
+    - `measures_for(validated)`: the measures this call emits, when they vary with
+      the input. The default returns `measures`; `life_hf`, `life_preserved` and
+      `smart2_hf` key some measure names on the selected horizon and add a
+      counterfactual family only when the caller asked for one.
     - `_compute(p)`: the arithmetic, returning raw values.
 
     `calculate()` is the assembly and is not overridden by subclasses.
@@ -161,7 +165,8 @@ class BaseCalculator(ABC, Generic[I]):
         """
         validated = self.get_input_model().model_validate(input_data)
         computation = self._compute(validated)
-        self._check_measure_keys(computation)
+        specs = self.measures_for(validated)
+        self._check_measure_keys(computation, specs)
         self._check_warning_ownership(computation)
 
         scores: list[Measure] = []
@@ -171,7 +176,7 @@ class BaseCalculator(ABC, Generic[I]):
         # unbanded measures that share one published gap.
         unbanded: dict[str, list[str]] = {}
 
-        for spec in self.measures:
+        for spec in specs:
             ladder, unbanded_state, bucket = self._resolve_band_declaration(spec, validated)
             raw_value = computation.values[spec.key]
             value = None if raw_value is None else round(raw_value, spec.precision)
@@ -191,6 +196,20 @@ class BaseCalculator(ABC, Generic[I]):
             warnings=[*computation.warnings, *self._no_bands_warnings(unbanded)],
         )
 
+    def measures_for(self, validated: I) -> tuple[MeasureSpec, ...]:
+        """The measures this call emits; the default is the declared tuple.
+
+        Some calculators key measure names on a selected horizon
+        (`hf_hosp_or_death_free_survival_<years>`) or own a family that exists only
+        for a call that asked for it (the `_on_proposed_regimen` twins). Those sets
+        are resolved from the validated input, exactly as `headline` already is —
+        call-dependence is an accepted shape in this contract, not a new idea. The
+        key-set assertion, the build loop and the standing-warning grouping all
+        work from this resolved tuple, so `measures` remains the declaration and
+        `measures_for` is what one call emits.
+        """
+        return self.measures
+
     @abstractmethod
     def _compute(self, p: I) -> Computation:
         """Run the model and return its raw values.
@@ -200,14 +219,16 @@ class BaseCalculator(ABC, Generic[I]):
         """
         ...
 
-    def _check_measure_keys(self, computation: Computation) -> None:
-        """Assert `set(values) == {m.key for m in self.measures}` (design §10.2).
+    def _check_measure_keys(
+        self, computation: Computation, specs: tuple[MeasureSpec, ...]
+    ) -> None:
+        """Assert `set(values) == {m.key for m in measures_for(validated)}` (§10.2).
 
         Both directions are named in one error: a dropped measure would silently
         shrink the contract, and an invented one would be unreachable by a caller
         reading the declared schema.
         """
-        declared = {spec.key for spec in self.measures}
+        declared = {spec.key for spec in specs}
         produced = set(computation.values)
         missing = sorted(declared - produced)
         extra = sorted(produced - declared)

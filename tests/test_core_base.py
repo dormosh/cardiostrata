@@ -596,6 +596,99 @@ def test_computation_assumptions_and_warnings_carry_through():
 
 
 # ---------------------------------------------------------------------------
+# Per-call measure sets: the `measures_for` hook (Task 11 ruling)
+# ---------------------------------------------------------------------------
+
+
+def test_measures_for_defaults_to_the_declared_tuple(dummy: DummyCalculator):
+    assert dummy.measures_for(DummyInput(age=50)) is DummyCalculator.measures
+
+
+def test_a_per_call_measure_set_drives_the_key_set_check():
+    """The key-set assertion compares against the RESOLVED set, not the class tuple.
+
+    `life_hf` declares `_on_proposed_regimen` twins that only exist for a call that
+    supplied a proposal: for every other call those keys are absent from
+    `measures_for`, and `_compute` correctly omits their values. A check against
+    the class attribute would raise on the honest call.
+    """
+
+    class HorizonKeyedCalculator(DummyCalculator):
+        base_specs = (
+            measure_spec("risk_percent", label="Risk percent", bands=AGE_LADDER),
+        )
+        twin_spec = measure_spec("risk_percent_twin", label="Risk percent twin")
+        measures = base_specs + (twin_spec,)
+        headline = "risk_percent"
+
+        def measures_for(self, p: DummyInput):
+            return self.base_specs if p.age < 50 else self.measures
+
+        def _compute(self, p: DummyInput) -> Computation:
+            values = {"risk_percent": 4.5678}
+            if p.age >= 50:
+                values["risk_percent_twin"] = 1.0
+            return Computation(values=values)
+
+    under = HorizonKeyedCalculator().calculate({"age": 49})
+    assert [m.key for m in under.scores] == ["risk_percent"]
+    at_50 = HorizonKeyedCalculator().calculate({"age": 50})
+    assert [m.key for m in at_50.scores] == ["risk_percent", "risk_percent_twin"]
+
+
+def test_a_resolved_set_that_omits_a_produced_value_still_raises():
+    """The hook is not an escape hatch: extra values are still named and rejected."""
+
+    class StaleCalculator(DummyCalculator):
+        measures = (measure_spec("alpha"), measure_spec("beta"))
+        headline = "alpha"
+
+        def measures_for(self, p: DummyInput):
+            return (self.measures[0],)
+
+        def _compute(self, p: DummyInput) -> Computation:
+            return Computation(values={"alpha": 1.0, "beta": 2.0})
+
+    with pytest.raises(ValueError) as excinfo:
+        StaleCalculator().calculate({"age": 50})
+    assert "beta" in str(excinfo.value)
+
+
+def test_a_standing_warning_covers_only_the_measures_this_call_emits():
+    """Invariant 12's grouping runs on the resolved set (design §6.6)."""
+
+    class ConditionalUnbandedCalculator(DummyCalculator):
+        measures = (
+            measure_spec("risk_percent", label="Risk percent", bands=AGE_LADDER),
+            measure_spec(
+                "unbanded_risk",
+                label="Unbanded risk",
+                horizon="5y",
+                precision=1,
+                bands=NoBandsPublished(reason=UNBANDED_REASON),
+            ),
+        )
+        headline = "risk_percent"
+
+        def measures_for(self, p: DummyInput):
+            return (
+                (self.measures[0],) if p.age < 50 else self.measures
+            )
+
+        def _compute(self, p: DummyInput) -> Computation:
+            values = {"risk_percent": 4.5678}
+            if p.age >= 50:
+                values["unbanded_risk"] = 12.345
+            return Computation(values=values)
+
+    under = ConditionalUnbandedCalculator().calculate({"age": 49})
+    assert under.warnings == []
+    at_50 = ConditionalUnbandedCalculator().calculate({"age": 50})
+    assert [w.code for w in at_50.warnings] == ["no_published_risk_categories"]
+    assert "unbanded_risk" in at_50.warnings[0].message
+
+
+# ---------------------------------------------------------------------------
 # Input validation is the base's first step
 # ---------------------------------------------------------------------------
 

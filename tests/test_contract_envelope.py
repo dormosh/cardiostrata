@@ -79,7 +79,14 @@ class Case(NamedTuple):
     result: RiskResult
 
     def specs(self) -> dict[str, MeasureSpec]:
-        return {spec.key: spec for spec in self.calculator.measures}
+        """The measures THIS call emits, via the `measures_for` hook.
+
+        Not the class attribute: `life_hf`, `life_preserved` and `smart2_hf` key
+        some measure names on the selected horizon and add a counterfactual family
+        only when the caller supplied one, so the per-call set is what the emitted
+        `scores[]` must be checked against.
+        """
+        return {spec.key: spec for spec in self.calculator.measures_for(self.validated)}
 
 
 def calculator_for(calc_id: str) -> BaseCalculator:
@@ -304,7 +311,7 @@ def test_9_no_foreign_slug_or_action_text(case: Case):
     specs = case.specs()
     all_slugs: set[str] = set()
     all_actions: set[str] = set()
-    for spec in case.calculator.measures:
+    for spec in specs.values():
         for _, ladder in _declared_ladders(spec):
             all_slugs.update(band.slug for band in ladder.bands)
         all_actions.update(action.action for action in spec.actions or [])
@@ -387,9 +394,9 @@ def test_12_standing_warnings_are_one_per_reason_naming_exactly_their_own_keys(c
     named anywhere. The reason text is stripped before the key scan so a reason that
     happens to quote a measure key cannot be mistaken for a naming of it.
     """
-    declared_keys = [spec.key for spec in case.calculator.measures]
+    declared_keys = list(case.specs())
     expected: dict[str, list[str]] = {}
-    for spec in case.calculator.measures:
+    for spec in case.calculator.measures_for(case.validated):
         state = _resolved_state(spec, case.validated)
         if isinstance(state, NoBandsPublished):
             expected.setdefault(state.reason, []).append(spec.key)
@@ -419,8 +426,8 @@ def test_12_standing_warnings_are_one_per_reason_naming_exactly_their_own_keys(c
 # Invariant 14: the value set matches the declared measure set
 # ---------------------------------------------------------------------------
 
-def test_14_scores_cover_the_declared_measures_exactly(case: Case):
-    declared = {spec.key for spec in case.calculator.measures}
+def test_14_scores_cover_the_measures_this_call_emits(case: Case):
+    declared = set(case.specs())
     emitted = [measure.key for measure in case.result.scores]
     assert set(emitted) == declared
     assert len(emitted) == len(declared)
@@ -474,24 +481,38 @@ def _sorted_rungs(ladder: BandLadder):
 
 
 def _edges() -> list[Edge]:
+    """Every declared edge, enumerated per sample input through `measures_for`.
+
+    A per-call enumeration, not a walk of the class attribute: for the three
+    calculators with horizon-keyed measures the class tuple is only one call's
+    set. Every measure those calculators can emit is `NoBandsPublished` or
+    `NOT_APPLICABLE`, so the enumeration contributes no edges and the harness
+    stays exactly as strong for every calculator that does declare ladders.
+    """
     edges: list[Edge] = []
+    seen: set[str] = set()
     for calc_id in MIGRATED_IDS:
-        for spec in calculator_for(calc_id).measures:
-            for label, ladder in _declared_ladders(spec):
-                rungs = _sorted_rungs(ladder)
-                # Rung 0 is the open bottom; every other rung states a floor to probe.
-                edges.extend(
-                    Edge(
-                        calc_id=calc_id,
-                        measure_key=spec.key,
-                        ladder_label=label,
-                        ladder=ladder,
-                        index=index,
-                        precision=spec.precision,
-                        step=10.0 ** -spec.precision,
-                    )
-                    for index in range(1, len(rungs))
-                )
+        calculator = calculator_for(calc_id)
+        for sample in SAMPLE_INPUTS.get(calc_id, []):
+            validated = calculator.get_input_model().model_validate(sample)
+            for spec in calculator.measures_for(validated):
+                for label, ladder in _declared_ladders(spec):
+                    rungs = _sorted_rungs(ladder)
+                    # Rung 0 is the open bottom; every other rung states a floor to probe.
+                    for index in range(1, len(rungs)):
+                        edge = Edge(
+                            calc_id=calc_id,
+                            measure_key=spec.key,
+                            ladder_label=label,
+                            ladder=ladder,
+                            index=index,
+                            precision=spec.precision,
+                            step=10.0 ** -spec.precision,
+                        )
+                        if edge.case_id() in seen:
+                            continue
+                        seen.add(edge.case_id())
+                        edges.append(edge)
     return edges
 
 

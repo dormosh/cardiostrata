@@ -31,6 +31,28 @@ WARNING_CODES: frozenset[str] = frozenset(
         "clinician_override",
         "guideline_gap",
         "value_not_available",
+        # A predictor sits outside the range where the published model shape is
+        # trustworthy (LIFE-HF LVEF/NT-proBNP turnover, eGFR below the derivation
+        # cohort); the message names the predictor and the source's own caveat.
+        "extrapolated_predictor",
+        # An independent validation found the model misestimates risk for this
+        # input profile (LIFE-HF: GUIDE-IT underprediction in North America).
+        "external_validation_gap",
+        # The estimate is the trial-population one because the caller asked for
+        # it by setting a trial-context flag (LIFE-HF `trial_context`).
+        "trial_population_estimate",
+        # The therapy state differs from the model's assumed background, so a
+        # hazard-ratio adjustment was applied to the risk functions (LIFE-HF).
+        "regimen_adjustment_applied",
+        # A lifetable interval ran out of event-free survival and was clamped, so
+        # longer horizons return the same value (LIFE-HF saturation).
+        "lifetable_interval_clamped",
+        # A median event-free/overall-survival age never crosses 50% inside the
+        # published age range, so the ceiling value is reported (LIFE-HF).
+        "median_age_censored",
+        # How the counterfactual (proposed-regimen) measures were produced, and
+        # why their hazard ratios are illustrative (LIFE-HF Table S7).
+        "counterfactual_method",
         # The calculator has no ESC guideline anchor; primary_publication carries the source.
         "no_esc_anchor",
     }

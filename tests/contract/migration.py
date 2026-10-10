@@ -21,7 +21,13 @@ Every invariant runs over every sample.
 
 from typing import Any
 
-MIGRATED_IDS: list[str] = ["score2", "geneva", "grace2", "prevent_cvd_base10y"]
+MIGRATED_IDS: list[str] = [
+    "score2",
+    "geneva",
+    "grace2",
+    "prevent_cvd_base10y",
+    "life_hf",
+]
 
 SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
     "score2": [
@@ -190,6 +196,46 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "egfr": 90,
             "bmi": 35,
             "chol_unit": "mmol/l",
+        },
+    ],
+    "life_hf": [
+        # Figure S13 exemplar patient B at the pinned 2-year horizon, the input
+        # `tests/test_life_hf.py::TestFigureS13Exemplars` pins to published
+        # goldens (36.5% composite 2-year risk, 68.8% at 5 years, median
+        # event-free age 75.0). Exercises the 29-measure default set, the single
+        # standing warning naming 22 unbanded keys, and the NOT_APPLICABLE
+        # survival / hazard-ratio family.
+        {
+            "age": 72, "sex": "male", "nyha_class": "iii",
+            "prior_hf_hospitalization": True, "diabetes": False,
+            "extracardiac_vascular_disease": False, "lvef": 30,
+            "systolic_bp": 120, "ntprobnp": 3500, "egfr": 60,
+            "region": "western_europe", "years": 2,
+        },
+        # The null-triggering sample (migration-guard rule for `life_hf`): an
+        # elderly patient whose 10-year horizons run past the lifetable's age-95
+        # ceiling, so `hf_hosp_or_death_risk_10y` and `all_cause_death_risk_10y`
+        # are null with their declared reason while the selected 2-year horizon
+        # stays inside the table.
+        {
+            "age": 90, "sex": "male", "nyha_class": "iii",
+            "prior_hf_hospitalization": True, "diabetes": False,
+            "extracardiac_vascular_disease": False, "lvef": 30,
+            "systolic_bp": 120, "ntprobnp": 3500, "egfr": 60,
+            "region": "western_europe", "years": 2,
+        },
+        # Patient B with the quadruple-therapy proposal the exemplar tests pin:
+        # the 31-member `_on_proposed_regimen` family joins the response (60
+        # measures, one standing warning naming 44 unbanded keys), plus the
+        # `counterfactual_method` warnings and the two benefit measures.
+        {
+            "age": 72, "sex": "male", "nyha_class": "iii",
+            "prior_hf_hospitalization": True, "diabetes": False,
+            "extracardiac_vascular_disease": False, "lvef": 30,
+            "systolic_bp": 120, "ntprobnp": 3500, "egfr": 60,
+            "region": "western_europe", "years": 2,
+            "proposed_raas_therapy": "arni",
+            "proposed_add_on_therapies": ["mra", "sglt2_inhibitor"],
         },
     ],
 }
