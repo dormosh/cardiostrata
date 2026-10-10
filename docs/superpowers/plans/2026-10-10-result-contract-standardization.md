@@ -366,7 +366,7 @@ For each task run the **Standard Migration Steps** cycle. The paragraphs below s
 
 **Files:** `cardioriskmcp/calculators/pah_risk_3strata.py`, `cardioriskmcp/calculators/pah_risk_4strata.py`, `tests/test_pah_risk_3strata.py`, `tests/test_pah_risk_4strata.py`
 **Measures (both):** `mean_stratum_grade` (headline), `estimated_1y_mortality_pct`.
-**Specifics:** delete **both** `_get_risk_level` and `_risk_level_from_mean` from each module — one `BandLadder` per measure replaces four functions across the pair. The 3-strata mortality ladder is `[5.0, 20.0]` percent; the 4-strata ladder is `[1.5, 2.5, 3.5]` on the points measure. `pah_4strata` keeps the raw mean in `audit.mean_score` at 2 dp and the rounded integer as the measure value. `intermediate_substratum`, `total_points`, `variables_used`, `variable_grades` move to audit.
+**Specifics:** delete **both** `_get_risk_level` and `_risk_level_from_mean` from each module — one `BandLadder` per measure replaces four functions across the pair. The 3-strata mortality ladder is `[5.0, 20.0]` percent. `pah_4strata`'s points ladder is on the **integer** grid — floors `2 / 3 / 4`, not `1.5 / 2.5 / 3.5` — because the value being banded is the rounded integer mean at precision 0; mean 1.5–2.49 rounds to 2 and is `intermediate_low`, 2.5–3.49 rounds to 3 and is `intermediate_high`, ≥3.5 rounds to 4 and is `high`, and <1.5 rounds to 1 and is `low`. Behaviour is identical to today; the declaration is now on-grid, which is what makes Task 5's generated boundary test meaningful for it. `pah_4strata` keeps the raw mean in `audit.mean_score` at 2 dp and the rounded integer as the measure value. `intermediate_substratum`, `total_points`, `variables_used`, `variable_grades` move to audit.
 
 ### Task 16: `rcri`
 
@@ -472,7 +472,7 @@ Same cycle as **Standard Migration Steps**. Each task below lists only what diff
 
 - [ ] **Step 2: Verify failure.**
 
-- [ ] **Step 3: Implement.** `gender` → `sex` with `normalize_sex`. Add `json_schema_extra={"units": ...}` to fields whose description states a unit; do not rename any other field (spec §12 defers that).
+- [ ] **Step 3: Implement.** `gender` → `sex` with `normalize_sex`. Add `json_schema_extra={"units": ...}` to fields whose description states a unit; do not rename any other field (spec §12 defers that). Also delete the now-dead `score_unit` property overrides from all 33 calculator modules — the per-measure `unit` on `MeasureSpec` replaced them, and leaving 33 stale overrides that must agree with a declaration they no longer feed is exactly the drift this plan removes. `BaseCalculator.score_unit` itself goes in the same commit.
 
 - [ ] **Step 4: Verify pass.**
 
@@ -498,7 +498,7 @@ Same cycle as **Standard Migration Steps**. Each task below lists only what diff
 
 **Files:** `tests/contract/migration.py`, `tests/test_contract_envelope.py`, `tests/test_registry.py`, `README.md`, `missing.md`, `docs/adr/0004-result-envelope-assembled-by-base-class.md`, `docs/adr/0002-calculator-result-subclasses.md`
 
-- [ ] **Step 1: Delete** `tests/contract/migration.py` and re-parametrize `tests/test_contract_envelope.py` over the full registry.
+- [ ] **Step 1: Delete** `tests/contract/migration.py`, delete the `calculator_for` **path-loading** helper from `tests/test_contract_envelope.py` and re-parametrise the suite over the real registry. The path-load exists only because importing any calculator submodule runs `calculators/__init__.py`, which re-exports all 33 — during migration that is an `ImportError` naming the deleted `CalculatorResult`. Once every calculator is migrated, normal import works and the device must go, or it silently hides a future relative import in a calculator module.
 
 - [ ] **Step 2: Run the full suite.** `pytest -q` → zero failures, and the contract suite now covers 33 ids.
 
@@ -517,6 +517,8 @@ Same cycle as **Standard Migration Steps**. Each task below lists only what diff
 Values an implementer cannot invent. Ladders are `(slug, at_least)` in ascending `at_least`; the lowest band's `at_least` is `None`. All points measures are `unit="points"`, `direction="higher_is_worse"` and `horizon="not_time_indexed"` unless the row says otherwise. Percent measures are `unit="percent"`, `direction="higher_is_worse"`, `precision=2` unless stated.
 
 **Legend for the ladder column.** `NO_BANDS_PUBLISHED` means declare `NoBandsPublished(reason)` — write that calculator's own reason, taken from the prose already in its module docstring; the base emits the warning. `NOT_APPLICABLE` is the singleton and needs no reason.
+
+**A ladder is always stated on the grid of the value it bands.** Floors must be reachable values of that measure at its declared precision, or Task 5's generated boundary test will step past them. `pah_risk_4strata` is the case that proves the rule: its guideline quotes mean-score bands at 1.5 / 2.5 / 3.5, but the measure value is the *rounded integer* mean at precision 0, so the floors are declared `2 / 3 / 4` — behaviourally identical, and on-grid.
 
 | Calculator | Measure key | horizon | precision | ladder |
 |---|---|---|---|---|
@@ -541,7 +543,7 @@ Values an implementer cannot invent. Ladders are `(slug, at_least)` in ascending
 | `lqts_diagnostic_score` | `lqts_diagnostic_points` | — | 1 | `low`/None · `intermediate`/1.5 · `high`/3.5 |
 | `pah_risk_3strata` | `mean_stratum_grade` | `1y` | 2 | `low`/None · `intermediate`/1.5 · `high`/2.5 |
 | `pah_risk_3strata` | `estimated_1y_mortality_pct` | `1y` | 1 | `low`/None · `intermediate`/5.0 · `high`/20.0 |
-| `pah_risk_4strata` | `mean_stratum_grade` | `1y` | 0 | `low`/None · `intermediate_low`/1.5 · `intermediate_high`/2.5 · `high`/3.5 |
+| `pah_risk_4strata` | `mean_stratum_grade` | `1y` | 0 | `low`/None · `intermediate_low`/2 · `intermediate_high`/3 · `high`/4 — integer grid; the guideline's 1.5/2.5/3.5 mean-bands round to these |
 | `pah_risk_4strata` | `estimated_1y_mortality_pct` | `1y` | 1 | `low`/None · `intermediate_low`/2.0 · `intermediate_high`/9.0 · `high`/20.0 |
 | `pesi` | `pesi_points` | `30d` | 0 | `very_low`/None · `low`/66 · `moderate`/86 · `high`/106 · `very_high`/126 |
 | `pln_risk` | `arrhythmic_event_risk_5y` | `5y` | 2 | `low`/None · `intermediate`/5.0 · `high`/15.01 |

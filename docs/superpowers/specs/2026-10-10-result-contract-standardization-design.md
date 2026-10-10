@@ -260,6 +260,8 @@ class Action(BaseModel):
 
 Required on the `headline` measure and on any measure whose band state is `ladder` or `no_bands_published`. Omitted for `NOT_APPLICABLE` measures with no actions — a sentence for `treatment_hazard_ratio` would restate label and value and burn tokens.
 
+A `NOT_APPLICABLE` measure that **does** declare actions gets an interpretation: the `ladder` template with the band clause dropped. No calculator in the corpus hits this today, but the generator must have no undefined branch — an unused rule is safer than a branch whose behaviour each caller guesses at.
+
 ### 8.2 One generator in `core/`
 
 No calculator writes its own sentence; there is no API for it.
@@ -270,6 +272,9 @@ ladder:
 
 no_bands_published:
   "<label>: <value><unit>. No published risk categories — do not categorise."
+
+not_applicable with actions:
+  "<label>: <value><unit>[. <action clause>]"
 
 value is null:
   "<label>: not available — <reason>."
