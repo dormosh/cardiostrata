@@ -6,14 +6,14 @@
 
 **Architecture:** `core/` owns the contract and the assembly. Calculators stop constructing results and instead declare `MeasureSpec`s (including bands and actions as data) and return a `Computation` of raw values; `BaseCalculator` resolves bands, generates interpretation, applies precision and validates the envelope. This is the load-bearing move: 33 modules each building their own result is why the corpus drifted, and ADR-0003 requires shared behaviour to live in `core/`, not in a calculator helper module.
 
-**Tech Stack:** Python 3.10+, Pydantic v2, pytest, FastMCP 3.
+**Tech Stack:** Python 3.12+, Pydantic v2, pytest, FastMCP 3.
 
 **Spec:** `docs/superpowers/specs/2026-10-10-result-contract-standardization-design.md`
 **Evidence base:** `docs/audit/result-contract-2026-10.md`
 
 ## Global Constraints
 
-- Python `>=3.10`; dependencies stay `fastmcp>=3.0.0`, `pydantic>=2.0.0`, `pytest>=7.0.0`. No new dependencies.
+- Python `>=3.12`; dependencies stay `fastmcp>=3.0.0`, `pydantic>=2.0.0`, `pytest>=7.0.0`. No new dependencies.
 - **Arithmetic is untouched; band assignment is not.** Every coefficient, cut-off and expression in every calculator module stays byte-for-byte, and every ladder floor still matches its guideline table. But the base rounds before it bands, and several pre-migration calculators banded the unrounded value while displaying the rounded one — so a payload could read `value: 7.5, thresholds: [2.5, 7.5], band: "high"`, contradicting its own source. Correcting that moves bands for a small fraction of inputs: ~0.07% on `score2`, all upward (spec §6.3.1). `euroscore_ii` moves **downward**; `grace2` does not move at all, because it already rounded before banding. Which way any given calculator moves is measured by its own sweep, not asserted here. This is a correction, not a regression, and it must be reported, never buried.
 - **No shared helper modules under `calculators/`, and no cross-calculator imports** (ADR-0003). A calculator module imports from `cardioriskmcp.core.*` and the standard library only.
 - All measure keys, band slugs, action sources and warning codes are `snake_case`.
