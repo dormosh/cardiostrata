@@ -589,12 +589,60 @@ def test_no_bands_published_template_states_the_value_and_the_prohibition():
 
 
 def test_a_null_band_triple_is_read_as_no_bands_published():
-    """The generator has no band-state parameter, so it can only tell "ladder"
-    from "no ladder": a `NOT_APPLICABLE` measure must be skipped by the base
-    (design §8.1) rather than routed here."""
+    """Without the `not_applicable` flag a null band triple is the unbanded template.
+
+    The generator cannot tell the two null-band states apart from the measure alone,
+    so the base passes the flag for `NOT_APPLICABLE`, and skips this call entirely for
+    a not-applicable measure that declares no actions (design §8.1).
+    """
     assert generate_interpretation(unbanded_measure(unit="ratio", value=0.85), None) == (
         "10-year risk of heart failure: 0.85. No published risk categories — do not categorise."
     )
+
+
+# --------------------------------------------------------------------------
+# design §8.2 template 4 — not applicable, with declared actions
+# --------------------------------------------------------------------------
+
+def _not_applicable_ratio(value: float, action_threshold: float) -> Measure:
+    """A synthetic `NOT_APPLICABLE` measure carrying one declared action.
+
+    No calculator in the corpus declares an action on a not-applicable measure yet, so
+    the case is pinned on synthetic data with synthetic copy: inventing clinical text
+    to make a test pass is what the plan's Review Focus 4 rule exists to prevent.
+    """
+    return unbanded_measure(
+        key="treatment_hazard_ratio",
+        label="Hazard ratio",
+        unit="ratio",
+        direction="higher_is_better",
+        horizon="not_time_indexed",
+        value=value,
+        actions=[declared_action(action_threshold, "reconsider the regimen")],
+    )
+
+
+def test_a_not_applicable_measure_with_a_crossed_action_keeps_the_action_clause():
+    """The band clause needs a band; the action clause does not (design §8.1)."""
+    assert generate_interpretation(
+        _not_applicable_ratio(value=1.4, action_threshold=1.0), None, not_applicable=True
+    ) == "Hazard ratio: 1.4. reconsider the regimen."
+
+
+def test_a_not_applicable_measure_with_an_uncrossed_action_states_the_value_only():
+    assert generate_interpretation(
+        _not_applicable_ratio(value=0.8, action_threshold=1.0), None, not_applicable=True
+    ) == "Hazard ratio: 0.8."
+
+
+def test_the_not_applicable_flag_emits_neither_the_prohibition_nor_a_proximity_clause():
+    """Only the band clause is dropped: no `No published risk categories` sentence,
+    and no proximity clause, because a measure with no thresholds has no edges."""
+    sentence = generate_interpretation(
+        _not_applicable_ratio(value=1.4, action_threshold=1.0), None, not_applicable=True
+    )
+    assert "No published risk categories" not in sentence
+    assert "sits just" not in sentence
 
 
 # --------------------------------------------------------------------------

@@ -14,31 +14,37 @@ a closed vocabulary.
 
 Design §17.3's boundary tests are generated from the declarations: every
 `BandLadder` a migrated calculator declares is walked rung by rung and probed at
-`at_least`, one grid step below it and one grid step above it, where the grid step
-is `10 ** -precision` (design §6.3). That covers all ~60 band edges from the
-declarations alone, so no migration task writes them by hand.
+`at_least` and at the neighbouring points of that measure's own precision grid,
+`10 ** -precision` (design §6.3). The above-floor probe is skipped where the next
+rung's floor is already the next grid point, because no value exists between the two
+floors; a floor that is not on its measure's grid is reported as the declaration
+error it is. That covers all ~60 band edges from the declarations alone, so no
+migration task writes them by hand.
 
-The harness imports each calculator module by id rather than going through
-`CalculatorRegistry`, because the registry instantiates all 33 calculators and the
-unmigrated ones are abstract until their own task runs. Task 30 replaces this with
-registry discovery.
+The harness loads each calculator module by path instead of going through
+`CalculatorRegistry`, which instantiates all 33 calculators and cannot work while the
+unmigrated ones are abstract. Path loading also avoids the `calculators` package
+`__init__`, whose 33 unmigrated imports would make this file uncollectable until Task
+30. Task 30 replaces this with registry discovery.
 """
 
-import importlib
+import importlib.util
 import inspect
 import math
 import re
+import sys
+from pathlib import Path
 from typing import Any, NamedTuple
 
 import pytest
 
+import cardioriskmcp
 from cardioriskmcp.core.base import BaseCalculator
 from cardioriskmcp.core.declaration import (
     BandLadder,
     ByInput,
     MeasureSpec,
     NoBandsPublished,
-    NotApplicable,
 )
 from cardioriskmcp.core.envelope import HORIZON_PATTERN, AssumptionKind, Measure, RiskResult
 from cardioriskmcp.core.resolution import resolve_band
@@ -48,6 +54,11 @@ from tests.contract.migration import MIGRATED_IDS, SAMPLE_INPUTS
 # The two strings the contract replaces with a null band triple plus a warning
 # (design §6.6); neither may appear anywhere in an emitted result.
 _SENTINEL_BAND_STRINGS = ("Not available", "Not applicable")
+
+# The standing warning the base emits from a `NoBandsPublished` declaration (§6.6).
+# Spelled here rather than imported from `core/base.py` so invariant 12 checks the
+# contract string, not the constant a refactor could rename.
+_STANDING_WARNING_CODE = "no_published_risk_categories"
 
 # design §9.1: `AssumptionKind` is a closed Literal, so a calculator cannot invent
 # one; reading the members back keeps this check honest if the Literal grows.
@@ -72,8 +83,36 @@ class Case(NamedTuple):
 
 
 def calculator_for(calc_id: str) -> BaseCalculator:
-    """Instantiate the calculator class declared by `cardioriskmcp/calculators/<id>.py`."""
-    module = importlib.import_module(f"cardioriskmcp.calculators.{calc_id}")
+    """Instantiate the calculator class declared by `cardioriskmcp/calculators/<id>.py`.
+
+    MIGRATION-ONLY DEVICE, deleted by Task 30 when this file re-parametrizes over the
+    registry.
+
+    The module is loaded by path, never by `importlib.import_module`: importing
+    `cardioriskmcp.calculators.<id>` executes the package `__init__`, which re-exports
+    all 33 calculators, and until Task 30 the unmigrated ones still name the deleted
+    `CalculatorResult`. That would make this whole file an ImportError as soon as
+    `MIGRATED_IDS` gains its first entry. Path loading bypasses the package `__init__`
+    for the duration of the migration, which is what lets the harness cover one
+    migrated calculator while the rest of the corpus is red.
+
+    Known failure mode: a module loaded by path cannot use a relative import, because
+    it has no resolved parent package. All 33 calculator modules import from
+    `cardioriskmcp.core.*` absolutely (plan Global Constraints), so this is safe today;
+    if a calculator ever switches to a relative import, the failure surfaces here as an
+    `ImportError: attempted relative import with no known parent package`, and the fix
+    is the absolute import, not this helper.
+    """
+    module_name = f"cardioriskmcp.calculators.{calc_id}"
+    module = sys.modules.get(module_name)
+    if module is None:
+        path = Path(cardioriskmcp.__file__).parent / "calculators" / f"{calc_id}.py"
+        if not path.exists():
+            raise LookupError(f"no calculator module at {path}")
+        spec = importlib.util.spec_from_file_location(module_name, path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[module_name] = module
+        spec.loader.exec_module(module)
     for _, member in inspect.getmembers(module, inspect.isclass):
         if member.__module__ != module.__name__:
             continue
@@ -85,26 +124,26 @@ def calculator_for(calc_id: str) -> BaseCalculator:
     raise LookupError(f"no concrete BaseCalculator subclass in cardioriskmcp.calculators.{calc_id}")
 
 
-def _cases() -> list[Case]:
-    cases: list[Case] = []
-    for calc_id in MIGRATED_IDS:
-        calculator = calculator_for(calc_id)
-        for sample in SAMPLE_INPUTS[calc_id]:
-            validated = calculator.get_input_model().model_validate(sample)
-            cases.append(Case(calculator, sample, validated, calculator.calculate(sample)))
-    return cases
-
-
-_CASE_IDS = [
-    f"{calc_id}[{index}]"
+# `(id, index, sample)` triples, not assembled cases: the result is built inside the
+# fixture so one migrated calculator whose assembly crashes fails its own cases
+# rather than becoming a collection error for the whole file, which would hide every
+# other migrated calculator's contract results and blur the per-calculator gate.
+_CASE_PARAMS = [
+    (calc_id, index, sample)
     for calc_id in MIGRATED_IDS
-    for index in range(len(SAMPLE_INPUTS[calc_id]))
+    for index, sample in enumerate(SAMPLE_INPUTS.get(calc_id, []))
 ]
 
 
-@pytest.fixture(params=_cases(), ids=_CASE_IDS)
+@pytest.fixture(
+    params=_CASE_PARAMS,
+    ids=[f"{calc_id}[{index}]" for calc_id, index, _ in _CASE_PARAMS],
+)
 def case(request) -> Case:
-    return request.param
+    calc_id, _, sample = request.param
+    calculator = calculator_for(calc_id)
+    validated = calculator.get_input_model().model_validate(sample)
+    return Case(calculator, sample, validated, calculator.calculate(sample))
 
 
 def _resolved_state(spec: MeasureSpec, validated: Any) -> BandLadder | NoBandsPublished:
@@ -266,7 +305,7 @@ def test_9_no_foreign_slug_or_action_text(case: Case):
     all_slugs: set[str] = set()
     all_actions: set[str] = set()
     for spec in case.calculator.measures:
-        for _, ladder in _declared_ladders(case.calculator.name, spec):
+        for _, ladder in _declared_ladders(spec):
             all_slugs.update(band.slug for band in ladder.bands)
         all_actions.update(action.action for action in spec.actions or [])
 
@@ -318,26 +357,62 @@ def test_13_every_assumption_is_well_formed_and_from_the_closed_vocabulary(case:
 
 
 # ---------------------------------------------------------------------------
-# Invariant 12: unbanded measures warn, banded and not-applicable measures do not
+# Invariant 12: one standing warning per distinct reason, naming exactly the
+# unbanded keys that share it; banded and not-applicable keys are named nowhere
 # ---------------------------------------------------------------------------
 
-def test_12_every_unbanded_measure_key_appears_in_a_standing_warning(case: Case):
-    warning_text = " ".join(
-        warning.message
-        for warning in case.result.warnings
-        if warning.code == "no_published_risk_categories"
+def _keys_named_in(message: str, keys: list[str]) -> list[str]:
+    """Which declared keys this warning message names, in declaration order.
+
+    A plain substring test has a provable false negative: `hf_hosp_or_death_risk_1y`
+    is a prefix of `hf_hosp_or_death_risk_1y_on_proposed_regimen` (design §13), so
+    dropping the shorter key would still look like it was named. Keys are snake_case,
+    so the neighbours that make a match a prefix rather than a naming are `_`, a digit
+    or a letter.
+    """
+    return [
+        key
+        for key in keys
+        if re.search(rf"(?<![a-z0-9_]){re.escape(key)}(?![a-z0-9_])", message) is not None
+    ]
+
+
+def test_12_standing_warnings_are_one_per_reason_naming_exactly_their_own_keys(case: Case):
+    """§17.2(12) in its deduped form, not its presence form.
+
+    "Every unbanded key appears in at least one warning" also passes when the base
+    emits one warning per key, which design §6.6 forbids. What the corpus has to
+    guarantee is the exact shape: one warning per distinct reason string, naming
+    exactly the keys that share that reason, and no banded or not-applicable key
+    named anywhere. The reason text is stripped before the key scan so a reason that
+    happens to quote a measure key cannot be mistaken for a naming of it.
+    """
+    declared_keys = [spec.key for spec in case.calculator.measures]
+    expected: dict[str, list[str]] = {}
+    for spec in case.calculator.measures:
+        state = _resolved_state(spec, case.validated)
+        if isinstance(state, NoBandsPublished):
+            expected.setdefault(state.reason, []).append(spec.key)
+
+    emitted = [w for w in case.result.warnings if w.code == _STANDING_WARNING_CODE]
+    assert len(emitted) == len(expected), (
+        f"{len(emitted)} standing warning(s) for {len(expected)} distinct reason(s): "
+        f"{[w.message for w in emitted]}"
     )
-    specs = case.specs()
-    for measure in case.result.scores:
-        spec = specs[measure.key]
-        unbanded = isinstance(_resolved_state(spec, case.validated), NoBandsPublished)
-        if unbanded:
-            assert spec.key in warning_text, f"{spec.key} is unbanded but never warned"
-        else:
-            assert spec.key not in warning_text, (
-                f"{spec.key} is {'not applicable' if isinstance(spec.bands, NotApplicable) else 'banded'}"
-                " but a standing warning names it"
-            )
+    for warning in emitted:
+        candidates = [
+            reason
+            for reason, keys in expected.items()
+            if reason in warning.message
+            and sorted(_keys_named_in(warning.message.replace(reason, " "), declared_keys))
+            == sorted(keys)
+        ]
+        assert len(candidates) == 1, (
+            f"warning '{warning.message}' names no reason group exactly; expected "
+            f"reason -> keys: {expected}"
+        )
+        expected.pop(candidates[0])
+    assert not expected, f"no warning names this reason group: {expected}"
 
 
 # ---------------------------------------------------------------------------
@@ -356,20 +431,24 @@ def test_14_scores_cover_the_declared_measures_exactly(case: Case):
 # ---------------------------------------------------------------------------
 
 class Edge(NamedTuple):
-    """One declared band edge, plus the grid step the measure's precision implies."""
+    """One declared band edge, plus the grid its measure's precision implies."""
 
     calc_id: str
     measure_key: str
     ladder_label: str
     ladder: BandLadder
     index: int
+    precision: int
     step: float
 
     def case_id(self) -> str:
         return f"{self.calc_id}:{self.measure_key}:{self.ladder_label}:edge{self.index}"
 
+    def describe(self) -> str:
+        return f"{self.calc_id}.{self.measure_key} {self.ladder_label}"
 
-def _declared_ladders(calc_id: str, spec: MeasureSpec) -> list[tuple[str, BandLadder]]:
+
+def _declared_ladders(spec: MeasureSpec) -> list[tuple[str, BandLadder]]:
     """Every ladder a measure declares, as `(label, ladder)`.
 
     A context-keyed measure contributes one entry per declared bucket, so a
@@ -398,12 +477,19 @@ def _edges() -> list[Edge]:
     edges: list[Edge] = []
     for calc_id in MIGRATED_IDS:
         for spec in calculator_for(calc_id).measures:
-            for label, ladder in _declared_ladders(calc_id, spec):
-                step = 10.0 ** -spec.precision
+            for label, ladder in _declared_ladders(spec):
                 rungs = _sorted_rungs(ladder)
                 # Rung 0 is the open bottom; every other rung states a floor to probe.
                 edges.extend(
-                    Edge(calc_id, spec.key, label, ladder, index, step)
+                    Edge(
+                        calc_id=calc_id,
+                        measure_key=spec.key,
+                        ladder_label=label,
+                        ladder=ladder,
+                        index=index,
+                        precision=spec.precision,
+                        step=10.0 ** -spec.precision,
+                    )
                     for index in range(1, len(rungs))
                 )
     return edges
@@ -413,12 +499,20 @@ def _edges() -> list[Edge]:
 def test_band_edges_are_inclusive_on_the_declared_grid(edge: Edge):
     """`at_least` is an inclusive lower bound on the measure's precision grid.
 
-    Three probes per edge (design §6.3, §17.3): the floor itself takes the higher
-    rung, one grid step below takes the rung under it, and one grid step above
-    stays in the same rung. That is what pins `euroscore_ii`'s `8.0 -> moderate` /
-    `8.01 -> high` and `grace2`'s `3.0 -> intermediate` without a special case, and
-    it is why a threshold finer than the declared precision is a declaration error
-    rather than a skipped probe.
+    Two probes every edge must pass (design §6.3, §17.3): the floor itself takes the
+    higher rung, and the grid point below it takes the rung under it. A third probe at
+    the grid point above stays in the same rung whenever there is one, which is what
+    pins `euroscore_ii`'s `8.0 -> moderate` / `8.01 -> high` and `grace2`'s `3.0 ->
+    intermediate` without a special case. It is skipped, not failed, when the next
+    rung's floor is already that grid point: an integer points ladder such as
+    `cha2ds2_va`'s `low`/`moderate`/`high` at 1 and 2 has no value between those
+    floors, and the next rung's own two probes pin its side of the boundary.
+
+    A floor that is not on its measure's declared grid is a declaration error and is
+    reported as one: the base rounds the value to `precision` before banding, so a
+    finer cut-off can never be reached. The fix that error licenses is restating the
+    threshold on the grid — never changing `precision` to match a published scale
+    (design §6.3) and never moving a clinical boundary (plan Global Constraints).
     """
     rungs = _sorted_rungs(edge.ladder)
     floor = rungs[edge.index].at_least
@@ -426,15 +520,24 @@ def test_band_edges_are_inclusive_on_the_declared_grid(edge: Edge):
     lower_slug = rungs[edge.index - 1].slug
     this_slug = rungs[edge.index].slug
 
-    next_floor = rungs[edge.index + 1].at_least if edge.index + 1 < len(rungs) else None
-    if next_floor is not None and next_floor <= floor + edge.step:
+    if round(floor, edge.precision) != floor:
         pytest.fail(
-            f"{edge.calc_id}.{edge.measure_key} {edge.ladder_label}: thresholds {floor} and "
-            f"{next_floor} are less than one grid step ({edge.step}) apart, so the +step probe "
-            "cannot name an expected rung: the ladder is finer than the measure's declared "
-            "precision, which design §6.3 requires every threshold to be stated on."
+            f"{edge.describe()}: threshold {floor} is not on the {edge.precision} dp grid "
+            f"measure '{edge.measure_key}' declares (precision {edge.precision}), so a value "
+            "rounded to that precision can never land on it. Restate the threshold on the "
+            "grid, or get a ruling on the declaration first (design §6.3)."
         )
 
+    # The probes are the grid neighbours of `floor`, rounded back onto the grid so
+    # binary float drift cannot move a probe across a threshold.
+    below = round(floor - edge.step, edge.precision)
+    above = round(floor + edge.step, edge.precision)
+
     assert resolve_band(floor, edge.ladder)[0] == this_slug
-    assert resolve_band(floor - edge.step, edge.ladder)[0] == lower_slug
-    assert resolve_band(floor + edge.step, edge.ladder)[0] == this_slug
+    assert resolve_band(below, edge.ladder)[0] == lower_slug
+
+    next_floor = rungs[edge.index + 1].at_least if edge.index + 1 < len(rungs) else None
+    if next_floor is not None and above >= next_floor:
+        return
+
+    assert resolve_band(above, edge.ladder)[0] == this_slug

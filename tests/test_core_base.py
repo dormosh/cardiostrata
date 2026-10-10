@@ -11,11 +11,11 @@ The five cases the plan names for Task 5 Step 1 are: a missing measure key, an
 extra measure key, rounding to the declared precision, a `ByInput` ladder
 selecting on the validated input and recording the bucket, and the key-set check
 raising before any result is built. The rest of the file pins the assembly the
-later tasks call by: band triples, action crossing, the three interpretation
+later tasks call by: band triples, action crossing, the four interpretation
 templates (design §8.2), the `no_published_risk_categories` warning the base emits
-from a `NoBandsPublished(reason=...)` declaration, the `null_reason` a measure
-able to return null must declare, and headline resolution from a string or a
-callable.
+from a `NoBandsPublished(reason=...)` declaration and the same code a calculator may
+not write by hand, the `null_reason` a measure able to return null must declare, and
+headline resolution from a string or a callable.
 
 Variants subclass `DummyCalculator` and override only the declaration or the
 values they are about.
@@ -302,7 +302,7 @@ def test_a_by_input_ladder_resolving_to_no_bands_still_records_the_bucket():
 
 
 # ---------------------------------------------------------------------------
-# Band triples, actions and the three interpretation templates (design §6, §7, §8)
+# Band triples, actions and the four interpretation templates (design §6, §7, §8)
 # ---------------------------------------------------------------------------
 
 def test_a_banded_measure_carries_its_resolved_triple(result: RiskResult):
@@ -366,6 +366,42 @@ def test_a_not_applicable_measure_gets_no_interpretation(result: RiskResult):
     assert measure.interpretation is None
 
 
+def test_a_not_applicable_measure_that_declares_actions_gets_the_sentence():
+    """design §8.1 omits the sentence only for a NOT_APPLICABLE measure with no actions.
+
+    A crossed action on a ratio still has to reach the caller, and the template is the
+    ladder one minus the band clause, so nothing here is invented copy. Synthetic on
+    purpose: no Appendix A row declares an action on a not-applicable measure.
+    """
+
+    class RatioWithActionCalculator(DummyCalculator):
+        measures = (
+            measure_spec(
+                "hazard_ratio",
+                label="Hazard ratio",
+                unit="ratio",
+                direction="higher_is_better",
+                horizon="not_time_indexed",
+                precision=4,
+                bands=NOT_APPLICABLE,
+                actions=[
+                    Action(
+                        at_least=1.0,
+                        action="reconsider the regimen",
+                        source="synthetic_node",
+                    )
+                ],
+            ),
+        )
+        headline = "hazard_ratio"
+        computed_values = {"hazard_ratio": 1.4}
+
+    measure = RatioWithActionCalculator().calculate({"age": 50}).scores[0]
+    assert (measure.band, measure.band_scale, measure.band_thresholds) == (None, None, None)
+    assert [action.action for action in measure.actions] == ["reconsider the regimen"]
+    assert measure.interpretation == "Hazard ratio: 1.4. reconsider the regimen."
+
+
 # ---------------------------------------------------------------------------
 # The standing warning the base emits from a NoBandsPublished declaration (§6.6)
 # ---------------------------------------------------------------------------
@@ -413,6 +449,34 @@ def test_one_warning_per_distinct_reason_naming_every_affected_key():
     assert "second_unbanded" in warnings[0].message
     assert "other_unbanded" not in warnings[0].message
     assert "other_unbanded" in warnings[1].message
+
+
+def test_a_calculator_cannot_write_the_base_s_standing_warning_itself():
+    """Plan Global Constraint: a calculator never emits `no_published_risk_categories`.
+
+    `DummyCalculator` declares one `NoBandsPublished` measure, so a hand-written copy
+    of the code would put two standing warnings about `unbanded_risk` in one response.
+    Invariant 12's exact form can see that shape, but the plan's constraint belongs at
+    the mistake rather than in a later suite run. Other codes stay the calculator's
+    channel (see `test_computation_assumptions_and_warnings_carry_through`).
+    """
+
+    class HandwrittenWarningCalculator(DummyCalculator):
+        def _compute(self, p: DummyInput) -> Computation:
+            return Computation(
+                values=dict(self.computed_values),
+                warnings=[
+                    Warning(
+                        code="no_published_risk_categories",
+                        message="No published risk categories exist for unbanded_risk.",
+                    )
+                ],
+            )
+
+    with pytest.raises(ValueError) as excinfo:
+        HandwrittenWarningCalculator().calculate({"age": 50})
+    assert "no_published_risk_categories" in str(excinfo.value)
+    assert "NoBandsPublished" in str(excinfo.value)
 
 
 # ---------------------------------------------------------------------------

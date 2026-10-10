@@ -172,19 +172,27 @@ def _proximity_clause(m: Measure) -> str | None:
         f"the {slug} threshold of {_render(edge)}."
     )
 
-
-def generate_interpretation(m: Measure, reason: str | None) -> str | None:
+def generate_interpretation(
+    m: Measure, reason: str | None, *, not_applicable: bool = False
+) -> str | None:
     """The one sentence a caller may quote about this measure (design §8.2).
 
-    Three templates, selected by what the measure already holds:
+    Four templates: three are selected by what the resolved measure holds, the
+    fourth by the one flag a measure cannot carry in its own fields:
 
     - value is null — `"<label>: not available — <reason>."`, and `reason` is
       mandatory because design §5.4 forbids a null value without a stated cause.
-    - no band triple — `"<label>: <value><unit>. No published risk categories —
-      do not categorise."`
-    - banded — `"<label>: <value><unit> — <band>.", then one sentence for the
+    - no band triple and `not_applicable` false — `"<label>: <value><unit>. No
+      published risk categories — do not categorise."`
+    - banded — `"<label>: <value><unit> — <band>."`, then one sentence for the
       actions the value crossed and one for the proximity trigger, in that order
       and never more.
+    - `not_applicable` true — the banded template with the band clause dropped:
+      `"<label>: <value><unit>[. <action clause>]"`. Design §8.1 omits the sentence
+      only for a `NOT_APPLICABLE` measure that declares no actions, so one that does
+      declare an action must still say so. Nothing here is new prose: label, value,
+      unit and action text are all declared data, and the proximity clause needs
+      edges a not-applicable measure does not have.
 
     The generator reads only the resolved `Measure`: `m.actions` is re-filtered
     against `m.value` so the clause cannot disagree with the number in the same
@@ -195,10 +203,10 @@ def generate_interpretation(m: Measure, reason: str | None) -> str | None:
     any numeral inside them comes from that declaration rather than from here. It
     never reads `m.interpretation`, and it is deterministic (design §8.4(4)).
 
-    `NOT_APPLICABLE` measures cannot be told apart from `NO_BANDS_PUBLISHED` ones
-    here — both arrive as a null band triple — so design §8.1's rule that a
-    hazard ratio or survival complement gets no sentence is the base class's job;
-    it must not call this function for them.
+    `NOT_APPLICABLE` and `NO_BANDS_PUBLISHED` reach this function as the same null
+    band triple, so the base, which still holds the declaration, passes
+    `not_applicable=True` for the first — and does not call this function at all for
+    a not-applicable measure that declares no actions (design §8.1).
 
     Returns `None` only for a null value with no `reason`, which the `Measure`
     validator then rejects, rather than inventing a reason the calculator never
@@ -210,10 +218,12 @@ def generate_interpretation(m: Measure, reason: str | None) -> str | None:
         return f"{m.label}: not available — {reason}."
 
     rendered_value = f"{_render(m.value)}{_UNIT_SUFFIXES[m.unit]}"
-    if m.band_scale is None:
+    if m.band_scale is None and not not_applicable:
         return f"{m.label}: {rendered_value}. {_NO_BANDS_SENTENCE}"
-
-    clauses = [f"{m.label}: {rendered_value} — {m.band}."]
+    if m.band_scale is not None:
+        clauses = [f"{m.label}: {rendered_value} — {m.band}."]
+    else:
+        clauses = [f"{m.label}: {rendered_value}."]
     crossed = select_actions(m.value, m.actions)
     if crossed:
         # One clause for any number of crossed thresholds, so the three-clause

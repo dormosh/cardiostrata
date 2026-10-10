@@ -155,12 +155,14 @@ class BaseCalculator(ABC, Generic[I]):
 
         Raises:
             pydantic.ValidationError: If input data fails validation.
-            ValueError: If `_compute`'s keys do not match the declared measures, or a
-                measure returns null without declaring a `null_reason`.
+            ValueError: If `_compute`'s keys do not match the declared measures, if
+                `_compute` writes the standing warning the base owns, or a measure
+                returns null without declaring a `null_reason`.
         """
         validated = self.get_input_model().model_validate(input_data)
         computation = self._compute(validated)
         self._check_measure_keys(computation)
+        self._check_warning_ownership(computation)
 
         scores: list[Measure] = []
         ladder_assumptions: list[Assumption] = []
@@ -220,6 +222,30 @@ class BaseCalculator(ABC, Generic[I]):
             f"{self.name}._compute must return a value for every declared measure; "
             + "; ".join(problems)
         )
+
+    def _check_warning_ownership(self, computation: Computation) -> None:
+        """Reject a calculator that writes the base's own standing warning.
+
+        `no_published_risk_categories` is emitted from the declaration, once per
+        distinct reason (design §6.6); that is the point of putting it in the base —
+        a disclosure a calculator cannot forget, and cannot duplicate. A calculator
+        adding the code to `Computation.warnings` would put two warnings about the
+        same measure in one response, which the contract suite can see but only after
+        the fact. The plan's Global Constraint says a calculator never writes that
+        warning itself; this is the check that makes it an error at the mistake.
+        """
+        handwritten = [
+            warning.message
+            for warning in computation.warnings
+            if warning.code == _NO_BANDS_WARNING_CODE
+        ]
+        if handwritten:
+            raise ValueError(
+                f"{self.name} must not emit the '{_NO_BANDS_WARNING_CODE}' warning itself: "
+                "the base emits it from each NoBandsPublished declaration, once per "
+                "distinct reason (design §6.6). Declare that band state instead. "
+                f"Hand-written message(s): {handwritten}"
+            )
 
     def _resolve_band_declaration(
         self, spec: MeasureSpec, validated: I
@@ -311,10 +337,13 @@ class BaseCalculator(ABC, Generic[I]):
         """The one sentence for this measure, or `None` when design §8.1 omits it.
 
         `NOT_APPLICABLE` measures — ratios, survival complements, life expectancy —
-        get no sentence: it would restate the label and the value. They cannot be
-        told apart from `NO_BANDS_PUBLISHED` ones once the band triple is null, which
-        is why the decision is made here, from the declaration, and not inside the
-        generator.
+        get no sentence when they declare no actions: it would restate the label and
+        the value. They cannot be told apart from `NO_BANDS_PUBLISHED` ones once the
+        band triple is null, which is why the decision is made here, from the
+        declaration, and not inside the generator. A `NOT_APPLICABLE` measure that
+        does declare actions gets the ladder template without the band clause
+        (design §8.1): the sentence is still pure declared data, and leaving it out
+        would hide an action the value has crossed.
         """
         if shell.value is None:
             if spec.null_reason is None:
@@ -325,7 +354,9 @@ class BaseCalculator(ABC, Generic[I]):
                 )
             return generate_interpretation(shell, spec.null_reason)
         if isinstance(unbanded_state, NotApplicable):
-            return None
+            if not spec.actions:
+                return None
+            return generate_interpretation(shell, None, not_applicable=True)
         return generate_interpretation(shell, None)
 
     def _ladder_assumption(

@@ -7,7 +7,8 @@ needs them, so the set grows as calculators are migrated and never shrinks.
 
 WARNING_CODES: frozenset[str] = frozenset(
     {
-        # Emitted once per measure key whose band state is NO_BANDS_PUBLISHED.
+        # Emitted by the base, once per distinct reason string, naming every measure
+        # key whose band state is NoBandsPublished with that reason (design §6.6).
         "no_published_risk_categories",
         # Arithmetic adjustments the caller must see (design §9.3, §9.4).
         "result_clamped",
