@@ -1,0 +1,598 @@
+# Result Contract Standardization — Design
+
+**Date**: 2026-10-10
+**Status**: Draft for user review
+**Evidence base**: `docs/audit/result-contract-2026-10.md` (per-calculator ground truth, 18 cross-cutting defects, guideline source table)
+**Amends**: ADR-0002 (calculator-local result subclasses)
+**Extends**: ADR-0001 (Registry as deep module)
+**Preserves**: ADR-0003 (calculator modules are self-contained)
+**Baseline**: 1,738 tests passing at `eba2083`
+
+---
+
+## 1. Purpose
+
+Every calculator in this project is consumed by an agentic LLM through the MCP `calculate` tool. The consumer must be able to rely on the shape of what it receives without having read the guideline behind it.
+
+Today the shape is a bare number plus a free-text string. `score: 3.7` does not say whether it is a 10-year CVD risk, a 5-year sudden-death risk, a lifetime risk, or points. `risk_level` is drawn from ten different ladders across the corpus, spelled two ways for the same rung, and replaced by one of two sentinel strings when a guideline defines no categories.
+
+This design standardizes the **envelope** while leaving the **clinical content** heterogeneous. Published band ladders, stratum counts and cut-offs are guideline artifacts and are preserved exactly. What changes is that every number arrives carrying its own meaning.
+
+## 2. Goals
+
+- One result shape for all 33 calculators, with every field's type and presence guaranteed.
+- Every numeric output self-describing: what it measures, over what horizon, in what unit, in which direction.
+- Bands kept per guideline, but shipped with the ladder and the cut-points that produced them.
+- Clinical actions attached to thresholds, sourced to a guideline node.
+- No silent arithmetic adjustment, default, imputation or clamp reaches the caller undisclosed.
+- Standardization enforced structurally in `core/`, not by convention across 33 modules.
+- No computed value changes.
+
+## 3. Non-goals
+
+- Unifying input field names and units across calculators (§12 — separate spec).
+- New calculators, `batch_calculate`, category filtering.
+- Changing any published coefficient, cut-off, or arithmetic.
+- Forcing a single band vocabulary.
+
+## 4. The result envelope
+
+```python
+Unit      = Literal["percent", "points", "years", "ratio"]
+Direction = Literal["higher_is_worse", "higher_is_better"]
+
+class Measure(BaseModel):
+    key: str                       # stable snake_case id, unique within one result
+    label: str                     # "10-year risk of fatal and non-fatal atherothrombotic CVD"
+    value: float | None            # None only where the model cannot produce it
+    unit: Unit
+    direction: Direction
+    horizon: str                   # canonical pattern, see §5.3
+    outcome: str | None            # endpoint id where a calculator has several
+    band: str | None
+    band_scale: list[str] | None
+    band_thresholds: list[float] | None
+    actions: list[Action] | None   # thresholds crossed, see §7
+    interpretation: str | None     # see §8
+
+class RiskResult(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    calculator_id: str
+    guideline: Guideline
+    headline: str                  # names exactly one key in scores[]
+    scores: list[Measure]          # min_length=1
+    audit: BaseModel | None        # typed per calculator
+    assumptions: list[Assumption]
+    warnings: list[Warning]
+```
+
+`score`, `score_type` and `risk_level` are deleted. `unit` is the single name for the concept, used in `list_calculators`, `get_calculator_schema` and inside every measure.
+
+### 4.1 Worked example — `score2`, 55-year male, moderate-risk region
+
+```json
+{
+  "calculator_id": "score2",
+  "guideline": {
+    "episode": "ehab484",
+    "definition": null,
+    "bands": "tbl_ehab484-T5",
+    "recommendation": "tbl_ehab484-T23 (Class I, Level B)",
+    "primary_publication": null
+  },
+  "headline": "cvd_risk_10y",
+  "scores": [
+    {
+      "key": "cvd_risk_10y",
+      "label": "10-year risk of fatal and non-fatal atherothrombotic CVD",
+      "value": 3.7,
+      "unit": "percent",
+      "direction": "higher_is_worse",
+      "horizon": "10y",
+      "outcome": "fatal_and_non_fatal_cvd",
+      "band": "low_to_moderate",
+      "band_scale": ["low_to_moderate", "high", "very_high"],
+      "band_thresholds": [2.5, 7.5],
+      "actions": null,
+      "interpretation": "10-year risk of fatal and non-fatal atherothrombotic CVD: 3.7% — low_to_moderate. 3.7 sits just below the high threshold of 5.0."
+    }
+  ],
+  "audit": null,
+  "assumptions": [],
+  "warnings": []
+}
+```
+
+## 5. Measure semantics
+
+### 5.1 One flat array, an explicit headline
+
+There is no `primary`/`secondary` taxonomy. Several calculators have no honest "primary": `prevent_cvd_base10y`'s five outcomes are peers, `grace2`'s five are peers, `rcri`'s points and its MACE % answer different questions in different units.
+
+`headline` is a scalar key reference into `scores[]`, not a nested object and not array position. Position carries no meaning anywhere in the contract.
+
+### 5.2 Every calculator returns every measure its model can produce
+
+The selector does not filter data; it only chooses which measure is `headline`.
+
+This is the rule the audit forced. `prevent_cvd_base10y` already computes all five outcome risks and discards four. `smart2` computes one linear predictor and then `risk = 1 - (1 - baseline_risk) ** exponent`, where `baseline_risk` is a table keyed 1…10 — all ten horizons come from the same predictor at the cost of nine `math.pow` calls. There is no second model fit, so there is no reason to hide nine of them.
+
+Consequence: **the selectors keep their current defaults and stay optional.** A default now only moves the `headline` pointer; nothing is lost, and `assumptions` records which one was chosen. The earlier proposal to make `years`/`outcome`/`version` required is withdrawn.
+
+### 5.3 Horizon is a canonical string
+
+`horizon_years: int` cannot express this corpus. Real horizons include in-hospital, 30-day, 2.5-month and 12-month.
+
+```
+horizon: "in_hospital" | "30d" | "2.5m" | "6m" | "1y" | "2y" | "3y"
+       | "5y" | "10y" | "30y" | "lifetime" | "not_time_indexed"
+```
+
+Canonicalization, so one duration never has two spellings: **`d` only below one month, `m` only below one year, `y` at or above one year.** A guideline that quotes "12-month mortality" (`reveal2`, `reveal2_lite`) and one that quotes "1-year mortality" (`pah_risk_3strata`, `pah_risk_4strata`) both become `1y`. `not_time_indexed` covers every points score, `geneva` and `lqts_diagnostic_score`.
+
+Pattern for contract tests: `^(in_hospital|lifetime|not_time_indexed|\d+(\.\d+)?(y|m|d))$`, plus a test that no horizon is expressible in a larger unit (`12m` fails, `1y` passes).
+
+### 5.4 `value: None`
+
+Reserved for genuine model gaps, never for "not implemented". Two cases exist: `score2_hf`'s 30-year risk above age 59, and `life_hf`/`life_preserved` horizons beyond the published lifetable age range. A null value requires a non-null `interpretation` stating the reason.
+
+### 5.5 `direction` lives on the measure
+
+Under a flat array, `life_hf` places `cvd_death_or_hfh_risk_5y` (higher is worse), `overall_survival_5y` (higher is better) and `hf_hosp_free_median_age` (higher is better) side by side. An envelope-level direction would be a lie for two of the three.
+
+`duke_treadmill` is the only banded calculator with `higher_is_better`.
+
+## 6. Bands as data
+
+### 6.1 Declaration
+
+Generalizes the pattern already present in `geneva.py` (`THREE_LEVEL_BANDS[GenevaVersion]`):
+
+```python
+class Band(BaseModel):
+    slug: str                    # snake_case
+    at_least: float | None       # inclusive lower bound; None only for the lowest band
+
+class BandLadder(BaseModel):
+    bands: list[Band]            # ascending by at_least
+```
+
+Per measure key, a calculator declares exactly one of:
+
+| Declaration | Output | Effect |
+|---|---|---|
+| `BandLadder`, or a context-keyed mapping of them | `band`, `band_scale`, `band_thresholds` | — |
+| `NO_BANDS_PUBLISHED` | all three `null` | standing warning, once per measure key |
+| `NOT_APPLICABLE` | all three `null` | silent — ratios, survival complements, life expectancy, ARR |
+
+Band state is declared **per measure key**, not per calculator, because `grace2` and `prevent_cvd_base10y` carry banded and unbanded measures in the same response.
+
+A **derived-rate measure** — `estimated_1y_mortality_pct`, `estimated_pe_prevalence_pct`, `mace_risk_30d`, `estimated_vte_risk_2.5m` — carries its own ladder, expressed in the units of that rate and sourced from the same guideline table as the points ladder it was derived from. It does not inherit the points measure's thresholds, because the numbers differ: `pah_risk_3strata`'s points ladder cuts at 1.5 and 2.5 while its mortality ladder cuts at 5% and 20%.
+
+### 6.2 One resolver, in `core/`
+
+```python
+def resolve_band(value, ladder):
+    bands = sorted(ladder.bands, key=lambda b: -math.inf if b.at_least is None else b.at_least)
+    band  = next(b.slug for b in reversed(bands) if b.at_least is None or value >= b.at_least)
+    scale = [b.slug for b in bands]
+    cuts  = [b.at_least for b in bands if b.at_least is not None]
+    return band, scale, cuts
+```
+
+This is the only band code in the project. `_get_risk_level` leaves the abstract base entirely: 33 implementations become zero. That also dissolves audit defect 4 (`prevent_cvd_base10y` passing a 0–1 probability where 32 calculators pass the final percentage) — there is no parameter left to mis-scale.
+
+### 6.3 Boundary convention
+
+**`at_least` is an inclusive lower bound, stated on the grid of the measure's declared precision.**
+
+Because every measure declares its precision, the reachable value set is discrete, so a guideline's strict inequality is expressible exactly:
+
+| Calculator | Guideline says | Today | Ladder states | Preserved |
+|---|---|---|---|---|
+| `euroscore_ii` | high **>8%** | `score > 8` | `high.at_least = 8.01` (2 dp grid) | ✅ 8.0 stays `moderate` |
+| `grace2` | intermediate **3–8%** | `score <= 3 → intermediate` | `high.at_least = 3.01` | ✅ 3.0 stays `intermediate` |
+| `reveal2` | low **≤6** | `score <= 6` | `moderate.at_least = 7` (integer grid) | ✅ |
+| `pesi` | Class I **≤65** | `score <= 65` | `class_ii.at_least = 66` | ✅ matches the published 66–85 / 86–105 / 106–125 quoting |
+| `lqts_diagnostic_score` | high **≥3.5** | `score >= 3.5` | `high.at_least = 3.5` (0.5 grid) | ✅ |
+| `pah_risk_3strata` | intermediate **1.5–2.49** | `score < 2.5` | `high.at_least = 2.5` (2 dp grid) | ✅ |
+
+All 24 banded calculators were checked this way. **No clinical boundary changes.**
+
+### 6.4 Context-keyed ladders
+
+```python
+ByInput(field="age",
+        bucket=lambda a: "under_50" if a < 50 else "age_50_69",
+        ladders={
+            "under_50":  BandLadder([Band("low_to_moderate", None),
+                                     Band("high", 2.5), Band("very_high", 7.5)]),
+            "age_50_69": BandLadder([Band("low_to_moderate", None),
+                                     Band("high", 5.0), Band("very_high", 10.0)]),
+        })
+```
+
+Four calculators need this: `score2` (age), `cha2ds2_vasc` (sex), `geneva` (version), and — keyed by `outcome` — `grace2` and `prevent_cvd_base10y`. The resolved bucket goes into `assumptions`.
+
+### 6.5 Array ordering
+
+`band_scale` is always ordered by **ascending value**; `direction` says whether ascending value is worse or better. For `duke_treadmill` this yields `band_scale: ["high", "moderate", "low"]` with `band_thresholds: [-10.0, 5.0]`, which reads against intuition but keeps one mechanical invariant: `len(band_thresholds) == len(band_scale) - 1` and `band_thresholds[i]` is the floor of `band_scale[i+1]`.
+
+### 6.6 Standing warning text
+
+```
+No published risk categories exist for <measure key> — <source-specific reason>.
+Do not assign a risk category; report the numeric value with its horizon.
+```
+
+The reason is taken from prose already written in the module docstrings (`score2_hf`: "neither the SCORE2-HF publication nor the 2026 ESC HF / CKD guidelines define cut-offs"; `rcri`: "2022 ESC non-cardiac surgery Table 6 reports an event rate per score, not named strata"). This retires `"Not available"` and `"Not applicable"` as strings while keeping the distinction they were trying to express.
+
+## 7. Actions as data
+
+Clinical actions attach to **thresholds**, not to bands. The audit found a case where they do not coincide: `chk_072_07_856b54d0` supports apixaban thromboprophylaxis at **Khorana ≥ 2**, while `khorana.py` bands are `low`(0) / `intermediate`(1–2) / `high`(≥3). A score of 2 is `intermediate` with no action, and the guideline says treat.
+
+```python
+class Action(BaseModel):
+    at_least: float
+    action: str                # the guideline's own wording, or a faithful paraphrase
+    source: str                # node id, or PMID when there is no ESC anchor
+```
+
+`Measure.actions` lists the actions whose threshold the value has crossed, in ascending order. `interpretation` composes both ladders.
+
+**Rule: no action string is written without a source node id or PMID behind it.** Where a guideline attaches no action to a score, `actions: null`. Three calculators already carry action text in their docstrings (`hcm_risk_scd`, `lmna_risk_vta`, `pln_risk` — the ICD-indication ladder); the rest require the pass described in §16.
+
+## 8. Interpretation
+
+### 8.1 When it is emitted
+
+Required on the `headline` measure and on any measure whose band state is `ladder` or `no_bands_published`. Omitted for `NOT_APPLICABLE` measures with no actions — a sentence for `treatment_hazard_ratio` would restate label and value and burn tokens.
+
+### 8.2 One generator in `core/`
+
+No calculator writes its own sentence; there is no API for it.
+
+```
+ladder:
+  "<label>: <value><unit> — <band>[. <action clause>][. <proximity clause>]"
+
+no_bands_published:
+  "<label>: <value><unit>. No published risk categories — do not categorise."
+
+value is null:
+  "<label>: not available — <reason>."
+```
+
+### 8.3 Proximity clause
+
+Take the band's own interval `[lo, hi]`, ignoring open ends. If the distance to the nearer closed edge is ≤ **10% of the interval width**, append:
+
+```
+<value> sits just <below|above> the <adjacent slug> threshold of <edge>.
+```
+
+Scale-free, so it survives zero, negative and inverted thresholds. Top and bottom bands have one edge.
+
+### 8.4 Invariants
+
+1. Every numeral appearing in an `interpretation` string is one of that measure's own fields rendered at its declared precision. No derived percentages, no cross-measure arithmetic, no "about a third".
+2. No slug outside `band_scale`.
+3. No action text not declared on that measure.
+4. Deterministic: same input, byte-identical string.
+
+## 9. Disclosure
+
+### 9.1 `assumptions` — what the calculator decided for you
+
+```python
+AssumptionKind = Literal[
+    "defaulted_selector", "imputed_input", "model_capped_value",
+    "result_clamped", "applied_factor", "unit_interpreted",
+]
+
+class Assumption(BaseModel):
+    kind: AssumptionKind
+    field: str
+    value: Any
+    reason: str
+```
+
+A typed list, not a dict — ADR-0002 already rejected a generic `details: dict` as "untyped, no schema, and invites every calculator to invent its own keys". This subsumes `score2_hf.imputed_fields`.
+
+A `defaulted_selector` produces a record only, never a warning: under §5.2 nothing is hidden by a default.
+
+### 9.2 `warnings` — how the result may be used
+
+```python
+class Warning(BaseModel):
+    code: str        # snake_case, from a vocabulary registered in core/
+    message: str     # prose the agent may quote verbatim
+```
+
+Typed rather than `list[str]` so contract tests assert presence by code instead of matching prose, and so an agent can escalate or suppress by code. ADR-0002's constraint that guidance lives in warnings and never in control flow is unchanged. A calculator cannot invent a code.
+
+### 9.3 Mandatory disclosure catalogue
+
+Every row is a case the audit found where a number is currently altered without the caller being told.
+
+| Calculator | Case | Disclosure |
+|---|---|---|
+| `grace2` | `_calc_six_month_death` applies `× 80/91` (line 736) | `applied_factor` |
+| `grace2` | `if probability > 90: probability = 92` (lines 740-741) | `result_clamped`; see §19.1 |
+| `hcm_risk_scd` | `min(max_wall_thickness, _MAX_WALL_THICKNESS_CAP)` | `model_capped_value` |
+| `smart`, `smart2`, `qrisk3`, `framingham_hard_chd` | `max(0, min(100, risk))` | `result_clamped` above 95% only, per §9.4 |
+| `grace2` | `max(0.0, risk_percent)` | `result_clamped` |
+| `prevent_cvd_base10y` | `chol_unit` defaults `mg/dl`; `outcome` defaults `total_cvd` | `unit_interpreted`, `defaulted_selector` |
+| `geneva` | `version` defaults `original`, moving the band thresholds | `defaulted_selector` |
+| `life_hf`, `life_preserved`, `smart2`, `smart2_hf` | `years` defaults 2, 2, 10, 10 | `defaulted_selector` |
+| `score2_hf` | HbA1c and age-at-diagnosis imputed at cohort medians | `imputed_input` |
+| `score2_hf` | risk >95% saturation; do-not-sum-with-SCORE2 | coded warnings (already prose) |
+| `pah_risk_3strata` | sub-criteria disagreement; clinician override; cardiac-index gap | coded warnings (already prose) |
+| `life_hf`, `life_preserved` | clamped lifetable intervals; censored life expectancy | coded warnings (already prose) |
+| `geneva` | three-level and two-level scales disagree at original 4–5 / simplified 2 | coded warning (already prose) |
+| any `NO_BANDS_PUBLISHED` measure | §6.6 | `no_published_risk_categories` |
+
+### 9.4 Clamp versus reject
+
+Silent clamping is acceptable only where the publication itself defines the cap. Otherwise an out-of-domain input is a validation error, not a warning.
+
+- `hcm_risk_scd` wall-thickness cap → keep + disclose (in the model).
+- `smart` / `smart2` / `qrisk3` / `framingham_hard_chd` `[0,100]` clamp → numerical saturation of a Cox-style equation. Adopt `score2_hf`'s existing rule as the shared one: **clamp silently below 95%, clamp and warn at or above it.**
+- `grace2` `>90 → 92` → §19.1, disclose as-is pending source check.
+- `reveal2` / `reveal2_lite` negative points → §19.2, source check required before deciding reject versus disclose.
+
+## 10. Base-class mechanics
+
+### 10.1 What the base owns
+
+Envelope assembly · precision rounding · band resolution · `band`/`band_scale`/`band_thresholds` emission · action selection · interpretation generation · `headline` resolution · `calculator_id`/`guideline`/`direction` injection · envelope self-validation.
+
+### 10.2 What a calculator declares
+
+```python
+class BaseCalculator(ABC, Generic[I]):
+    name: str
+    description: str
+    guideline: Guideline
+    measures: tuple[MeasureSpec, ...]
+    headline: str | Callable[[I], str]
+
+    @abstractmethod
+    def _compute(self, p: I) -> Computation: ...
+```
+
+```python
+class Computation(BaseModel):
+    values: dict[str, float | None]      # keys must match `measures` exactly
+    audit: BaseModel | None = None
+    assumptions: list[Assumption] = []
+    warnings: list[Warning] = []
+```
+
+`_calculate_from_validated` returning a result model and `_get_risk_level` are both deleted. The base asserts `set(values) == {m.key for m in self.measures}` on every call, so a calculator cannot silently drop or invent a measure.
+
+### 10.3 Before / after — `score2`
+
+Before: arithmetic, a `round()` call, a hand-written `_get_risk_level` with an `assert validated_input is not None`, an age branch and four string literals.
+
+After:
+
+```python
+CVD_10Y = MeasureSpec(
+    key="cvd_risk_10y",
+    label="10-year risk of fatal and non-fatal atherothrombotic CVD",
+    unit="percent", horizon="10y", outcome="fatal_and_non_fatal_cvd",
+    precision=2, direction="higher_is_worse",
+    bands=ByInput(field="age", bucket=..., ladders=...),
+)
+
+class Score2Calculator(BaseCalculator[Score2Input]):
+    guideline = Guideline(episode="ehab484", bands="tbl_ehab484-T5",
+                          recommendation="tbl_ehab484-T23 (Class I, Level B)")
+    measures = (CVD_10Y,)
+    headline = "cvd_risk_10y"
+
+    def _compute(self, p):
+        risk_percent = ...                       # arithmetic byte-for-byte unchanged
+        return Computation(values={"cvd_risk_10y": risk_percent})
+```
+
+ADR-0003 still holds: nothing is shared between calculator modules; the shared behaviour is in `core/`.
+
+## 11. Server and discovery surface
+
+- `list_calculators` — `score_unit` → `unit`; adds the static list of measure keys per calculator, each with its label, unit and horizon. `headline` is **not** listed here: for the five selector-driven calculators it is resolved per call, and a discovery-time value would be a guess.
+- `get_calculator_schema` — returns `input` (as today) **and** `output`: the `RiskResult` JSON schema plus the full list of measure keys with their labels, units and horizons. This is what makes "consumers can expect the outputs" literally true: an agent discovers the shape at call time and self-corrects.
+- `calculate` — returns the envelope. `calculator_id` is echoed, so batch callers can join results to requests.
+- `CalculatorDescription.schema` → `input_schema`, removing the Pydantic shadowing `UserWarning` raised on every import.
+
+Registry owns all of it; `server.py` stays a thin adapter per ADR-0001.
+
+## 12. Input-side changes
+
+**In scope now**: `euroscore_ii.gender` → `sex` (the only calculator using the other name); a machine-readable `units` declaration on input fields so an agent can convert safely.
+
+**Out of scope, separate spec**: unifying `ntprobnp`/`nt_probnp_ng_l`/`nt_probnp_level`, `sbp`/`systolic_bp`, the three BP-medication names, the four region enums, mg/dL versus mmol/L cholesterol, g/dL versus mmol/L haemoglobin. This is a second breaking change of comparable size and must not be entangled with the result contract.
+
+## 13. Target measure map
+
+Ground truth for what exists today is in `docs/audit/result-contract-2026-10.md` §1.
+
+| Calculator | `headline` | other `scores[]` keys | `audit` |
+|---|---|---|---|
+| `cha2ds2_va` | `stroke_risk_points` | — | — |
+| `cha2ds2_vasc` | `stroke_risk_points` | — | — |
+| `dapt` | `dapt_points` | — | — |
+| `duke_treadmill` | `duke_treadmill_score` | — | — |
+| `euroscore_ii` | `in_hospital_mortality_pct` | — | — |
+| `framingham_hard_chd` | `hard_chd_risk_10y` | — | — |
+| `geneva` | `pe_points` | `pe_points_other_scale`, `estimated_pe_prevalence_pct`, `estimated_pe_prevalence_two_level_pct` | `item_points` |
+| `grace2` | `death_risk_<outcome>` | the other four outcomes | — |
+| `has_bled` | `major_bleeding_points` | — | — |
+| `hcm_risk_scd` | `scd_risk_5y` | — | — |
+| `khorana` | `vte_risk_points` | `estimated_vte_risk_2.5m` | — |
+| `life_hf` | `hf_hosp_or_death_risk_<years>` | `hf_hosp_or_death_risk_1y/2y/5y/10y/lifetime`; `all_cause_death_risk_1y/2y/5y/10y/lifetime`; `hf_hosp_or_death_free_survival_<years>`; `overall_survival_<years>`; `competing_non_cv_death_<years>`; `cv_death_or_hfh_incidence_<years>`; `hf_hosp_free_median_age`; `all_cause_median_survival_age`; `treatment_hazard_ratio`; the same set suffixed `_on_proposed_regimen`; `absolute_risk_reduction_pct`; `gained_event_free_years` | `LifeHfAudit`: region, current and proposed regimen, `trial_context`, `clamped_intervals` |
+| `life_preserved` | `hf_hosp_or_cv_death_risk_<years>` | `…_10y`, `…_lifetime`, `competing_non_cv_death_<years>`, `hf_hosp_free_life_expectancy`, `treatment_hazard_ratio` | `LifePreservedAudit`: therapies, lvef, eligibility flags |
+| `lmna_risk_vta` | `vta_risk_5y` | — | — |
+| `lqts_diagnostic_score` | `lqts_diagnostic_points` | — | `criteria_points`, `meets_score_criterion`, `meets_qtc_criterion`, `clinical_diagnosis_supported`, `genetic_testing_indicated` |
+| `pah_risk_3strata` | `mean_stratum_grade` | `estimated_1y_mortality_pct` | `total_points`, `variables_used`, `variable_grades`, `intermediate_substratum` |
+| `pah_risk_4strata` | `mean_stratum_grade` | `estimated_1y_mortality_pct` | `total_points`, `variables_used`, `mean_score` (raw, 2 dp), `variable_grades` |
+| `pesi` | `pesi_points` | — | `published_class` = e.g. `"Class IV (High Risk)"` |
+| `pln_risk` | `arrhythmic_event_risk_5y` | — | — |
+| `precise_dapt` | `precise_dapt_points` | — | — |
+| `prevent_cvd_base10y` | `<outcome>_risk_10y` | the other four of `total_cvd`, `ascvd`, `heart_failure`, `chd`, `stroke` | — |
+| `qrisk3` | `cvd_risk_10y` | — | — |
+| `rcri` | `rcri_points` | `mace_risk_30d` | `criteria_present`, `mace_risk_ci`, `outcome_definition`, `model_auc` |
+| `reveal2` | `pah_mortality_points` | — | — |
+| `reveal2_lite` | `pah_mortality_points` | — | — |
+| `score2` | `cvd_risk_10y` | — | — |
+| `score2_diabetes` | `cvd_risk_10y` | — | — |
+| `score2_hf` | `hf_risk_10y` | `hf_risk_30y` (`value: null` above age 59) | — |
+| `score2_op` | `cvd_risk_10y` | — | — |
+| `smart` | `ascvd_risk_10y` | — | — |
+| `smart2` | `ascvd_risk_<years>` | the remaining nine of `ascvd_risk_1y` … `ascvd_risk_10y` — all ten come from the one linear predictor | — |
+| `smart2_hf` | `hf_risk_<years>` | `hf_risk_lifetime`, `competing_non_hf_death_<years>`, `hf_free_life_expectancy` | — |
+| `spesi` | `spesi_points` | — | — |
+
+### 13.1 What the map removes
+
+- `geneva`'s and `lqts_diagnostic_score`'s duplicate band fields.
+- `pah_risk_3strata` / `pah_risk_4strata`'s parallel `_get_risk_level` + `_risk_level_from_mean` pairs.
+- `_PESI_RISK_LEVEL_MAP` and the step that discards the published class label.
+- `score2_hf.imputed_fields` as a bespoke field (now an `Assumption`).
+- Most of what ADR-0002's result subclasses were adding. The subclasses shrink to genuine per-item breakdowns.
+
+## 14. Compatibility
+
+**Clean break. No deprecated aliases.** The consumer is an agentic LLM reading the schema at call time, not a compiled client. Dual-writing near-identical fields creates ambiguity, which is the actual failure mode for this audience.
+
+Made safe by: `get_calculator_schema` returning the output schema and measure keys (§11); a server version bump; README and `docs/calculators.md` examples rewritten against the settled envelope.
+
+**No computed value changes.** The arithmetic in every module is untouched. The only possible numeric exceptions are the two source-check items in §19, which are tracked separately and do not block this work.
+
+## 15. Migration sequencing
+
+This is one spec and one implementation plan, structured around the five batches below — the batches are the plan's shape, not separate projects. The one piece that genuinely needs its own spec and its own cycle is the input-side unification, which §12 carves out explicitly.
+
+The envelope's weak points surface on the hardest calculators, so those go first.
+
+| Batch | Work |
+|---|---|
+| **0** | `core/`: envelope, `MeasureSpec`, `BandLadder`, `Action`, `Guideline`, `Assumption`, `Warning`, band resolver, interpretation generator, envelope self-checks, parametrised contract harness. The harness runs against one migrated calculator. |
+| **1** | `score2`, `geneva`, `grace2`, `prevent_cvd_base10y`, `life_hf`. These five stress every feature: context-keyed ladders, two band systems in one result, five peer outcomes, mixed internal scales, ~26 measures, a counterfactual regimen. Find envelope defects here, not in batch 3. |
+| **2** | `life_preserved`, `smart2_hf`, `score2_hf`, `pah_risk_3strata`, `pah_risk_4strata`, `rcri`, `lqts_diagnostic_score`, `khorana`, `smart2`. |
+| **3** | the remaining 19 bare calculators. |
+| **4** | `describe_one` output schema, `score_unit` → `unit`, `euroscore_ii.gender` → `sex`, `CalculatorDescription.input_schema` rename, README + `docs/calculators.md` + `missing.md` count fix, ADR-0004. |
+
+Test migration happens per batch; the suite stays green throughout.
+
+## 16. Node-id verification procedure
+
+The guideline source table marks most node ids 📄 — cited in repo prose but not confirmed against the corpus. Before a `guideline` field is filled for a calculator:
+
+1. `ecs-guidelines_search` with the score name, `node_type: "table"`, scoped to the expected episode.
+2. `ecs-guidelines_get_node` on the candidate; confirm the title names the score or its risk categories.
+3. Record `definition`, `bands` and `recommendation` separately. Where they are the same node, repeat it.
+4. Where no node in the corpus defines the score, set `episode: null` and fill `primary_publication` with a PMID.
+5. For each band ladder, confirm the cut-offs appear in the `bands` node. Where they do not, the ladder has no source and must be flagged in `docs/calculators.md` rather than cited.
+
+Known cases needing this treatment: `score2_diabetes` band source; `framingham_hard_chd`, `qrisk3`, `prevent_cvd_base10y` (no ESC anchor); `khorana` definition and band source.
+
+The same procedure applies to the action pass: for each banded calculator, search the episode for the score name and record whether any recommendation or prose chunk attaches a clinical action to a threshold. Where none exists, `actions: null`.
+
+## 17. Testing strategy
+
+### 17.1 Existing assertions
+
+- **249 `score` assertions** → `assert_value(result, "cvd_risk_10y", 3.7)`. Expected numbers carry over verbatim because the arithmetic does not change.
+- **247 `risk_level` assertions** → `assert_band(result, key, "high", thresholds=[5.0, 10.0])`, pinning the band *and* the ladder that produced it — strictly stronger than today.
+- Shared accessors in `tests/helpers/envelope.py`.
+
+### 17.2 New cross-calculator contract suite
+
+Parametrised over all 33 via registry discovery:
+
+1. Every mandatory envelope field present; `scores` non-empty; keys unique.
+2. `headline` matches exactly one `scores[].key`.
+3. `band` non-null ⇒ `band_scale` non-null and `band ∈ band_scale`; `band` null ⇒ `band_scale` null.
+4. `len(band_thresholds) == len(band_scale) - 1`, ascending.
+5. `value` equals itself rounded to the measure's declared precision.
+6. `unit` matches the calculator's declared unit for that measure.
+7. `horizon` matches the canonical pattern.
+8. Every numeral in `interpretation` is a field of that measure rendered at declared precision.
+9. No `interpretation` contains a slug outside `band_scale` or action text not on the measure.
+10. No calculator emits a sentinel band string; `"Not available"` and `"Not applicable"` are absent from the codebase.
+11. Every emitted `Warning.code` is in the registered vocabulary.
+12. Every `NO_BANDS_PUBLISHED` measure emits `no_published_risk_categories`; no banded measure emits it.
+13. Every clamp, cap, factor and imputation in §9.3 has a corresponding `Assumption`, asserted by feeding a triggering input.
+14. `set(values) == set(measure keys)` — enforced at runtime and asserted per calculator.
+
+### 17.3 Boundary tests
+
+One test per band edge across the corpus (roughly 60), pinning the precision-grid convention of §6.3.
+
+### 17.4 Golden strings
+
+Full-string goldens for six calculators only. The rest are covered by the invariants in 17.2(8-9), which are far less brittle.
+
+## 18. Decisions adopted
+
+| # | Decision |
+|---|---|
+| 1 | Flat `scores[]` with an explicit `headline` key; no primary/secondary taxonomy. |
+| 2 | Every calculator returns every measure its model can produce; selectors choose only the headline and keep their current defaults. |
+| 3 | `horizon` is a canonical string, not an integer year count. |
+| 4 | `direction` lives on the measure. |
+| 5 | Bands are declared data; one resolver in `core/`; `_get_risk_level` deleted. |
+| 6 | Thresholds are inclusive lower bounds on the measure's precision grid — no clinical boundary changes. |
+| 7 | Three band states; `null` plus a standing warning replaces both sentinel strings. |
+| 8 | Actions are a separate threshold ladder, each with a source. |
+| 9 | `interpretation` is generated centrally, per measure, and may contain no number absent from the measure. |
+| 10 | `assumptions` is a typed list, not a dict; `warnings` are `{code, message}`. |
+| 11 | Clean break, no aliases. |
+| 12 | `audit` stays typed per calculator; `audit: null` for the 24 calculators that have no per-item breakdown today. Adding breakdowns to `euroscore_ii` or `qrisk3` is a separate enhancement. |
+| 13 | `life_hf`'s proposed-regimen measure set is **completed** to match the current-regimen set. The lifetables already exist, so this is assembly, not new arithmetic. |
+| 14 | `khorana` gains `estimated_vte_risk_2.5m` as a measure. The rates (0.3–0.8% / 1.8–2.0% / 6.7–7.1%) are already quoted in the module docstring from Khorana 2015; §16 records the citation. |
+| 15 | Input vocabulary and unit unification is a separate spec. |
+
+## 19. Open items requiring source verification
+
+These do not block the redesign. Each becomes a GitHub issue at the end of batch 1.
+
+### 19.1 `grace2`'s six-month cap
+
+`_calc_six_month_death` (lines 740-741) reads:
+
+```python
+# Cap at 92%
+if probability > 90:
+    probability = 92
+```
+
+The comment and the condition disagree about whether values in (90, 92] are capped. The `× 80/91` factor immediately above (line 736) is also undocumented in the module's prose. Both must be checked against the GRACE 2.0 publication. Until then the behaviour is disclosed as-is via `applied_factor` and `result_clamped`.
+
+### 19.2 `reveal2` / `reveal2_lite` negative scores
+
+Both can return negative points (`score -= 2` paths; `reveal2_lite` offsets by `+6`). Whether negative totals are inside the published REVEAL range must be checked against 2022 ESC/ERS §6.2.7 and the REVEAL publications. If outside, the input model rejects rather than the calculator clamping and warning.
+
+### 19.3 `score2` band source is uncited
+
+`tbl_ehab484-T5` is the source of the age-stratified 2.5/7.5 and 5/10 cut-offs. The repo cites `tbl_ehab484-T23` (the recommendation table) throughout and never cites T5. Confirmed this session; the citation must be added to `docs/calculators.md`.
+
+## 20. Consequences and risks
+
+**Positive**
+
+- Band vocabulary drift becomes structurally impossible: bands are data resolved by one function.
+- A number cannot travel without its horizon, unit, direction, outcome and source.
+- Silent arithmetic adjustments become a test failure, not a code-review miss.
+- `get_calculator_schema` returning the output shape makes the contract discoverable rather than remembered.
+- ADR-0002's result subclasses shrink to genuine per-item breakdowns.
+
+**Risks**
+
+1. **Interpretation golden strings are brittle.** Mitigated by §17.4 — invariants over goldens.
+2. **Thresholds-on-the-grid reads wrong to a reviewer** (`8.01`, `3.01`). Mitigated by a comment convention at every such ladder and a boundary test per edge.
+3. **Response size.** `smart2` goes from 1 measure to 10; `life_hf` is around 26. Measured after batch 1. Accepted for an LLM consumer: more tokens, strictly more information, and no judgement call about which horizons to pre-select.
+4. **The action pass is the only content-heavy item.** Bounded at 24 banded calculators × ≤5 bands, and every entry needs a source or stays `null`.
+5. **ADR-0002's "additive only" constraint is superseded.** ADR-0004 must restate the constraints that survive it, or a future reviewer will read ADR-0002 as still binding.
