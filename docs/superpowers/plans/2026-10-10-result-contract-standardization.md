@@ -20,7 +20,7 @@
 - `band_scale` is ordered by **ascending value**; `direction` on the measure says whether ascending value is worse or better.
 - Band thresholds are **inclusive lower bounds stated on the measure's declared precision grid** (spec §6.3). `euroscore_ii`'s high band is `at_least=8.01`, not `8.0`; `grace2`'s is `3.01`.
 - `horizon` has **two** checks, never collapsed into one: a field `pattern=` for syntax (`^(in_hospital|lifetime|not_time_indexed|\d+(\.\d+)?(y|m|d))$`), and a `model_validator` rejecting `<n>m` when `n >= 12` (spec §5.3). `12m` is invalid and must be `1y`. There is **no** day-to-month rule — `30d` is the guideline's own phrase and one month is not 30 days.
-- **Disclosure is not optional.** Every case in spec §9.3's catalogue must produce an `Assumption` or a `Warning`, and the contract suite asserts it. Every `NO_BANDS_PUBLISHED` measure emits `no_published_risk_categories` with the spec §6.6 text and that calculator's own reason string.
+- **Disclosure is not optional.** Every case in spec §9.3's catalogue must produce an `Assumption` or a `Warning`, and the contract suite asserts it. A measure declared `NoBandsPublished(reason)` gets its `no_published_risk_categories` warning **from the base**, using the spec §6.6 template plus that reason — a calculator never writes that warning itself, because a declaration that cannot be forgotten is the point.
 - `interpretation` may contain **no generator-composed numeral that is not equal to a field value of that measure** (the base rounds before assembly), and no band slug outside `band_scale`. `label`, `Action.action` and the null-value `reason` are exempt as verbatim echoes — never edit guideline copy to satisfy this check (spec §8.4).
 - Commit at the end of every task. One commit per task.
 - **Migration guard.** `tests/contract/migration.py` holds `MIGRATED_IDS: list[str]`. The contract suite parametrizes over it. From Task 5 onward the full suite is **not** green: the expected failure set is exactly the test files of calculators not yet in `MIGRATED_IDS`. Each migration task's gate is "this calculator's test file goes green and `MIGRATED_IDS` gains its id; no other file changes state." Task 30's gate is zero failures.
@@ -43,7 +43,7 @@ The spec implies these five cases but no task's tests naturally exercise them. E
 **Created**
 
 - `cardioriskmcp/core/envelope.py` — output contract: `Unit`, `Direction`, `Action`, `Assumption`, `AssumptionKind`, `Warning`, `Guideline`, `Measure`, `RiskResult`
-- `cardioriskmcp/core/declaration.py` — input contract a calculator declares: `Band`, `BandLadder`, `ByInput`, `MeasureSpec`, `NO_BANDS_PUBLISHED`, `NOT_APPLICABLE`, horizon pattern
+- `cardioriskmcp/core/declaration.py` — input contract a calculator declares: `Band`, `BandLadder`, `ByInput`, `MeasureSpec`, `NoBandsPublished`, `NOT_APPLICABLE`, horizon pattern
 - `cardioriskmcp/core/resolution.py` — the two algorithms: `resolve_band`, `select_actions`, `generate_interpretation`
 - `cardioriskmcp/core/warning_codes.py` — the registered warning-code vocabulary
 - `tests/helpers/__init__.py`, `tests/helpers/envelope.py` — `assert_value`, `assert_band`, `assert_action`, `assert_warning`, `get_measure`
@@ -75,6 +75,8 @@ The spec implies these five cases but no task's tests naturally exercise them. E
 - Consumes: nothing.
 - Produces: `Unit`, `Direction`, `Action(at_least: float, action: str, source: str)`, `Assumption(kind: AssumptionKind, field: str, value: Any, reason: str)`, `Warning(code: str, message: str)`, `Guideline(episode: str | None, definition: str | None, bands: str | None, recommendation: str | None, primary_publication: str | None)`, `Measure(key, label, value, unit, direction, horizon, outcome, band, band_scale, band_thresholds, actions, interpretation)`, `RiskResult(calculator_id, guideline, headline, scores, audit, assumptions, warnings)`. `RiskResult` is frozen.
 
+`AssumptionKind` is `Literal["defaulted_selector", "imputed_input", "model_capped_value", "result_clamped", "applied_factor", "unit_interpreted", "ladder_selected"]`. `defaulted_selector` means the caller did not choose and the calculator picked; `ladder_selected` means a `ByInput` ladder was resolved from a required input. They are not interchangeable — spec §9.1.
+
 - [ ] **Step 1: Write failing tests** in `tests/test_core_envelope.py` covering: a minimal valid `RiskResult` round-trips through `model_dump()`; `scores` rejects an empty list; duplicate `scores[].key` is rejected; `headline` not matching any key is rejected; `band` non-null with `band_scale` null is rejected; `len(band_thresholds) != len(band_scale) - 1` is rejected; `horizon="12m"` is rejected and `horizon="1y"` is accepted; `Warning(code="invented_code")` is accepted at the model level (the registry check is the contract suite's job, not the model's).
 
 - [ ] **Step 2: Run and verify failure.** `pytest tests/test_core_envelope.py -q` → `ModuleNotFoundError: cardioriskmcp.core.envelope`.
@@ -95,9 +97,11 @@ The spec implies these five cases but no task's tests naturally exercise them. E
 
 **Interfaces:**
 - Consumes: `Unit`, `Direction` from Task 1.
-- Produces: `Band(slug: str, at_least: float | None, )`, `BandLadder(bands: list[Band])`, `ByInput(field: str, bucket: Callable[[Any], str], ladders: dict[str, BandLadder | NoBandsPublished])`, `MeasureSpec(key, label, unit, direction, horizon, outcome, precision: int, bands: BandLadder | ByInput | NoBandsPublished | NotApplicable, actions: list[Action] | None)`, and the singletons `NO_BANDS_PUBLISHED`, `NOT_APPLICABLE`.
+- Produces: `Band(slug: str, at_least: float | None)`, `BandLadder(bands: list[Band])`, `ByInput(field: str, bucket: Callable[[Any], str], ladders: dict[str, BandLadder | NoBandsPublished])`, `MeasureSpec(key, label, unit, direction, horizon, outcome, precision: int, bands: BandLadder | ByInput | NoBandsPublished | NotApplicable, actions: list[Action] | None, null_reason: str | None = None)`, `NoBandsPublished(reason: str)` (declared as `NoBandsPublished("...")`, **not** a singleton — it carries the reason the base puts into the standing warning), and the singleton `NOT_APPLICABLE`.
 
-- [ ] **Step 1: Write failing tests** covering: `BandLadder` rejects bands not ascending by `at_least`; rejects more than one `at_least=None`; `MeasureSpec` rejects a `precision` outside `0..4`; rejects a `key` that is not `snake_case`; `ByInput` rejects a bucket key missing from `ladders`; `NO_BANDS_PUBLISHED` and `NOT_APPLICABLE` are distinct singletons that both serialize to a null band triple.
+`null_reason` is a property of the measure's published domain, not of the call, so it lives on the declaration rather than on `Computation` (spec §5.4).
+
+- [ ] **Step 1: Write failing tests** covering: `BandLadder` rejects bands not ascending by `at_least`; rejects more than one `at_least=None`; `MeasureSpec` rejects a `precision` outside `0..4`; rejects a `key` that is not `snake_case`; `ByInput` rejects a bucket key missing from `ladders`; `NoBandsPublished` requires a non-empty reason and two instances with different reasons are distinct; `NOT_APPLICABLE` is a singleton that serializes to a null band triple.
 
 - [ ] **Step 2: Run and verify failure.** `pytest tests/test_core_declaration.py -q` → import error.
 
@@ -197,13 +201,13 @@ Plus: the `no_bands_published` template; the null-value template with a reason; 
 - Consumes: Tasks 1-4.
 - Produces: `Computation(values: dict[str, float | None], audit: BaseModel | None = None, assumptions: list[Assumption] = [], warnings: list[Warning] = [])`; `BaseCalculator` with class attributes `guideline: Guideline`, `measures: tuple[MeasureSpec, ...]`, `headline: str | Callable[[Any], str]`, abstract `_compute(self, p: I) -> Computation`, and a concrete `calculate(input_data: dict) -> RiskResult` that validates input, calls `_compute`, rounds each value to its `MeasureSpec.precision`, resolves context-keyed ladders from the validated input, assigns bands and actions, generates interpretation, resolves `headline`, assembles `RiskResult`, and asserts `set(values) == {m.key for m in self.measures}`.
 
-- [ ] **Step 1: Write failing tests** in `tests/test_core_base.py` against a `DummyCalculator` defined in that file: a missing measure key in `values` raises `ValueError` naming the key; an extra key raises naming it; a value is rounded to the declared precision; a `ByInput` ladder selects on the validated input's field and records the bucket in `assumptions`; `set(values) != set(measure keys)` raises before any result is built.
+- [ ] **Step 1: Write failing tests** in `tests/test_core_base.py` against a `DummyCalculator` defined in that file: a missing measure key in `values` raises `ValueError` naming the key; an extra key raises naming it; a value is rounded to the declared precision; a `ByInput` ladder selects on the validated input's field and records `kind="ladder_selected"` in `assumptions`; a `null` value with no `MeasureSpec.null_reason` raises `ValueError` naming the key; a `null` value with a declared reason produces the `"<label>: not available — <reason>."` interpretation; two `NoBandsPublished` measures sharing a reason produce **one** warning naming both keys; `set(values) != set(measure keys)` raises before any result is built.
 
 - [ ] **Step 2: Run and verify failure.**
 
 - [ ] **Step 3: Rewrite** `core/base.py`. Keep `CalculatorInput`, `normalize_sex` and `CalculatorDescription` unchanged in this task. `calculate()` is the assembly described above; there is no path by which a subclass returns a result model.
 
-- [ ] **Step 4: Create** `tests/contract/migration.py` with `MIGRATED_IDS: list[str] = []` and `tests/test_contract_envelope.py` parametrized over `MIGRATED_IDS`, asserting the 14 invariants of spec §17.2 — including invariant 7 as **both** the horizon pattern and the `<n>m` with `n >= 12` canonicalization rule. With an empty list the file must collect and pass trivially. In the same file add the **generated boundary test** that satisfies spec §17.3: for every migrated calculator, walk its declared `BandLadder`s and assert `resolve_band` returns the expected slug at `at_least`, at `at_least - one grid step`, and at `at_least + one grid step`, where the grid step is `10 ** -precision`. This covers all ~60 band edges from the declarations alone, so no migration task has to write them by hand.
+- [ ] **Step 4: Create** `tests/contract/migration.py` holding `MIGRATED_IDS: list[str] = []` and `SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {}`. Every migration task appends its id **and** at least one sample input. Rules: the first sample must be the input that calculator's existing golden tests already pin, so the contract suite exercises values already under test rather than new ones; and any calculator able to produce a null measure value (`score2_hf`, `life_hf`, `life_preserved`) must contribute a second sample that triggers it. Create `tests/test_contract_envelope.py` parametrized over `MIGRATED_IDS`, running the 14 invariants of spec §17.2 against **every** sample for each id — including invariant 7 as both the horizon pattern and the `<n>m` with `n >= 12` canonicalization rule, and invariant 12 as "every `NoBandsPublished` key appears in at least one `no_published_risk_categories` warning". With an empty list the file must collect and pass trivially. In the same file add the **generated boundary test** that satisfies spec §17.3: for every migrated calculator, walk its declared `BandLadder`s and assert `resolve_band` returns the expected slug at `at_least`, at `at_least - one grid step`, and at `at_least + one grid step`, where the grid step is `10 ** -precision` — a test granularity, not a claim about the published scale (spec §6.3). This covers all ~60 band edges from the declarations alone, so no migration task has to write them by hand.
 
 - [ ] **Step 5: Run the suite and record the red baseline.** `pytest -q 2>&1 | tail -3`. Expected: every `tests/test_<calculator>.py` fails at collection or instantiation; `tests/test_core_*`, `tests/test_contract_envelope.py` pass. Record the failure count in the commit message body — Tasks 6-29 must each reduce it.
 
@@ -321,7 +325,7 @@ These five stress every feature. Do them before the mechanical batches so envelo
 
 **Produces:** ~26 measures per spec §13; `LifeHfAudit(region, raas_therapy, beta_blocker, add_on_therapies, proposed_raas_therapy, proposed_beta_blocker, proposed_add_on_therapies, trial_context, clamped_intervals)`.
 
-- [ ] **Step 1: Write the Review Focus 1 test first:** `years=25` on an 80-year-old makes the headline measure null; assert `headline == "hf_hosp_or_death_risk_25y"`, that no other measure is promoted into the headline slot, that `value is None`, that all three band fields are null, and that `interpretation` starts with the measure's own label and then contains `"not available — "` followed by the reason (spec §8.2 template is `<label>: not available — <reason>.`). Then rewrite the rest, keeping every existing number.
+- [ ] **Step 1: Write the Review Focus 1 test first:** `years=25` on an 80-year-old makes the headline measure null; assert `headline == "hf_hosp_or_death_risk_25y"`, that no other measure is promoted into the headline slot, that `value is None`, that all three band fields are null, and that `interpretation` starts with the measure's own label and then contains `"not available — "` followed by the reason (spec §8.2 template is `<label>: not available — <reason>.`). The reason is declared as `null_reason` on the affected `MeasureSpec`s inside `life_hf.py` — there is no per-call channel for it. Then rewrite the rest, keeping every existing number.
 
 - [ ] **Step 2: Verify failure.**
 
@@ -343,7 +347,7 @@ For each task run the **Standard Migration Steps** cycle. The paragraphs below s
 
 **Files:** `cardioriskmcp/calculators/score2_hf.py`, `tests/test_score2_hf.py`
 **Measures:** `hf_risk_10y` (headline), `hf_risk_30y`.
-**Specifics:** `hf_risk_30y` is `value: null` above age 59 with an interpretation stating the ages 40-59 limit. Both measures are `NO_BANDS_PUBLISHED`. `imputed_fields` becomes `Assumption(kind="imputed_input", ...)` per imputed predictor. The existing do-not-sum and saturation warnings become codes `do_not_sum_with_score2_cvd` and `saturation_risk`.
+**Specifics:** `hf_risk_30y` is `value: null` above age 59, with `null_reason="the 30-year calibration is published only for ages 40-59"` declared on its `MeasureSpec`. Both measures are `NoBandsPublished("neither the SCORE2-HF publication nor the 2026 ESC HF / CKD guidelines define cut-offs")`; the base emits the warning, the module does not. `imputed_fields` becomes `Assumption(kind="imputed_input", ...)` per imputed predictor. The existing do-not-sum and saturation warnings become codes `do_not_sum_with_score2_cvd` and `saturation_risk`.
 
 ### Task 13: `smart2_hf`
 
@@ -510,6 +514,8 @@ Same cycle as **Standard Migration Steps**. Each task below lists only what diff
 ## Appendix A — Measure declaration values
 
 Values an implementer cannot invent. Ladders are `(slug, at_least)` in ascending `at_least`; the lowest band's `at_least` is `None`. All points measures are `unit="points"`, `direction="higher_is_worse"` and `horizon="not_time_indexed"` unless the row says otherwise. Percent measures are `unit="percent"`, `direction="higher_is_worse"`, `precision=2` unless stated.
+
+**Legend for the ladder column.** `NO_BANDS_PUBLISHED` means declare `NoBandsPublished(reason)` — write that calculator's own reason, taken from the prose already in its module docstring; the base emits the warning. `NOT_APPLICABLE` is the singleton and needs no reason.
 
 | Calculator | Measure key | horizon | precision | ladder |
 |---|---|---|---|---|

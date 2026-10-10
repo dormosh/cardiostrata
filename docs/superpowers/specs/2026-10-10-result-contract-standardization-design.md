@@ -143,7 +143,7 @@ The pattern alone accepts `12m`; only the validator rejects it. Do not collapse 
 
 ### 5.4 `value: None`
 
-Reserved for genuine model gaps, never for "not implemented". Two cases exist: `score2_hf`'s 30-year risk above age 59, and `life_hf`/`life_preserved` horizons beyond the published lifetable age range. A null value requires a non-null `interpretation` stating the reason.
+Reserved for genuine model gaps, never for "not implemented". Two cases exist: `score2_hf`'s 30-year risk above age 59, and `life_hf`/`life_preserved` horizons beyond the published lifetable age range. A null value requires a non-null `interpretation` stating the reason, and that reason is declared on the measure as `MeasureSpec.null_reason` — it is a property of the measure's published domain, not of the call, so it is not threaded through `Computation`. The base raises `ValueError` naming the key if a value is null and its measure declares no `null_reason`.
 
 ### 5.5 `direction` lives on the measure
 
@@ -171,8 +171,10 @@ Per measure key, a calculator declares exactly one of:
 | Declaration | Output | Effect |
 |---|---|---|
 | `BandLadder`, or a context-keyed mapping of them | `band`, `band_scale`, `band_thresholds` | — |
-| `NO_BANDS_PUBLISHED` | all three `null` | standing warning, once per measure key |
-| `NOT_APPLICABLE` | all three `null` | silent — ratios, survival complements, life expectancy, ARR |
+| `NO_BANDS_PUBLISHED` — declared as `NoBandsPublished(reason: str)` | all three `null` | standing warning emitted by the base from the declaration |
+| `NOT_APPLICABLE` — a singleton | all three `null` | silent — ratios, survival complements, life expectancy, ARR |
+
+`NoBandsPublished` carries a reason and `NOT_APPLICABLE` does not, and that asymmetry is deliberate: the first needs an explanation the caller can quote, the second needs nothing. Because the base emits the warning from the declaration, a calculator cannot declare a score unbanded and forget to say so.
 
 Band state is declared **per measure key**, not per calculator, because `grace2` and `prevent_cvd_base10y` carry banded and unbanded measures in the same response.
 
@@ -232,11 +234,10 @@ Four calculators need this: `score2` (age), `cha2ds2_vasc` (sex), `geneva` (vers
 ### 6.6 Standing warning text
 
 ```
-No published risk categories exist for <measure key> — <source-specific reason>.
-Do not assign a risk category; report the numeric value with its horizon.
+No published risk categories exist for <measure keys> — <reason>. Do not assign a risk category; report the numeric value with its horizon.
 ```
 
-The reason is taken from prose already written in the module docstrings (`score2_hf`: "neither the SCORE2-HF publication nor the 2026 ESC HF / CKD guidelines define cut-offs"; `rcri`: "2022 ESC non-cardiac surgery Table 6 reports an event rate per score, not named strata"). This retires `"Not available"` and `"Not applicable"` as strings while keeping the distinction they were trying to express.
+The base emits **one warning per distinct reason string**, naming every measure key that shares it — `grace2` has three unbanded measures with the same reason and emits one warning, not three. The reason is taken from prose already written in the module docstrings (`score2_hf`: "neither the SCORE2-HF publication nor the 2026 ESC HF / CKD guidelines define cut-offs"; `rcri`: "2022 ESC non-cardiac surgery Table 6 reports an event rate per score, not named strata"). This retires `"Not available"` and `"Not applicable"` as strings while keeping the distinction they were trying to express.
 
 ## 7. Actions as data
 
@@ -317,7 +318,7 @@ The generator's signature is `generate_interpretation(m: Measure, reason: str | 
 ```python
 AssumptionKind = Literal[
     "defaulted_selector", "imputed_input", "model_capped_value",
-    "result_clamped", "applied_factor", "unit_interpreted",
+    "result_clamped", "applied_factor", "unit_interpreted", "ladder_selected",
 ]
 
 class Assumption(BaseModel):
@@ -330,6 +331,8 @@ class Assumption(BaseModel):
 A typed list, not a dict — ADR-0002 already rejected a generic `details: dict` as "untyped, no schema, and invites every calculator to invent its own keys". This subsumes `score2_hf.imputed_fields`.
 
 A `defaulted_selector` produces a record only, never a warning: under §5.2 nothing is hidden by a default.
+
+`defaulted_selector` means exactly that — the caller did not choose and the calculator picked (`years`, `outcome`, `version`, `chol_unit`). A `ByInput` ladder resolution is **not** a default: `score2.age` is required and never defaulted, so the base emits `ladder_selected` with `field=<ByInput.field>` and `value=<bucket>`. The two kinds must not be merged; an agent reading `assumptions` has to be able to trust what the kind word means.
 
 ### 9.2 `warnings` — how the result may be used
 
@@ -553,7 +556,7 @@ Parametrised over all 33 via registry discovery:
 9. No `interpretation` contains a slug outside `band_scale` or action text not on the measure.
 10. No calculator emits a sentinel band string; `"Not available"` and `"Not applicable"` are absent from the codebase.
 11. Every emitted `Warning.code` is in the registered vocabulary.
-12. Every `NO_BANDS_PUBLISHED` measure emits `no_published_risk_categories`; no banded measure emits it.
+12. Every `NoBandsPublished` measure key appears in at least one `no_published_risk_categories` warning; no banded measure appears in one.
 13. Every clamp, cap, factor and imputation in §9.3 has a corresponding `Assumption`, asserted by feeding a triggering input.
 14. `set(values) == set(measure keys)` — enforced at runtime and asserted per calculator.
 
