@@ -6,17 +6,18 @@ aged 40-69 years.
 
 from enum import StrEnum
 import math
-from typing import Any, Annotated, Dict, Literal
+from typing import Annotated, Dict, Literal
 
 from pydantic import BeforeValidator, Field
 
 from cardioriskmcp.core.base import (
     BaseCalculator,
     CalculatorInput,
-    CalculatorResult,
-    ScoreType,
+    Computation,
     normalize_sex,
 )
+from cardioriskmcp.core.declaration import Band, BandLadder, ByInput, MeasureSpec
+from cardioriskmcp.core.envelope import Guideline
 
 
 
@@ -140,6 +141,61 @@ class Score2Input(CalculatorInput):
     )
 
 
+# =========================================================
+# MEASURE DECLARATION (design §6.4, §10.3)
+# =========================================================
+
+def _age_bucket(age: float) -> str:
+    """The age stratum whose ladder applies; the same `<50` test as before."""
+    return "under_50" if age < 50 else "age_50_69"
+
+
+# SCORE2 publishes its risk categories per age stratum, not per score, so the
+# ladder is context-keyed on the required `age` input. The cut-offs are 2021 ESC
+# CVD prevention Table 5 (`tbl_ehab484-T5`): <50 years 2.5 / 7.5, 50-69 years
+# 5.0 / 10.0. Each is an inclusive lower bound stated on this measure's 2 dp grid
+# (design §6.3), which reproduces the published "<2.5 / 2.5-<7.5 / >=7.5" and
+# "<5 / 5-<10 / >=10" boundaries exactly: the old `score >= 7.5` and `score >= 10`
+# tests become `at_least=7.5` and `at_least=10.0` with no floor moved.
+#
+# What does move is which number the floor is compared against. The base bands the
+# value rounded to this measure's precision, so the band always agrees with the
+# `value` and `band_thresholds` in the same payload. Pre-migration the comparison
+# used the unrounded percent while the reported score was rounded, so a raw
+# 7.499982 displayed as 7.5 and was called `high` against a table that says >=7.5%
+# is very high. That is corrected here, upward, at all four floors; pinned by
+# tests/test_score2.py::TestEnvelopeShape::test_a_value_on_a_rung_floor_takes_that_rung.
+CVD_10Y = MeasureSpec(
+    key="cvd_risk_10y",
+    label="10-year risk of fatal and non-fatal atherothrombotic CVD",
+    unit="percent",
+    direction="higher_is_worse",
+    horizon="10y",
+    outcome="fatal_and_non_fatal_cvd",
+    precision=2,
+    bands=ByInput(
+        field="age",
+        bucket=_age_bucket,
+        ladders={
+            "under_50": BandLadder(
+                bands=[
+                    Band(slug="low_to_moderate", at_least=None),
+                    Band(slug="high", at_least=2.5),
+                    Band(slug="very_high", at_least=7.5),
+                ]
+            ),
+            "age_50_69": BandLadder(
+                bands=[
+                    Band(slug="low_to_moderate", at_least=None),
+                    Band(slug="high", at_least=5.0),
+                    Band(slug="very_high", at_least=10.0),
+                ]
+            ),
+        },
+    ),
+)
+
+
 class Score2Calculator(BaseCalculator[Score2Input]):
     """SCORE2 coronary heart disease risk calculator (ESC 2021).
 
@@ -147,6 +203,14 @@ class Score2Calculator(BaseCalculator[Score2Input]):
     adults aged 40-69 years based on sex, age, smoking, blood pressure,
     and cholesterol levels, with region-specific recalibration.
     """
+
+    guideline = Guideline(
+        episode="ehab484",
+        bands="tbl_ehab484-T5",
+        recommendation="tbl_ehab484-T23 (Class I, Level B)",
+    )
+    measures = (CVD_10Y,)
+    headline = "cvd_risk_10y"
 
     @property
     def name(self) -> str:
@@ -161,17 +225,19 @@ class Score2Calculator(BaseCalculator[Score2Input]):
         )
 
     @property
-    def score_unit(self) -> ScoreType:
+    def score_unit(self) -> Literal["points", "percentage"]:
         return "percentage"
 
     def get_input_model(self) -> type[Score2Input]:
         return Score2Input
 
+    def _compute(self, validated_input: Score2Input) -> Computation:
+        """Compute the SCORE2 10-year CVD risk percent from validated input.
 
-    def _calculate_from_validated(
-        self, validated_input: Score2Input
-    ) -> CalculatorResult:
-        """Compute the SCORE2 risk from validated input."""
+        The arithmetic is untouched by the migration; only the `round()`, the band
+        branch and the result model leave, because the base owns all three
+        (design §10.1). The raw percent is returned unrounded.
+        """
         sex = validated_input.sex
         region = validated_input.region
         c = _MODEL_COEFFICIENTS[sex]
@@ -220,45 +286,9 @@ class Score2Calculator(BaseCalculator[Score2Input]):
         recalibrated_risk = 1 - math.exp(-math.exp(recalibrated_lp))
 
         # =====================================================
-        # DETERMINE RISK LEVEL
+        # RISK PERCENT: the base rounds it to this measure's
+        # declared precision and bands it against the age ladder
         # =====================================================
         risk_percent = recalibrated_risk * 100
-        risk_level = self._get_risk_level(risk_percent, validated_input=validated_input)
 
-        return CalculatorResult(
-            score=round(risk_percent, 2),
-            score_type=self.score_unit,
-            risk_level=risk_level,
-        )
-
-    def _get_risk_level(self, score: float, *, validated_input: Score2Input | None = None) -> str:
-        """Determine risk level based on patient age and SCORE2 risk percentage.
-
-        Risk categories per ESC 2021 guidelines:
-
-        Patients <50 years old:
-        - Low to moderate risk: <2.5%
-        - High risk: 2.5% to <7.5%
-        - Very high risk: ≥7.5%
-
-        Patients 50-69 years old:
-        - Low to moderate risk: <5%
-        - High risk: 5% to <10%
-        - Very high risk: ≥10%
-        """
-        assert validated_input is not None
-        age = validated_input.age
-        if age < 50:
-            if score >= 7.5:
-                return "very high"
-            elif score >= 2.5:
-                return "high"
-            else:
-                return "low to moderate"
-        else:  # age 50-69
-            if score >= 10.0:
-                return "very high"
-            elif score >= 5.0:
-                return "high"
-            else:
-                return "low to moderate"
+        return Computation(values={"cvd_risk_10y": risk_percent})

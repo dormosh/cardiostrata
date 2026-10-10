@@ -21,6 +21,34 @@ Every invariant runs over every sample.
 
 from typing import Any
 
-MIGRATED_IDS: list[str] = []
+MIGRATED_IDS: list[str] = ["score2"]
 
-SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {}
+SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
+    "score2": [
+        # The input `test_reference_example_manual_calculation` pins against a
+        # hand-run copy of the model (8.11%, `high`).
+        {
+            "age": 50,
+            "sex": "male",
+            "smoking": True,
+            "sbp": 140,
+            "total_cholesterol": 6.3,
+            "hdl_cholesterol": 1.4,
+            "region": "moderate",
+        },
+        # The other `ByInput(field="age")` bucket: 3.49% is `high` on the
+        # under-50 ladder [2.5, 7.5] and would be `low_to_moderate` on the
+        # 50-69 ladder, so this sample exercises the second ladder through the
+        # invariants rather than only through the boundary test. `score2` cannot
+        # produce a null measure value, so no null-triggering sample is required.
+        {
+            "age": 49,
+            "sex": "male",
+            "smoking": False,
+            "sbp": 130,
+            "total_cholesterol": 5.5,
+            "hdl_cholesterol": 1.3,
+            "region": "moderate",
+        },
+    ]
+}

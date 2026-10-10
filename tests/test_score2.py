@@ -1,10 +1,57 @@
-"""Tests for SCORE2 coronary risk calculator."""
+"""Tests for SCORE2 coronary risk calculator.
+
+Every expected number carries over verbatim from the pre-envelope assertions
+(design §17.1): the arithmetic in `_compute` is byte-for-byte what the module did
+before migration, so a mismatch here is a migration bug, not a test to update. The
+exact `assert_value` pins record what the module produced before the envelope
+landed, which is what makes "no computed value changes" checkable rather than
+asserted in prose.
+
+`score2` is the corpus's context-keyed ladder (design §6.4): the same value bands
+differently at 49 and at 50, so every band assertion pins the thresholds as well as
+the slug — `assert_band` cannot tell the two ladders apart otherwise.
+"""
 
 import math
+
 import pytest
 from pydantic import ValidationError
+
 from cardioriskmcp.calculators.score2 import Score2Calculator, Score2Input
-from cardioriskmcp.core.base import CalculatorResult
+from cardioriskmcp.core.envelope import RiskResult
+from tests.helpers.envelope import (
+    assert_band,
+    assert_headline,
+    assert_value,
+    get_measure,
+)
+
+CVD_KEY = "cvd_risk_10y"
+CVD_LABEL = "10-year risk of fatal and non-fatal atherothrombotic CVD"
+
+# The two ladders of the `ByInput(field="age")` declaration (design §6.4).
+UNDER_50_THRESHOLDS = [2.5, 7.5]
+AGE_50_69_THRESHOLDS = [5.0, 10.0]
+
+
+def patient(**overrides) -> dict:
+    """The reference patient every test here starts from.
+
+    A 50-year-old man, non-smoker, SBP 130, total cholesterol 5.5, HDL 1.3, in a
+    moderate-risk region: the input the pre-envelope file already pinned, whose
+    SCORE2 value is 3.7% on the 50-69 ladder.
+    """
+    data = {
+        "age": 50,
+        "sex": "male",
+        "smoking": False,
+        "sbp": 130,
+        "total_cholesterol": 5.5,
+        "hdl_cholesterol": 1.3,
+        "region": "moderate",
+    }
+    data.update(overrides)
+    return data
 
 
 @pytest.fixture
@@ -16,18 +63,7 @@ class TestInputModel:
     """Tests for the Score2Input Pydantic model directly."""
 
     def _valid_data(self, overrides=None):
-        data = {
-            "age": 50,
-            "sex": "male",
-            "smoking": False,
-            "sbp": 130,
-            "total_cholesterol": 5.5,
-            "hdl_cholesterol": 1.3,
-            "region": "moderate",
-        }
-        if overrides:
-            data.update(overrides)
-        return data
+        return patient(**(overrides or {}))
 
     def test_valid_input(self):
         result = Score2Input.model_validate(self._valid_data())
@@ -82,18 +118,7 @@ class TestCalculate:
     """Tests for SCORE2 score calculation."""
 
     def _valid_data(self, overrides=None):
-        data = {
-            "age": 50,
-            "sex": "male",
-            "smoking": False,
-            "sbp": 130,
-            "total_cholesterol": 5.5,
-            "hdl_cholesterol": 1.3,
-            "region": "moderate",
-        }
-        if overrides:
-            data.update(overrides)
-        return data
+        return patient(**(overrides or {}))
 
     def test_male_moderate_risk_example(self, calculator):
         """Test the example from the Python reference implementation."""
@@ -104,9 +129,9 @@ class TestCalculate:
             "hdl_cholesterol": 1.4,
         })
         result = calculator.calculate(input_data)
-        assert isinstance(result, CalculatorResult)
-        assert result.score > 0
-        assert result.risk_level in ("low", "moderate", "high")
+        assert isinstance(result, RiskResult)
+        assert_value(result, CVD_KEY, 8.11)
+        assert_band(result, CVD_KEY, "high", AGE_50_69_THRESHOLDS)
 
     def test_female_low_risk(self, calculator):
         input_data = self._valid_data({
@@ -119,7 +144,8 @@ class TestCalculate:
             "region": "low",
         })
         result = calculator.calculate(input_data)
-        assert result.score >= 0
+        assert_value(result, CVD_KEY, 0.98)
+        assert_band(result, CVD_KEY, "low_to_moderate", UNDER_50_THRESHOLDS)
 
     def test_male_high_risk(self, calculator):
         input_data = self._valid_data({
@@ -131,49 +157,172 @@ class TestCalculate:
             "region": "high",
         })
         result = calculator.calculate(input_data)
-        assert result.score > 0
+        assert_value(result, CVD_KEY, 29.89)
+        assert_band(result, CVD_KEY, "very_high", AGE_50_69_THRESHOLDS)
 
     def test_risk_score_non_negative(self, calculator):
         result = calculator.calculate(self._valid_data())
-        assert 0 <= result.score <= 100
+        value = get_measure(result, CVD_KEY).value
+        assert 0 <= value <= 100
+        assert_value(result, CVD_KEY, 3.7)
 
     def test_all_regions(self, calculator):
         """Test all four regions produce valid scores."""
-        for region in ["low", "moderate", "high", "very_high"]:
+        recorded = {
+            "low": 3.03,
+            "moderate": 3.7,
+            "high": 3.53,
+            "very_high": 6.83,
+        }
+        for region, expected in recorded.items():
             result = calculator.calculate(self._valid_data({"region": region}))
-            assert result.score >= 0
+            assert get_measure(result, CVD_KEY).value >= 0
+            assert_value(result, CVD_KEY, expected)
 
     def test_smoking_increases_risk(self, calculator):
         non_smoker = self._valid_data()
         smoker = self._valid_data({"smoking": True})
-        assert calculator.calculate(smoker).score > calculator.calculate(non_smoker).score
+        assert (
+            get_measure(calculator.calculate(smoker), CVD_KEY).value
+            > get_measure(calculator.calculate(non_smoker), CVD_KEY).value
+        )
 
     def test_higher_age_increases_risk(self, calculator):
         young = self._valid_data({"age": 45})
         older = self._valid_data({"age": 65})
-        assert calculator.calculate(older).score >= calculator.calculate(young).score
+        assert (
+            get_measure(calculator.calculate(older), CVD_KEY).value
+            >= get_measure(calculator.calculate(young), CVD_KEY).value
+        )
 
     def test_higher_sbp_increases_risk(self, calculator):
         low = self._valid_data({"sbp": 120})
         high = self._valid_data({"sbp": 160})
-        assert calculator.calculate(high).score >= calculator.calculate(low).score
+        assert (
+            get_measure(calculator.calculate(high), CVD_KEY).value
+            >= get_measure(calculator.calculate(low), CVD_KEY).value
+        )
 
     def test_higher_hdl_decreases_risk(self, calculator):
         low_hdl = self._valid_data({"hdl_cholesterol": 0.9})
         high_hdl = self._valid_data({"hdl_cholesterol": 1.8})
-        assert calculator.calculate(high_hdl).score <= calculator.calculate(low_hdl).score
+        assert (
+            get_measure(calculator.calculate(high_hdl), CVD_KEY).value
+            <= get_measure(calculator.calculate(low_hdl), CVD_KEY).value
+        )
 
     def test_boundary_age_40(self, calculator):
         result = calculator.calculate(self._valid_data({
             "age": 40, "sbp": 120, "total_cholesterol": 5.0, "region": "low",
         }))
-        assert result.score >= 0
+        assert_value(result, CVD_KEY, 1.37)
+        assert get_measure(result, CVD_KEY).value >= 0
 
     def test_boundary_age_69(self, calculator):
         result = calculator.calculate(self._valid_data({
             "age": 69, "sbp": 120, "total_cholesterol": 5.0, "region": "low",
         }))
-        assert result.score >= 0
+        assert_value(result, CVD_KEY, 7.6)
+        assert_band(result, CVD_KEY, "high", AGE_50_69_THRESHOLDS)
+        assert get_measure(result, CVD_KEY).value >= 0
+
+
+class TestEnvelopeShape:
+    """What the result contract adds on top of the number (design §4, §5.1, §6.4)."""
+
+    def _valid_data(self, overrides=None):
+        return patient(**(overrides or {}))
+
+    def test_headline_names_the_cvd_measure(self, calculator):
+        assert_headline(calculator.calculate(self._valid_data()), CVD_KEY)
+
+    def test_measure_carries_its_own_unit_horizon_and_outcome(self, calculator):
+        measure = get_measure(calculator.calculate(self._valid_data()), CVD_KEY)
+        assert measure.label == CVD_LABEL
+        assert measure.unit == "percent"
+        assert measure.direction == "higher_is_worse"
+        assert measure.horizon == "10y"
+        assert measure.outcome == "fatal_and_non_fatal_cvd"
+
+    def test_under_50_ladder_is_selected_at_49(self, calculator):
+        result = calculator.calculate(self._valid_data({"age": 49}))
+        assert_value(result, CVD_KEY, 3.49)
+        assert_band(result, CVD_KEY, "high", UNDER_50_THRESHOLDS)
+
+    def test_age_50_69_ladder_is_selected_at_50(self, calculator):
+        result = calculator.calculate(self._valid_data({"age": 50}))
+        assert_value(result, CVD_KEY, 3.7)
+        assert_band(result, CVD_KEY, "low_to_moderate", AGE_50_69_THRESHOLDS)
+
+    def test_same_value_bands_differently_across_the_age_boundary(self, calculator):
+        """The reason `assert_band` pins thresholds: the slug alone cannot show it.
+
+        3.49 at 49 is `high`; 3.7 at 50 is `low_to_moderate`. The two ladders are
+        the whole difference, and both calls report a `band` that is a valid slug
+        in each (design §6.4).
+        """
+        at_49 = get_measure(calculator.calculate(self._valid_data({"age": 49})), CVD_KEY)
+        at_50 = get_measure(calculator.calculate(self._valid_data({"age": 50})), CVD_KEY)
+        assert at_49.band_thresholds == UNDER_50_THRESHOLDS
+        assert at_50.band_thresholds == AGE_50_69_THRESHOLDS
+        assert at_49.band == "high"
+        assert at_50.band == "low_to_moderate"
+
+    def test_ladder_selection_is_recorded_as_an_assumption(self, calculator):
+        """`ladder_selected`, never `defaulted_selector`: `age` is required (§9.1)."""
+        for age, bucket in [(49, "under_50"), (50, "age_50_69")]:
+            result = calculator.calculate(self._valid_data({"age": age}))
+            records = [a for a in result.assumptions if a.kind == "ladder_selected"]
+            assert len(records) == 1, f"age {age}: {result.assumptions}"
+            assert records[0].field == "age"
+            assert records[0].value == bucket
+            assert not [a for a in result.assumptions if a.kind == "defaulted_selector"]
+
+    def test_a_value_on_a_rung_floor_takes_that_rung(self, calculator):
+        """`at_least` is inclusive on the reported grid (design §6.3, Review Focus 2).
+
+        The base rounds before it bands, so the number a caller reads and the band
+        it is told cannot disagree. The deleted `_get_risk_level` banded the
+        *unrounded* percent while reporting the rounded one, and on these two inputs
+        the two disagreed with each other and with Table 5: raw 7.499982 was shown
+        as 7.5 and called `high` (Table 5: >=7.5% is very high), and raw 2.495326 was
+        shown as 2.5 and called `low to moderate` (Table 5: 2.5-<7.5% is high). Both
+        now take the higher rung. The reported values are identical before and after
+        the migration; only the rung moves.
+        """
+        on_a_floor = [
+            (
+                {"age": 40, "smoking": True, "sbp": 140, "total_cholesterol": 9.0,
+                 "hdl_cholesterol": 1.3, "region": "low"},
+                7.5,
+                "very_high",
+            ),
+            (
+                {"age": 41, "smoking": True, "sbp": 120, "total_cholesterol": 3.0,
+                 "hdl_cholesterol": 0.9, "region": "low"},
+                2.5,
+                "high",
+            ),
+        ]
+        for overrides, expected_value, expected_band in on_a_floor:
+            result = calculator.calculate(self._valid_data(overrides))
+            assert_value(result, CVD_KEY, expected_value)
+            assert_band(result, CVD_KEY, expected_band, UNDER_50_THRESHOLDS)
+
+    def test_interpretation_is_the_generated_sentence(self, calculator):
+        """Design §8.2's ladder template, with no proximity clause at 3.7 (§8.3)."""
+        measure = get_measure(calculator.calculate(self._valid_data()), CVD_KEY)
+        assert measure.interpretation == (
+            "10-year risk of fatal and non-fatal atherothrombotic CVD: "
+            "3.7% — low_to_moderate."
+        )
+
+    def test_guideline_cites_the_band_and_recommendation_nodes(self, calculator):
+        """The bands come from Table 5, the recommendation from Table 23 (§19.3)."""
+        guideline = calculator.calculate(self._valid_data()).guideline
+        assert guideline.bands == "tbl_ehab484-T5"
+        assert guideline.episode == "ehab484"
+        assert guideline.recommendation == "tbl_ehab484-T23 (Class I, Level B)"
 
 
 class TestReferenceVerification:
@@ -233,4 +382,4 @@ class TestReferenceVerification:
             "region": "moderate",
         })
 
-        assert abs(result.score - recalibrated_risk * 100) < 0.01
+        assert abs(get_measure(result, CVD_KEY).value - recalibrated_risk * 100) < 0.01
