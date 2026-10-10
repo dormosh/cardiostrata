@@ -19,7 +19,7 @@
 - All measure keys, band slugs, action sources and warning codes are `snake_case`.
 - `band_scale` is ordered by **ascending value**; `direction` on the measure says whether ascending value is worse or better.
 - Band thresholds are **inclusive lower bounds stated on the measure's declared precision grid** (spec §6.3). `euroscore_ii`'s high band is `at_least=8.01`, not `8.0`; `grace2`'s is `3.01`.
-- `horizon` canonicalization: `d` below one month, `m` below one year, `y` at or above. `12m` is invalid; `1y` is correct.
+- `horizon` has **two** checks, never collapsed into one: a field `pattern=` for syntax (`^(in_hospital|lifetime|not_time_indexed|\d+(\.\d+)?(y|m|d))$`), and a `model_validator` rejecting `<n>m` when `n >= 12` (spec §5.3). `12m` is invalid and must be `1y`. There is **no** day-to-month rule — `30d` is the guideline's own phrase and one month is not 30 days.
 - **Disclosure is not optional.** Every case in spec §9.3's catalogue must produce an `Assumption` or a `Warning`, and the contract suite asserts it. Every `NO_BANDS_PUBLISHED` measure emits `no_published_risk_categories` with the spec §6.6 text and that calculator's own reason string.
 - `interpretation` may contain **no numeral that is not a field of that measure rendered at its declared precision**, and no band slug outside `band_scale`.
 - Commit at the end of every task. One commit per task.
@@ -79,7 +79,7 @@ The spec implies these five cases but no task's tests naturally exercise them. E
 
 - [ ] **Step 2: Run and verify failure.** `pytest tests/test_core_envelope.py -q` → `ModuleNotFoundError: cardioriskmcp.core.envelope`.
 
-- [ ] **Step 3: Implement** `envelope.py` with the signatures above. Cross-field checks go in one `@model_validator(mode="after")` on `RiskResult` and one on `Measure`. Horizon validation is a `pattern=` on the field: `^(in_hospital|lifetime|not_time_indexed|\d+(\.\d+)?(y|m|d))$`.
+- [ ] **Step 3: Implement** `envelope.py` with the signatures above. Cross-field checks go in one `@model_validator(mode="after")` on `RiskResult` and one on `Measure`. Horizon gets two checks per spec §5.3: `pattern=HORIZON_PATTERN` on the field for syntax, and the `<n>m` with `n >= 12` rejection inside the `Measure` validator for canonicalization, with an error naming the accepted spelling. The pattern alone accepts `12m` — do not drop the validator.
 
 - [ ] **Step 4: Implement** `warning_codes.py` as `WARNING_CODES: frozenset[str]` seeded with `no_published_risk_categories`, `result_clamped`, `model_capped_value`, `applied_factor`, `imputed_input`, `unit_interpreted`, `defaulted_selector`, `saturation_risk`, `do_not_sum_with_score2_cvd`, `scales_disagree`, `sub_criteria_disagreed`, `clinician_override`, `guideline_gap`, `value_not_available`, `no_esc_anchor`. Tasks 7-26 add codes here as they need them.
 
@@ -199,7 +199,7 @@ Plus: the `no_bands_published` template; the null-value template with a reason; 
 
 - [ ] **Step 3: Rewrite** `core/base.py`. Keep `CalculatorInput`, `normalize_sex` and `CalculatorDescription` unchanged in this task. `calculate()` is the assembly described above; there is no path by which a subclass returns a result model.
 
-- [ ] **Step 4: Create** `tests/contract/migration.py` with `MIGRATED_IDS: list[str] = []` and `tests/test_contract_envelope.py` parametrized over `MIGRATED_IDS`, asserting the 14 invariants of spec §17.2. With an empty list the file must collect and pass trivially. In the same file add the **generated boundary test** that satisfies spec §17.3: for every migrated calculator, walk its declared `BandLadder`s and assert `resolve_band` returns the expected slug at `at_least`, at `at_least - one grid step`, and at `at_least + one grid step`, where the grid step is `10 ** -precision`. This covers all ~60 band edges from the declarations alone, so no migration task has to write them by hand.
+- [ ] **Step 4: Create** `tests/contract/migration.py` with `MIGRATED_IDS: list[str] = []` and `tests/test_contract_envelope.py` parametrized over `MIGRATED_IDS`, asserting the 14 invariants of spec §17.2 — including invariant 7 as **both** the horizon pattern and the `<n>m` with `n >= 12` canonicalization rule. With an empty list the file must collect and pass trivially. In the same file add the **generated boundary test** that satisfies spec §17.3: for every migrated calculator, walk its declared `BandLadder`s and assert `resolve_band` returns the expected slug at `at_least`, at `at_least - one grid step`, and at `at_least + one grid step`, where the grid step is `10 ** -precision`. This covers all ~60 band edges from the declarations alone, so no migration task has to write them by hand.
 
 - [ ] **Step 5: Run the suite and record the red baseline.** `pytest -q 2>&1 | tail -3`. Expected: every `tests/test_<calculator>.py` fails at collection or instantiation; `tests/test_core_*`, `tests/test_contract_envelope.py` pass. Record the failure count in the commit message body — Tasks 6-29 must each reduce it.
 

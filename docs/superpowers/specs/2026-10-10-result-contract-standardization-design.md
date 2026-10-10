@@ -128,9 +128,16 @@ horizon: "in_hospital" | "30d" | "2.5m" | "6m" | "1y" | "2y" | "3y"
        | "5y" | "10y" | "30y" | "lifetime" | "not_time_indexed"
 ```
 
-Canonicalization, so one duration never has two spellings: **`d` only below one month, `m` only below one year, `y` at or above one year.** A guideline that quotes "12-month mortality" (`reveal2`, `reveal2_lite`) and one that quotes "1-year mortality" (`pah_risk_3strata`, `pah_risk_4strata`) both become `1y`. `not_time_indexed` covers every points score, `geneva` and `lqts_diagnostic_score`.
+Canonicalization exists to stop one duration having two spellings. **A month count of 12 or more is invalid and must be written in years** (`12m` → `1y`, `18m` → `1.5y`). A guideline that quotes "12-month mortality" (`reveal2`, `reveal2_lite`) and one that quotes "1-year mortality" (`pah_risk_3strata`, `pah_risk_4strata`) both become `1y`.
 
-Pattern for contract tests: `^(in_hospital|lifetime|not_time_indexed|\d+(\.\d+)?(y|m|d))$`, plus a test that no horizon is expressible in a larger unit (`12m` fails, `1y` passes).
+**There is no day-to-month rule.** `30d` is the guideline's own phrase for `rcri`, `pesi` and `spesi`, and one month is not 30 days — coercing `30d` to `1m` would be clinically wrong, not merely inelegant. Days are valid at any count. `not_time_indexed` covers every points score, `geneva` and `lqts_diagnostic_score`.
+
+Two separate checks, and the distinction is load-bearing:
+
+- **Syntax** — a field-level `pattern=`: `^(in_hospital|lifetime|not_time_indexed|\d+(\.\d+)?(y|m|d))$`
+- **Canonicalization** — a `model_validator(mode="after")` on `Measure` rejecting `<n>m` when `n >= 12`, with an error naming the accepted spelling.
+
+The pattern alone accepts `12m`; only the validator rejects it. Do not collapse the two into the pattern.
 
 ### 5.4 `value: None`
 
@@ -518,7 +525,7 @@ Parametrised over all 33 via registry discovery:
 4. `len(band_thresholds) == len(band_scale) - 1`, ascending.
 5. `value` equals itself rounded to the measure's declared precision.
 6. `unit` matches the calculator's declared unit for that measure.
-7. `horizon` matches the canonical pattern.
+7. `horizon` matches the canonical pattern **and** passes canonicalization — `<n>m` with `n >= 12` is rejected. Both checks, not the pattern alone.
 8. Every numeral in `interpretation` is a field of that measure rendered at declared precision.
 9. No `interpretation` contains a slug outside `band_scale` or action text not on the measure.
 10. No calculator emits a sentinel band string; `"Not available"` and `"Not applicable"` are absent from the codebase.
