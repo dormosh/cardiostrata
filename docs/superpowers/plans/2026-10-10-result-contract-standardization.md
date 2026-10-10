@@ -14,7 +14,7 @@
 ## Global Constraints
 
 - Python `>=3.10`; dependencies stay `fastmcp>=3.0.0`, `pydantic>=2.0.0`, `pytest>=7.0.0`. No new dependencies.
-- **No computed value changes.** Every coefficient, cut-off and arithmetic expression in every calculator module stays byte-for-byte. The only permitted numeric exceptions are the two source-check items in spec §19 — `grace2`'s cap (§19.1) and `reveal2`'s negative totals (§19.2) — and neither is decided here: both are disclosed as-is and pinned by a test that records current behaviour.
+- **Arithmetic is untouched; band assignment is not.** Every coefficient, cut-off and expression in every calculator module stays byte-for-byte, and every ladder floor still matches its guideline table. But the base rounds before it bands, and most pre-migration calculators banded the unrounded value while displaying the rounded one — so a payload could read `value: 7.5, thresholds: [2.5, 7.5], band: "high"`, contradicting its own source. Correcting that moves bands for a small fraction of inputs (spec §6.3.1: ~0.07% on `score2`, all upward; `euroscore_ii` and `grace2` move **downward**). This is a correction, not a regression, and it must be reported, never buried.
 - **No shared helper modules under `calculators/`, and no cross-calculator imports** (ADR-0003). A calculator module imports from `cardioriskmcp.core.*` and the standard library only.
 - All measure keys, band slugs, action sources and warning codes are `snake_case`.
 - `band_scale` is ordered by **ascending value**; `direction` on the measure says whether ascending value is worse or better.
@@ -241,7 +241,8 @@ Applies to every calculator task in Batches 1-3. Not a task itself — it has no
 - [ ] **Step 1:** Rewrite that calculator's test file to the helper style from Task 6, keeping **every existing expected number verbatim**, and add the envelope assertions named in the task.
 - [ ] **Step 2:** Run it and confirm it fails.
 - [ ] **Step 3:** Migrate the module — declare `MeasureSpec`s with the values from Appendix A, move the arithmetic into `_compute` unchanged, delete `_get_risk_level` and any result-model construction, add the `Guideline`.
-- [ ] **Step 4:** Run the calculator's tests and `tests/test_contract_envelope.py`; both must pass. Append the calculator's id to `MIGRATED_IDS`.
+- [ ] **Step 4:** Run the calculator's tests and `tests/test_contract_envelope.py`; both must pass. Append the calculator's id to `MIGRATED_IDS` and its sample inputs to `SAMPLE_INPUTS`.
+- [ ] **Step 4b: Band-delta sweep.** Compare band assignment before and after migration over a reproducible input grid for that calculator. The commit body must state: the grid spelled out in full, the **value-mismatch count (must be zero)**, and the **band-only move count** with its direction and the floor each move lands on. A count nobody can re-derive is worse than no count. If the sweep shows a value mismatch, STOP — arithmetic drifted.
 - [ ] **Step 5:** Commit as one commit.
 
 Gate for every migration task: `python -m pytest tests/ -q --continue-on-collection-errors` reports a collection-error count that has dropped by exactly one, that calculator's own test file is green, `MIGRATED_IDS` and `SAMPLE_INPUTS` each gained an entry, and no other file changed state.
@@ -266,7 +267,7 @@ These five stress every feature. Do them before the mechanical batches so envelo
 
 - [ ] **Step 2: Run and verify failure.**
 
-- [ ] **Step 3: Migrate** `score2.py`: declare `CVD_10Y` with the `ByInput(field="age", ...)` ladder from spec §6.4; move the arithmetic into `_compute` unchanged; delete `_get_risk_level` and the `CalculatorResult` construction; add the `Guideline`.
+- [ ] **Step 3: Migrate** `score2.py`: declare `CVD_10Y` with the `ByInput(field="age", ...)` ladder from spec §6.4; move the arithmetic into `_compute` unchanged; delete `_get_risk_level` and the `CalculatorResult` construction; add the `Guideline`. Expect a band-delta sweep of roughly 110 band-only moves on a 161k-call grid, all upward, and zero value mismatches (spec §6.3.1) — report your own measured numbers rather than this one.
 
 - [ ] **Step 4: Run and verify pass**, then append `"score2"` to `MIGRATED_IDS` and confirm `tests/test_contract_envelope.py` passes for it.
 

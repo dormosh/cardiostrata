@@ -26,7 +26,7 @@ This design standardizes the **envelope** while leaving the **clinical content**
 - Clinical actions attached to thresholds, sourced to a guideline node.
 - No silent arithmetic adjustment, default, imputation or clamp reaches the caller undisclosed.
 - Standardization enforced structurally in `core/`, not by convention across 33 modules.
-- No computed value changes.
+- Arithmetic is untouched, and every band floor still matches its guideline table. Band *assignment* can move where the old code compared an unrounded value to a threshold while displaying a rounded one — see §6.3.
 
 ## 3. Non-goals
 
@@ -68,7 +68,9 @@ class RiskResult(BaseModel):
 
 `score`, `score_type` and `risk_level` are deleted. `unit` is the single name for the concept, used in `list_calculators`, `get_calculator_schema` and inside every measure.
 
-### 4.1 Worked example — `score2`, 55-year male, moderate-risk region
+### 4.1 Worked example — `score2`, 55-year male, non-smoker, SBP 130, TC 5.0, HDL 1.2, moderate-risk region
+
+This is the actual output of the migrated calculator, not an illustration.
 
 ```json
 {
@@ -85,7 +87,7 @@ class RiskResult(BaseModel):
     {
       "key": "cvd_risk_10y",
       "label": "10-year risk of fatal and non-fatal atherothrombotic CVD",
-      "value": 3.7,
+      "value": 4.88,
       "unit": "percent",
       "direction": "higher_is_worse",
       "horizon": "10y",
@@ -94,16 +96,23 @@ class RiskResult(BaseModel):
       "band_scale": ["low_to_moderate", "high", "very_high"],
       "band_thresholds": [5.0, 10.0],
       "actions": null,
-      "interpretation": "10-year risk of fatal and non-fatal atherothrombotic CVD: 3.7% — low_to_moderate."
+      "interpretation": "10-year risk of fatal and non-fatal atherothrombotic CVD: 4.88% — low_to_moderate. 4.88 sits just below the high threshold of 5.0."
     }
   ],
   "audit": null,
-  "assumptions": [],
+  "assumptions": [
+    {
+      "kind": "ladder_selected",
+      "field": "age",
+      "value": "age_50_69",
+      "reason": "band ladder for 'cvd_risk_10y' selected by bucket 'age_50_69' of input field 'age'"
+    }
+  ],
   "warnings": []
 }
 ```
 
-A 55-year-old sits in the `age_50_69` bucket, so the thresholds are `[5.0, 10.0]`. At 3.7% the value is 1.3 points below the `high` edge — 26% of the adjacent band's width — so no proximity clause is emitted. See §8.3 for when one is.
+The `assumptions` entry is not decoration: `score2`'s thresholds are age-stratified, so a consumer seeing `[5.0, 10.0]` needs to know which bucket produced them. At 4.88% the value is 0.12 below the `high` edge and the adjacent band is 5.0 wide, so the proximity clause fires (§8.3).
 
 ## 5. Measure semantics
 
@@ -210,7 +219,21 @@ Because every measure declares its precision, the reachable value set is discret
 | `lqts_diagnostic_score` | high **≥3.5** | `score >= 3.5` | `high.at_least = 3.5` (published scale 0.5 steps; output precision 1) | ✅ |
 | `pah_risk_3strata` | intermediate **1.5–2.49** | `score < 2.5` | `high.at_least = 2.5` (2 dp grid) | ✅ |
 
-All 24 banded calculators were checked this way. **No clinical boundary changes.**
+All 24 banded calculators were checked this way, and the claim to make precisely is the narrow one: **every ladder floor still matches its guideline table.**
+
+### 6.3.1 Rounding precedes banding, and that changes some bands
+
+The base rounds a value to its declared precision and *then* assigns the band. Most pre-migration calculators did the opposite: they compared the **unrounded** value to the threshold while displaying the **rounded** one.
+
+That is a defect, and correcting it changes output for a small number of patients. `score2` at a raw 7.4963% displayed `7.5%` with band `high`, while ESC Table 5 says ≥7.5% is very high — the payload contradicted its own source. Under round-then-band it displays `7.5%` and says `very_high`.
+
+Measured on the migrated `score2` over a 161,280-call grid (ages 40–69 × 4 regions × SBP {80,100,…,220} × TC {3.0…9.0 step 1} × HDL {0.5,0.9,1.3,1.7,2.1,2.5} × 2 sexes × 2 smoking): **zero value mismatches**, and **110 band-only moves (~0.07%)**, every one upward and every one landing exactly on a published floor — 2.5→`high` ×45, 5.0→`high` ×25, 7.5→`very_high` ×15, 10.0→`very_high` ×25.
+
+The direction is **not** uniform across the corpus. `euroscore_ii` (`score > 8`, floor `8.01`) and `grace2` (`score <= 3`, floor `3.01`) band the unrounded value today, so a raw value in `(8.00, 8.01)` or `(3.00, 3.01)` moves **down** a rung. Same rule, consistently applied.
+
+Why round-then-band is the only defensible choice: `band_thresholds` exist so a consumer can verify the band from the numbers it is shown. Banding the unrounded value ships payloads where `value`, `band_thresholds` and `band` contradict each other — `value: 7.5, thresholds: [2.5, 7.5], band: "high"` — and an LLM consumer has no way to notice. Preserving the old assignment would make the contract's central feature untrustworthy.
+
+Every migration task therefore reports a band-delta sweep in its commit body: the grid spelled out so it is reproducible, the value-mismatch count (must be zero), and the band-only move count with direction and the floor each lands on. A count nobody can re-derive is worse than no count.
 
 ### 6.4 Context-keyed ladders
 
@@ -506,7 +529,7 @@ Ground truth for what exists today is in `docs/audit/result-contract-2026-10.md`
 
 Made safe by: `get_calculator_schema` returning the output schema and measure keys (§11); a server version bump; README and `docs/calculators.md` examples rewritten against the settled envelope.
 
-**No computed value changes.** The arithmetic in every module is untouched. The only possible numeric exceptions are the two source-check items in §19, which are tracked separately and do not block this work.
+**No computed value changes.** The arithmetic in every module is untouched. Band *assignment* does change for a small fraction of inputs, because the old code compared an unrounded value to a threshold while displaying a rounded one; §6.3.1 records the measurement and the reasoning, and every migration commit carries its own band-delta sweep. The two source-check items in §19 are tracked separately and do not block this work.
 
 ## 15. Migration sequencing
 
@@ -582,7 +605,7 @@ Full-string goldens for six calculators only. The rest are covered by the invari
 | 3 | `horizon` is a canonical string, not an integer year count. |
 | 4 | `direction` lives on the measure. |
 | 5 | Bands are declared data; one resolver in `core/`; `_get_risk_level` deleted. |
-| 6 | Thresholds are inclusive lower bounds on the measure's precision grid — no clinical boundary changes. |
+| 6 | Thresholds are inclusive lower bounds on the measure's precision grid, and rounding precedes banding — ladder floors are unchanged, band assignment changes for ~0.07% of inputs (§6.3.1). |
 | 7 | Three band states; `null` plus a standing warning replaces both sentinel strings. |
 | 8 | Actions are a separate threshold ladder, each with a source. |
 | 9 | `interpretation` is generated centrally, per measure, and may contain no number absent from the measure. |
