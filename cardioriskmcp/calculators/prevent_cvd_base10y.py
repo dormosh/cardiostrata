@@ -4,6 +4,22 @@ The American Heart Association PREVENT (Prediction for Risk Evaluation and
 Vascular Event Tracking) calculator estimates the 10-year risk of multiple
 cardiovascular events using the base model.
 
+All five outcome risks — total CVD, ASCVD, heart failure, CHD and stroke — are
+returned as measures on every call. The base model already computes all five from
+one set of predictor transformations; pre-migration four of them were thrown away
+after `outcome` picked one (audit defect 3). `outcome` now moves only the
+`headline` pointer (design §5.2).
+
+Risk categories exist for ASCVD only: `low` <3% / `borderline` 3-<5% /
+`intermediate` 5-<10% / `high` >=10%. The other four outcomes had no band to
+return and reported an unavailable-category sentinel; they are now declared
+`NoBandsPublished` and the base emits the design §6.6 standing warning for them.
+
+Two decisions are disclosed rather than hidden (design §9.3): `chol_unit` defaults
+to `mg/dl`, so cholesterol values are read on that scale and converted
+(`unit_interpreted`), and `outcome` defaults to `total_cvd`, which chooses the
+headline (`defaulted_selector`).
+
 References:
     - PREVENT equations for total CVD, ASCVD, heart failure, CHD, and stroke.
       Khan, Sadiya S., et al. "Development and validation of the American Heart Association’s PREVENT equations." Circulation 149.6 (2024): 430-449.
@@ -12,11 +28,23 @@ References:
 
 import math
 from enum import StrEnum
-from typing import Any, Dict, Literal, Annotated
+from typing import Annotated, Any, Callable, Dict, Literal
 
-from pydantic import Field, BeforeValidator
+from pydantic import BeforeValidator, Field
 
-from cardioriskmcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
+from cardioriskmcp.core.base import (
+    BaseCalculator,
+    CalculatorInput,
+    Computation,
+    normalize_sex,
+)
+from cardioriskmcp.core.declaration import (
+    Band,
+    BandLadder,
+    MeasureSpec,
+    NoBandsPublished,
+)
+from cardioriskmcp.core.envelope import Assumption, Guideline
 
 
 # =========================================================
@@ -210,6 +238,106 @@ class PreventCvdBase10yInput(CalculatorInput):
 
 
 # =========================================================
+# MEASURE DECLARATIONS (design §6.1, §10.2; plan Appendix A)
+# =========================================================
+
+# The four outcomes with no published strata share one reason, so the base emits
+# one standing warning naming all four rather than four warnings (design §6.6).
+# It states the fact the deleted `_get_risk_level` encoded by returning an
+# unavailable-category sentinel for every outcome except ASCVD.
+_NO_BANDS_REASON = (
+    "the PREVENT base equations publish 10-year risk categories for ASCVD only; "
+    "no categories are published for total CVD, heart failure, CHD or stroke"
+)
+
+TOTAL_CVD_RISK_10Y = MeasureSpec(
+    key="total_cvd_risk_10y",
+    label="10-year risk of total cardiovascular disease",
+    unit="percent",
+    direction="higher_is_worse",
+    horizon="10y",
+    outcome="total_cvd",
+    precision=2,
+    bands=NoBandsPublished(_NO_BANDS_REASON),
+)
+
+# The four PREVENT-ASCVD categories, stated on this measure's 2 dp grid (design
+# §6.3). Every floor is an inclusive lower bound, which is how the deleted
+# `_get_risk_level` already read them: `>= 10.0` high, `>= 5.0` intermediate,
+# `>= 3.0` borderline, else low. No floor moves, and because the model rounds the
+# probability to 3 dp before this percentage is taken, the value the base bands is
+# already on the 2 dp grid — so round-then-band (design §6.3.1) moves nothing here.
+ASCVD_RISK_10Y = MeasureSpec(
+    key="ascvd_risk_10y",
+    label="10-year risk of atherosclerotic cardiovascular disease",
+    unit="percent",
+    direction="higher_is_worse",
+    horizon="10y",
+    outcome="ascvd",
+    precision=2,
+    bands=BandLadder(
+        bands=[
+            Band(slug="low", at_least=None),
+            Band(slug="borderline", at_least=3.0),
+            Band(slug="intermediate", at_least=5.0),
+            Band(slug="high", at_least=10.0),
+        ]
+    ),
+)
+
+HEART_FAILURE_RISK_10Y = MeasureSpec(
+    key="heart_failure_risk_10y",
+    label="10-year risk of heart failure",
+    unit="percent",
+    direction="higher_is_worse",
+    horizon="10y",
+    outcome="heart_failure",
+    precision=2,
+    bands=NoBandsPublished(_NO_BANDS_REASON),
+)
+
+CHD_RISK_10Y = MeasureSpec(
+    key="chd_risk_10y",
+    label="10-year risk of coronary heart disease",
+    unit="percent",
+    direction="higher_is_worse",
+    horizon="10y",
+    outcome="chd",
+    precision=2,
+    bands=NoBandsPublished(_NO_BANDS_REASON),
+)
+
+STROKE_RISK_10Y = MeasureSpec(
+    key="stroke_risk_10y",
+    label="10-year risk of stroke",
+    unit="percent",
+    direction="higher_is_worse",
+    horizon="10y",
+    outcome="stroke",
+    precision=2,
+    bands=NoBandsPublished(_NO_BANDS_REASON),
+)
+
+# outcome selector -> that outcome's measure key. `_compute` walks it to produce a
+# value for all five outcomes, and `_headline_for` uses it to move the headline
+# pointer only (design §5.1, §5.2): the five outcomes are peers, so none of them is
+# `primary`. The enum members are the `_PREVENT_COEFFS` event names, so the same
+# mapping indexes the coefficient table.
+_MEASURE_KEY_BY_OUTCOME: Dict[PreventOutcome, str] = {
+    PreventOutcome.TOTAL_CVD: "total_cvd_risk_10y",
+    PreventOutcome.ASCVD: "ascvd_risk_10y",
+    PreventOutcome.HEART_FAILURE: "heart_failure_risk_10y",
+    PreventOutcome.CHD: "chd_risk_10y",
+    PreventOutcome.STROKE: "stroke_risk_10y",
+}
+
+
+def _headline_for(p: PreventCvdBase10yInput) -> str:
+    """The measure the `outcome` selector points at; the other four stay in scores[]."""
+    return _MEASURE_KEY_BY_OUTCOME[p.outcome]
+
+
+# =========================================================
 # PREVENT Base Calculator
 # =========================================================
 
@@ -218,10 +346,32 @@ class PreventCvdBase10yCalculator(BaseCalculator[PreventCvdBase10yInput]):
 
     Calculates the 10-year risk of total cardiovascular disease, ASCVD,
     heart failure, coronary heart disease (CHD), and stroke using the
-    American Heart Association PREVENT base model.
+    American Heart Association PREVENT base model, and reports all five as
+    measures.
 
     Valid for adults aged 30-79 years.
     """
+
+    # PREVENT has no ESC anchor (audit §3: episode `—`, definition/band/recommendation
+    # all ❓), so `episode` stays null and the publication is the AHA/ACC equation
+    # paper this module's docstring already cites. Task 29 runs the design §16
+    # procedure over every calculator and records the PMID and any corpus node.
+    guideline = Guideline(
+        primary_publication=(
+            "Khan SS, et al. Development and validation of the American Heart "
+            "Association's PREVENT equations. Circulation 2024;149:430-449."
+        ),
+    )
+    measures = (
+        TOTAL_CVD_RISK_10Y,
+        ASCVD_RISK_10Y,
+        HEART_FAILURE_RISK_10Y,
+        CHD_RISK_10Y,
+        STROKE_RISK_10Y,
+    )
+    # `staticmethod` because a function stored on the class is a descriptor: the
+    # base's `self.headline(validated)` would bind `self` and pass it first.
+    headline: Callable[[PreventCvdBase10yInput], str] = staticmethod(_headline_for)
 
     @property
     def name(self) -> str:
@@ -234,19 +384,23 @@ class PreventCvdBase10yCalculator(BaseCalculator[PreventCvdBase10yInput]):
         )
 
     @property
-    def score_unit(self) -> ScoreType:
+    def score_unit(self) -> Literal["points", "percentage"]:
         return "percentage"
 
     def get_input_model(self) -> type[PreventCvdBase10yInput]:
         return PreventCvdBase10yInput
 
-    def _calculate_from_validated(
-        self, validated_input: PreventCvdBase10yInput
-    ) -> CalculatorResult:
-        """Compute the PREVENT 10-year base risk score from validated input.
+    def _compute(self, validated_input: PreventCvdBase10yInput) -> Computation:
+        """Compute all five PREVENT 10-year outcome risks from validated input.
 
-        Parameters:
-            validated_input: Validated input including the selected outcome.
+        The arithmetic is untouched by the migration: the same predictor
+        transformations, the same coefficient dot products, the same
+        `_round_half_up(prob, 3)` on the probability, and the same `* 100` that
+        turns it into a percentage. What leaves is the `round(..., 2)` — the base
+        rounds to each measure's declared 2 dp precision — the `risk_scores[outcome]`
+        selection that discarded four numbers, and the `_get_risk_level` branch
+        (design §10.1). The values are returned as percentages, so the band ladder
+        for ASCVD is stated in percent like the measure it bands (audit defect 4).
         """
         sex = validated_input.sex
         age = validated_input.age
@@ -260,7 +414,6 @@ class PreventCvdBase10yCalculator(BaseCalculator[PreventCvdBase10yInput]):
         egfr = validated_input.egfr
         bmi = validated_input.bmi
         chol_unit = validated_input.chol_unit
-        outcome = validated_input.outcome
 
         # Calculate all risk scores (internal computation is negligible)
         risk_scores = self._calculate_risk_scores(
@@ -278,16 +431,64 @@ class PreventCvdBase10yCalculator(BaseCalculator[PreventCvdBase10yInput]):
             chol_unit=chol_unit,
         )
 
-        # Return the selected outcome score
-        primary_score = risk_scores[outcome]
-
-        risk_level = self._get_risk_level(primary_score, validated_input=validated_input)
-
-        return CalculatorResult(
-            score=round(primary_score * 100, 2),
-            score_type=self.score_unit,
-            risk_level=risk_level,
+        # Every outcome becomes a measure; `outcome` only picks the headline.
+        values: Dict[str, float] = {
+            key: risk_scores[outcome] * 100
+            for outcome, key in _MEASURE_KEY_BY_OUTCOME.items()
+        }
+        return Computation(
+            values=values,
+            assumptions=[
+                *self._chol_unit_assumptions(validated_input),
+                *self._outcome_assumptions(validated_input),
+            ],
         )
+
+    @staticmethod
+    def _chol_unit_assumptions(p: PreventCvdBase10yInput) -> list[Assumption]:
+        """Disclose that the cholesterol scale was chosen for the caller (§9.3).
+
+        `chol_unit` is optional and defaults to `mg/dl`, and the scale decides
+        whether `total_c` and `hdl_c` are divided by 38.67 on the way into the
+        equations. A supplied unit needs no record: the caller stated the scale, so
+        nothing was interpreted on its behalf.
+        """
+        if "chol_unit" in p.model_fields_set:
+            return []
+        return [
+            Assumption(
+                kind="unit_interpreted",
+                field="chol_unit",
+                value=p.chol_unit,
+                reason=(
+                    "'chol_unit' was not supplied, so 'total_c' and 'hdl_c' were "
+                    "read as mg/dL and divided by 38.67 to reach the mmol/L scale "
+                    "the PREVENT equations use."
+                ),
+            )
+        ]
+
+    @staticmethod
+    def _outcome_assumptions(p: PreventCvdBase10yInput) -> list[Assumption]:
+        """Disclose the defaulted `outcome` selector (§9.1, §9.3).
+
+        A record only, never a warning: under design §5.2 a default hides nothing,
+        because all five risks are in the response whatever the selector says.
+        """
+        if "outcome" in p.model_fields_set:
+            return []
+        return [
+            Assumption(
+                kind="defaulted_selector",
+                field="outcome",
+                value=p.outcome.value,
+                reason=(
+                    "'outcome' was not supplied, so 'total_cvd_risk_10y' is the "
+                    "headline measure; the other four outcome risks are reported "
+                    "in scores[] regardless."
+                ),
+            )
+        ]
 
     @staticmethod
     def _calculate_risk_scores(
@@ -383,29 +584,3 @@ class PreventCvdBase10yCalculator(BaseCalculator[PreventCvdBase10yInput]):
             results[event_name] = _round_half_up(prob, 3)
 
         return results
-
-    def _get_risk_level(self, score: float, *, validated_input: PreventCvdBase10yInput | None = None) -> str:
-        """Determine risk level based on PREVENT probability thresholds and outcome.
-
-        # ASCVD
-        Uses PREVENT-ASCVD 10-year risk categories:
-            - low: < 3%
-            - borderline: 3% to < 5%
-            - intermediate: 5% to < 10%
-            - high: >= 10%
-        """
-        assert validated_input is not None
-        outcome = validated_input.outcome
-        prob_pct = score * 100
-        
-        if outcome == PreventOutcome.ASCVD:
-            if prob_pct >= 10.0:
-                return "high"
-            elif prob_pct >= 5.0:
-                return "intermediate"
-            elif prob_pct >= 3.0:
-                return "borderline"
-            else:
-                return "low"
-        else:
-            return "Not available"

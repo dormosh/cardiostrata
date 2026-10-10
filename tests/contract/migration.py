@@ -21,7 +21,7 @@ Every invariant runs over every sample.
 
 from typing import Any
 
-MIGRATED_IDS: list[str] = ["score2", "geneva", "grace2"]
+MIGRATED_IDS: list[str] = ["score2", "geneva", "grace2", "prevent_cvd_base10y"]
 
 SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
     "score2": [
@@ -131,6 +131,65 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "elevated_cardiac_enzymes": True,
             "st_segment_deviation": True,
             "outcome": "six_month_death",
+        },
+    ],
+    "prevent_cvd_base10y": [
+        # The `_BASE_INPUT` patient every pre-migration test shared, with both
+        # optional selectors omitted: 14.7 / 9.2 / 8.1 / 4.4 / 5.4 for total CVD,
+        # ASCVD, heart failure, CHD and stroke. It exercises the two §9.3 records
+        # (`unit_interpreted` for the defaulted `chol_unit`, `defaulted_selector`
+        # for the defaulted `outcome`), the default headline, and the single
+        # standing warning naming the four unbanded keys.
+        {
+            "age": 50,
+            "sex": "female",
+            "sbp": 160,
+            "bp_tx": True,
+            "total_c": 200,
+            "hdl_c": 45,
+            "statin": False,
+            "dm": True,
+            "smoking": False,
+            "egfr": 90,
+            "bmi": 35,
+        },
+        # `test_female_intermediate_risk_scenario`'s input: the one outcome with
+        # published categories, so the contract suite sees a resolved band triple
+        # (9.2 on [3.0, 5.0, 10.0]) next to four unbanded measures, and a
+        # selector-supplied headline with no `defaulted_selector` record.
+        {
+            "age": 50,
+            "sex": "female",
+            "sbp": 160,
+            "bp_tx": True,
+            "total_c": 200,
+            "hdl_c": 45,
+            "statin": False,
+            "dm": True,
+            "smoking": False,
+            "egfr": 90,
+            "bmi": 35,
+            "outcome": "ascvd",
+        },
+        # `test_mmol_l_cholesterol_unit`'s input: the same patient stated in
+        # mmol/L, so the second cholesterol scale and a supplied `chol_unit` (no
+        # `unit_interpreted` record) are both covered. `prevent_cvd_base10y`
+        # cannot produce a null measure value - all five equations run on every
+        # call and the input model bounds every predictor - so no null-triggering
+        # sample is required.
+        {
+            "age": 50,
+            "sex": "female",
+            "sbp": 160,
+            "bp_tx": True,
+            "total_c": 5.17,
+            "hdl_c": 1.16,
+            "statin": False,
+            "dm": True,
+            "smoking": False,
+            "egfr": 90,
+            "bmi": 35,
+            "chol_unit": "mmol/l",
         },
     ],
 }
