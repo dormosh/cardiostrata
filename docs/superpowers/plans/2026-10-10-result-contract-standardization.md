@@ -1,0 +1,567 @@
+# Result Contract Standardization Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Replace the three-field `CalculatorResult` with one self-describing envelope — a flat `scores[]` array of measures, each carrying its own label, unit, horizon, direction, band ladder, clinical actions and generated interpretation — across all 33 calculators.
+
+**Architecture:** `core/` owns the contract and the assembly. Calculators stop constructing results and instead declare `MeasureSpec`s (including bands and actions as data) and return a `Computation` of raw values; `BaseCalculator` resolves bands, generates interpretation, applies precision and validates the envelope. This is the load-bearing move: 33 modules each building their own result is why the corpus drifted, and ADR-0003 requires shared behaviour to live in `core/`, not in a calculator helper module.
+
+**Tech Stack:** Python 3.10+, Pydantic v2, pytest, FastMCP 3.
+
+**Spec:** `docs/superpowers/specs/2026-10-10-result-contract-standardization-design.md`
+**Evidence base:** `docs/audit/result-contract-2026-10.md`
+
+## Global Constraints
+
+- Python `>=3.10`; dependencies stay `fastmcp>=3.0.0`, `pydantic>=2.0.0`, `pytest>=7.0.0`. No new dependencies.
+- **No computed value changes.** Every coefficient, cut-off and arithmetic expression in every calculator module stays byte-for-byte. The only permitted numeric exceptions are the two source-check items in spec §19 — `grace2`'s cap (§19.1) and `reveal2`'s negative totals (§19.2) — and neither is decided here: both are disclosed as-is and pinned by a test that records current behaviour.
+- **No shared helper modules under `calculators/`, and no cross-calculator imports** (ADR-0003). A calculator module imports from `cardioriskmcp.core.*` and the standard library only.
+- All measure keys, band slugs, action sources and warning codes are `snake_case`.
+- `band_scale` is ordered by **ascending value**; `direction` on the measure says whether ascending value is worse or better.
+- Band thresholds are **inclusive lower bounds stated on the measure's declared precision grid** (spec §6.3). `euroscore_ii`'s high band is `at_least=8.01`, not `8.0`; `grace2`'s is `3.01`.
+- `horizon` canonicalization: `d` below one month, `m` below one year, `y` at or above. `12m` is invalid; `1y` is correct.
+- **Disclosure is not optional.** Every case in spec §9.3's catalogue must produce an `Assumption` or a `Warning`, and the contract suite asserts it. Every `NO_BANDS_PUBLISHED` measure emits `no_published_risk_categories` with the spec §6.6 text and that calculator's own reason string.
+- `interpretation` may contain **no numeral that is not a field of that measure rendered at its declared precision**, and no band slug outside `band_scale`.
+- Commit at the end of every task. One commit per task.
+- **Migration guard.** `tests/contract/migration.py` holds `MIGRATED_IDS: list[str]`. The contract suite parametrizes over it. From Task 5 onward the full suite is **not** green: the expected failure set is exactly the test files of calculators not yet in `MIGRATED_IDS`. Each migration task's gate is "this calculator's test file goes green and `MIGRATED_IDS` gains its id; no other file changes state." Task 30's gate is zero failures.
+- The branch is not released and the version is not bumped until Task 30.
+
+## Review Focus
+
+The spec implies these five cases but no task's tests naturally exercise them. Each is pinned by a named test in the task that owns the code.
+
+1. **The headline measure's value is `None`.** `life_hf` with `years` beyond the published lifetable range makes the selector-resolved headline null. Expected: `headline` still names that key, `value: null`, `band`/`band_scale`/`band_thresholds` all `null`, and `interpretation` states the reason. No other measure is promoted into the headline slot. → Task 11.
+2. **A value exactly on the first banded rung's lower bound.** `duke_treadmill` at `-10.0`, `pah_risk_3strata` at `1.5`, `hcm_risk_scd` at `4.0`. Expected: the value takes the **higher-severity-numbered rung** in ascending-value order, i.e. `at_least` is inclusive. → Task 3.
+3. **A ladder with a single rung.** `len(band_thresholds) == len(band_scale) - 1` degenerates to zero thresholds. Expected: the resolver returns that one slug unconditionally, and the proximity clause is suppressed because the interval has no closed edges. → Task 3.
+4. **A measure with a band, crossed actions, and a proximity trigger all at once.** Expected composition order is band, then action clause, then proximity clause, one sentence each, and the string never exceeds the three clauses. `khorana` at exactly 2 is the reference case. → Task 4.
+5. **An unknown selector string.** `grace2.outcome` is a plain `str` today, so `outcome="five_year_death"` currently raises `KeyError` inside `_OUTCOME_CALCULATORS[outcome]` and the registry wraps it as an opaque "Unexpected error". Expected: a validation error naming the allowed values, raised before any arithmetic. → Task 9.
+
+---
+
+## File Structure
+
+**Created**
+
+- `cardioriskmcp/core/envelope.py` — output contract: `Unit`, `Direction`, `Action`, `Assumption`, `AssumptionKind`, `Warning`, `Guideline`, `Measure`, `RiskResult`
+- `cardioriskmcp/core/declaration.py` — input contract a calculator declares: `Band`, `BandLadder`, `ByInput`, `MeasureSpec`, `NO_BANDS_PUBLISHED`, `NOT_APPLICABLE`, horizon pattern
+- `cardioriskmcp/core/resolution.py` — the two algorithms: `resolve_band`, `select_actions`, `generate_interpretation`
+- `cardioriskmcp/core/warning_codes.py` — the registered warning-code vocabulary
+- `tests/helpers/__init__.py`, `tests/helpers/envelope.py` — `assert_value`, `assert_band`, `assert_action`, `assert_warning`, `get_measure`
+- `tests/contract/migration.py` — `MIGRATED_IDS`
+- `tests/test_core_envelope.py`, `tests/test_core_declaration.py`, `tests/test_core_resolution.py`, `tests/test_contract_envelope.py`
+- `docs/adr/0004-result-envelope-assembled-by-base-class.md`
+
+**Modified**
+
+- `cardioriskmcp/core/base.py` — delete `CalculatorResult` and `ScoreType`; add `Computation`; rewrite `BaseCalculator` to the new surface
+- `cardioriskmcp/core/registry.py` — `describe_one` gains the output schema; `CalculatorDescription.schema` → `input_schema`
+- `cardioriskmcp/server.py` — three tools re-pointed at the new surface
+- all 33 files in `cardioriskmcp/calculators/`
+- all 34 files in `tests/`
+- `README.md`, `docs/calculators.md`, `missing.md`, `docs/adr/0002-calculator-result-subclasses.md`
+
+---
+
+## Batch 0 — Core contract
+
+### Task 1: Output envelope types
+
+**Files:**
+- Create: `cardioriskmcp/core/envelope.py`
+- Create: `cardioriskmcp/core/warning_codes.py`
+- Test: `tests/test_core_envelope.py`
+
+**Interfaces:**
+- Consumes: nothing.
+- Produces: `Unit`, `Direction`, `Action(at_least: float, action: str, source: str)`, `Assumption(kind: AssumptionKind, field: str, value: Any, reason: str)`, `Warning(code: str, message: str)`, `Guideline(episode: str | None, definition: str | None, bands: str | None, recommendation: str | None, primary_publication: str | None)`, `Measure(key, label, value, unit, direction, horizon, outcome, band, band_scale, band_thresholds, actions, interpretation)`, `RiskResult(calculator_id, guideline, headline, scores, audit, assumptions, warnings)`. `RiskResult` is frozen.
+
+- [ ] **Step 1: Write failing tests** in `tests/test_core_envelope.py` covering: a minimal valid `RiskResult` round-trips through `model_dump()`; `scores` rejects an empty list; duplicate `scores[].key` is rejected; `headline` not matching any key is rejected; `band` non-null with `band_scale` null is rejected; `len(band_thresholds) != len(band_scale) - 1` is rejected; `horizon="12m"` is rejected and `horizon="1y"` is accepted; `Warning(code="invented_code")` is accepted at the model level (the registry check is the contract suite's job, not the model's).
+
+- [ ] **Step 2: Run and verify failure.** `pytest tests/test_core_envelope.py -q` → `ModuleNotFoundError: cardioriskmcp.core.envelope`.
+
+- [ ] **Step 3: Implement** `envelope.py` with the signatures above. Cross-field checks go in one `@model_validator(mode="after")` on `RiskResult` and one on `Measure`. Horizon validation is a `pattern=` on the field: `^(in_hospital|lifetime|not_time_indexed|\d+(\.\d+)?(y|m|d))$`.
+
+- [ ] **Step 4: Implement** `warning_codes.py` as `WARNING_CODES: frozenset[str]` seeded with `no_published_risk_categories`, `result_clamped`, `model_capped_value`, `applied_factor`, `imputed_input`, `unit_interpreted`, `defaulted_selector`, `saturation_risk`, `do_not_sum_with_score2_cvd`, `scales_disagree`, `sub_criteria_disagreed`, `clinician_override`, `guideline_gap`, `value_not_available`, `no_esc_anchor`. Tasks 7-26 add codes here as they need them.
+
+- [ ] **Step 5: Run and verify pass.** `pytest tests/test_core_envelope.py -q` → all pass.
+
+- [ ] **Step 6: Commit.** `git add cardioriskmcp/core/envelope.py cardioriskmcp/core/warning_codes.py tests/test_core_envelope.py && git commit -m "feat: add self-describing result envelope types"`
+
+### Task 2: Declaration types
+
+**Files:**
+- Create: `cardioriskmcp/core/declaration.py`
+- Test: `tests/test_core_declaration.py`
+
+**Interfaces:**
+- Consumes: `Unit`, `Direction` from Task 1.
+- Produces: `Band(slug: str, at_least: float | None, )`, `BandLadder(bands: list[Band])`, `ByInput(field: str, bucket: Callable[[Any], str], ladders: dict[str, BandLadder | NoBandsPublished])`, `MeasureSpec(key, label, unit, direction, horizon, outcome, precision: int, bands: BandLadder | ByInput | NoBandsPublished | NotApplicable, actions: list[Action] | None)`, and the singletons `NO_BANDS_PUBLISHED`, `NOT_APPLICABLE`.
+
+- [ ] **Step 1: Write failing tests** covering: `BandLadder` rejects bands not ascending by `at_least`; rejects more than one `at_least=None`; `MeasureSpec` rejects a `precision` outside `0..4`; rejects a `key` that is not `snake_case`; `ByInput` rejects a bucket key missing from `ladders`; `NO_BANDS_PUBLISHED` and `NOT_APPLICABLE` are distinct singletons that both serialize to a null band triple.
+
+- [ ] **Step 2: Run and verify failure.** `pytest tests/test_core_declaration.py -q` → import error.
+
+- [ ] **Step 3: Implement** `declaration.py`. `NoBandsPublished` and `NotApplicable` are empty classes with single instances, so a `isinstance` check distinguishes them; do not use string literals for the three states.
+
+- [ ] **Step 4: Run and verify pass.**
+
+- [ ] **Step 5: Commit.** `git commit -am "feat: add band ladder and measure declaration types"`
+
+### Task 3: Band resolver
+
+**Files:**
+- Create: `cardioriskmcp/core/resolution.py`
+- Test: `tests/test_core_resolution.py`
+
+**Interfaces:**
+- Consumes: `Band`, `BandLadder` from Task 2.
+- Produces: `resolve_band(value: float, ladder: BandLadder) -> tuple[str, list[str], list[float]]` returning `(band_slug, band_scale, band_thresholds)`.
+
+- [ ] **Step 1: Write failing tests.** Use spec §6.3's verified cases exactly:
+
+```python
+EUROSCORE = BandLadder([Band("low", None), Band("moderate", 4.0), Band("high", 8.01)])
+
+@pytest.mark.parametrize("value,expected", [
+    (3.99, "low"), (4.0, "moderate"), (8.0, "moderate"), (8.01, "high"),
+])
+def test_euroscore_grid_boundaries(value, expected):
+    assert resolve_band(value, EUROSCORE)[0] == expected
+
+DUKE = BandLadder([Band("high", None), Band("moderate", -10.0), Band("low", 5.0)])
+
+def test_duke_ascending_value_order_not_severity():
+    band, scale, cuts = resolve_band(-10.0, DUKE)
+    assert (band, scale, cuts) == ("moderate", ["high", "moderate", "low"], [-10.0, 5.0])
+```
+
+Plus: Review Focus 2 — `pah_risk_3strata` at `1.5` → `intermediate`; `hcm_risk_scd` at `4.0` → `intermediate`. Review Focus 3 — a one-rung ladder `BandLadder([Band("only", None)])` returns `("only", ["only"], [])` for any value.
+
+- [ ] **Step 2: Run and verify failure.** `pytest tests/test_core_resolution.py -q` → import error.
+
+- [ ] **Step 3: Implement** `resolve_band` per spec §6.2. Sort by `at_least` with `None` as `-inf`; pick the last band whose `at_least` is `None` or `<= value`.
+
+- [ ] **Step 4: Run and verify pass.**
+
+- [ ] **Step 5: Commit.** `git commit -am "feat: add band resolver with precision-grid boundaries"`
+
+### Task 4: Interpretation generator
+
+**Files:**
+- Modify: `cardioriskmcp/core/resolution.py`
+- Test: `tests/test_core_resolution.py`
+
+**Interfaces:**
+- Consumes: `Measure`, `Action` from Task 1; `BandLadder` from Task 2.
+- Produces: `generate_interpretation(m: Measure, ladder: BandLadder | None, reason: str | None) -> str | None` and `select_actions(value: float, actions: list[Action] | None) -> list[Action]`.
+
+- [ ] **Step 1: Write failing tests** for the four templates in spec §8.2, using the spec's own worked strings verbatim as goldens:
+
+```python
+def test_score2_proximity_clause():
+    m = Measure(key="cvd_risk_10y", label="10-year risk of fatal and non-fatal atherothrombotic CVD",
+                value=3.7, unit="percent", direction="higher_is_worse", horizon="10y",
+                outcome="fatal_and_non_fatal_cvd", band="low_to_moderate",
+                band_scale=["low_to_moderate", "high", "very_high"], band_thresholds=[2.5, 7.5],
+                actions=None, interpretation=None)
+    ladder = BandLadder([Band("low_to_moderate", None), Band("high", 5.0), Band("very_high", 10.0)])
+    assert generate_interpretation(m, ladder, None) == (
+        "10-year risk of fatal and non-fatal atherothrombotic CVD: 3.7% — low_to_moderate. "
+        "3.7 sits just below the high threshold of 5.0."
+    )
+```
+
+Plus: the `no_bands_published` template; the null-value template with a reason; Review Focus 4 — a `khorana` measure at value `2` with band `intermediate`, one crossed action at `at_least=2`, and no proximity trigger, asserting the clause order and that exactly three clauses appear.
+
+- [ ] **Step 2: Run and verify failure** — `AttributeError`/`ImportError` on `generate_interpretation`.
+
+- [ ] **Step 3: Implement.** Unit suffixes: `percent` → `%`, `points` → ` points`, `years` → ` years`, `ratio` → no suffix. Proximity per spec §8.3: interval `[lo, hi]` from the band's own edges ignoring open ends; trigger when `distance to nearer closed edge <= 0.1 * width`; suppress when the interval has fewer than two closed edges.
+
+- [ ] **Step 4: Run and verify pass.**
+
+- [ ] **Step 5: Commit.** `git commit -am "feat: add interpretation generator and action selection"`
+
+### Task 5: `BaseCalculator` template method
+
+**Files:**
+- Modify: `cardioriskmcp/core/base.py` (rewrite; delete `CalculatorResult`, `ScoreType`, `_calculate_from_validated`, `_get_risk_level`)
+- Create: `tests/contract/migration.py`
+- Create: `tests/test_contract_envelope.py`
+- Test: `tests/test_core_base.py`
+
+**Interfaces:**
+- Consumes: Tasks 1-4.
+- Produces: `Computation(values: dict[str, float | None], audit: BaseModel | None = None, assumptions: list[Assumption] = [], warnings: list[Warning] = [])`; `BaseCalculator` with class attributes `guideline: Guideline`, `measures: tuple[MeasureSpec, ...]`, `headline: str | Callable[[Any], str]`, abstract `_compute(self, p: I) -> Computation`, and a concrete `calculate(input_data: dict) -> RiskResult` that validates input, calls `_compute`, rounds each value to its `MeasureSpec.precision`, resolves context-keyed ladders from the validated input, assigns bands and actions, generates interpretation, resolves `headline`, assembles `RiskResult`, and asserts `set(values) == {m.key for m in self.measures}`.
+
+- [ ] **Step 1: Write failing tests** in `tests/test_core_base.py` against a `DummyCalculator` defined in that file: a missing measure key in `values` raises `ValueError` naming the key; an extra key raises naming it; a value is rounded to the declared precision; a `ByInput` ladder selects on the validated input's field and records the bucket in `assumptions`; `set(values) != set(measure keys)` raises before any result is built.
+
+- [ ] **Step 2: Run and verify failure.**
+
+- [ ] **Step 3: Rewrite** `core/base.py`. Keep `CalculatorInput`, `normalize_sex` and `CalculatorDescription` unchanged in this task. `calculate()` is the assembly described above; there is no path by which a subclass returns a result model.
+
+- [ ] **Step 4: Create** `tests/contract/migration.py` with `MIGRATED_IDS: list[str] = []` and `tests/test_contract_envelope.py` parametrized over `MIGRATED_IDS`, asserting the 14 invariants of spec §17.2. With an empty list the file must collect and pass trivially. In the same file add the **generated boundary test** that satisfies spec §17.3: for every migrated calculator, walk its declared `BandLadder`s and assert `resolve_band` returns the expected slug at `at_least`, at `at_least - one grid step`, and at `at_least + one grid step`, where the grid step is `10 ** -precision`. This covers all ~60 band edges from the declarations alone, so no migration task has to write them by hand.
+
+- [ ] **Step 5: Run the suite and record the red baseline.** `pytest -q 2>&1 | tail -3`. Expected: every `tests/test_<calculator>.py` fails at collection or instantiation; `tests/test_core_*`, `tests/test_contract_envelope.py` pass. Record the failure count in the commit message body — Tasks 6-29 must each reduce it.
+
+- [ ] **Step 6: Commit.** `git commit -am "refactor!: base calculator assembles the result envelope (suite red until task 30)"`
+
+### Task 6: Test helpers
+
+**Files:**
+- Create: `tests/helpers/__init__.py`, `tests/helpers/envelope.py`
+- Test: `tests/test_core_base.py` (extend)
+
+**Interfaces:**
+- Consumes: Task 5.
+- Produces: `get_measure(result: RiskResult, key: str) -> Measure`, `assert_value(result, key, expected)`, `assert_band(result, key, band, thresholds)`, `assert_no_band(result, key)`, `assert_action(result, key, at_least, source)`, `assert_warning(result, code)`, `assert_headline(result, key)`.
+
+- [ ] **Step 1: Write failing tests** for each helper against the `DummyCalculator` result — e.g. `assert_band` fails loudly when the band is present but the thresholds differ, and `assert_no_band` fails when a band is present.
+
+- [ ] **Step 2: Run and verify failure.**
+
+- [ ] **Step 3: Implement** the helpers. They take `RiskResult` and look measures up by key; they never index by position.
+
+- [ ] **Step 4: Run and verify pass.**
+
+- [ ] **Step 5: Commit.** `git commit -am "test: add envelope assertion helpers"`
+
+## Standard Migration Steps
+
+Applies to every calculator task in Batches 1-3. Not a task itself — it has no deliverable, only the cycle each task runs.
+
+- [ ] **Step 1:** Rewrite that calculator's test file to the helper style from Task 6, keeping **every existing expected number verbatim**, and add the envelope assertions named in the task.
+- [ ] **Step 2:** Run it and confirm it fails.
+- [ ] **Step 3:** Migrate the module — declare `MeasureSpec`s with the values from Appendix A, move the arithmetic into `_compute` unchanged, delete `_get_risk_level` and any result-model construction, add the `Guideline`.
+- [ ] **Step 4:** Run the calculator's tests and `tests/test_contract_envelope.py`; both must pass. Append the calculator's id to `MIGRATED_IDS`.
+- [ ] **Step 5:** Commit as one commit.
+
+Gate for every migration task: the total failure count reported by `pytest -q` drops by exactly the count for that calculator's file, and no other file changes state.
+
+---
+
+## Batch 1 — Design-stress calculators
+
+These five stress every feature. Do them before the mechanical batches so envelope defects surface here.
+
+### Task 7: `score2`
+
+**Files:**
+- Modify: `cardioriskmcp/calculators/score2.py`
+- Test: `tests/test_score2.py`
+
+**Interfaces:**
+- Consumes: Tasks 1-6.
+- Produces: measure key `cvd_risk_10y`; the first entry in `MIGRATED_IDS`.
+
+- [ ] **Step 1: Rewrite** `tests/test_score2.py` to the helper style. Keep every existing expected number verbatim. Convert `result.score == 3.7` to `assert_value(result, "cvd_risk_10y", 3.7)` and `result.risk_level == "high"` to `assert_band(result, "cvd_risk_10y", "high", [5.0, 10.0])`. Add: `assert_headline(result, "cvd_risk_10y")`; a test that an age-49 input yields `band_thresholds == [2.5, 7.5]` and an age-50 input yields `[5.0, 10.0]`; a test that `guideline.bands == "tbl_ehab484-T5"`.
+
+- [ ] **Step 2: Run and verify failure.**
+
+- [ ] **Step 3: Migrate** `score2.py`: declare `CVD_10Y` with the `ByInput(field="age", ...)` ladder from spec §6.4; move the arithmetic into `_compute` unchanged; delete `_get_risk_level` and the `CalculatorResult` construction; add the `Guideline`.
+
+- [ ] **Step 4: Run and verify pass**, then append `"score2"` to `MIGRATED_IDS` and confirm `tests/test_contract_envelope.py` passes for it.
+
+- [ ] **Step 5: Commit.** `git commit -am "refactor: score2 returns the standard result envelope"`
+
+### Task 8: `geneva`
+
+**Files:** `cardioriskmcp/calculators/geneva.py`, `tests/test_geneva.py`
+
+**Produces:** measures `pe_points`, `pe_points_other_scale`, `estimated_pe_prevalence_pct`, `estimated_pe_prevalence_two_level_pct`; audit `GenevaAudit(item_points: dict[str, int])`.
+
+- [ ] **Step 1: Rewrite tests.** Keep all existing numbers. Add: `pe_points` band thresholds are `[4, 11]` for `version="original"` and `[2, 5]` for `version="simplified"`; `pe_points_other_scale` always carries the *other* scale's total; the `scales_disagree` warning fires at original 4-5 and simplified 2; `assumptions` records `defaulted_selector` for `version` when it is not supplied.
+
+- [ ] **Step 2: Verify failure.**
+
+- [ ] **Step 3: Migrate.** Delete `three_level_probability` and `two_level_classification` as fields — the two band systems become two measures (`pe_points` carries the three-level ladder, `estimated_pe_prevalence_two_level_pct` carries the two-level ladder with slugs `pe_unlikely`/`pe_likely`). `THREE_LEVEL_BANDS`/`TWO_LEVEL_BANDS` become `ByInput(field="version", ...)` ladders. `GenevaResult` shrinks to `GenevaAudit`.
+
+- [ ] **Step 4: Verify pass; add `"geneva"` to `MIGRATED_IDS`.**
+
+- [ ] **Step 5: Commit.**
+
+### Task 9: `grace2`
+
+**Files:** `cardioriskmcp/calculators/grace2.py`, `tests/test_grace2.py`
+
+**Produces:** measures `death_risk_in_hospital`, `death_risk_6m`, `death_risk_1y`, `death_risk_3y`, `death_or_mi_risk_1y`.
+
+- [ ] **Step 1: Write the Review Focus 5 test first:** `calculate("grace2", {...,"outcome":"five_year_death"})` raises a Pydantic validation error whose message lists the five allowed outcomes. Then rewrite the rest of the file, keeping every existing number.
+
+- [ ] **Step 2: Verify failure** — currently a `KeyError` wrapped as "Unexpected error".
+
+- [ ] **Step 3: Migrate.** Change `outcome: str` to `Annotated[Grace2Outcome, BeforeValidator(_normalize_outcome)]` over a `StrEnum`, so the unknown-value path becomes a validation error. Declare all five measures; `_compute` calls all five `_OUTCOME_CALCULATORS` and returns all five values. Keep the `× 80/91` factor and the `>90 → 92` cap **unchanged** (spec §19.1 defers the decision), and emit `applied_factor` and `result_clamped` assumptions for them. Band state: `ladder` for `death_risk_in_hospital` (`[1.0, 3.01]`) and `death_risk_6m` (`[3.0, 8.01]`); `NO_BANDS_PUBLISHED` for the other three.
+
+- [ ] **Step 4: Verify pass; add `"grace2"` to `MIGRATED_IDS`.**
+
+- [ ] **Step 5: Commit.** `git commit -am "refactor: grace2 returns all five outcomes in the standard envelope"`
+
+### Task 10: `prevent_cvd_base10y`
+
+**Files:** `cardioriskmcp/calculators/prevent_cvd_base10y.py`, `tests/test_prevent_cvd_base10y.py`
+
+**Produces:** measures `total_cvd_risk_10y`, `ascvd_risk_10y`, `heart_failure_risk_10y`, `chd_risk_10y`, `stroke_risk_10y`.
+
+- [ ] **Step 1: Rewrite tests.** Add: all five measures are present in every response; `ascvd_risk_10y` carries `[3.0, 5.0, 10.0]`; the other four carry `band: null` plus `no_published_risk_categories`; `assumptions` records `unit_interpreted` for `chol_unit` and `defaulted_selector` for `outcome`.
+
+- [ ] **Step 2: Verify failure.**
+
+- [ ] **Step 3: Migrate.** `_compute` returns `risk_scores` for all five outcomes — the four currently discarded become measures. Delete the `prob_pct = score * 100` re-scaling inside `_get_risk_level`; the base bands each measure's own percentage value.
+
+- [ ] **Step 4: Verify pass; add `"prevent_cvd_base10y"` to `MIGRATED_IDS`.**
+
+- [ ] **Step 5: Commit.**
+
+### Task 11: `life_hf`
+
+**Files:** `cardioriskmcp/calculators/life_hf.py`, `tests/test_life_hf.py`
+
+**Produces:** ~26 measures per spec §13; `LifeHfAudit(region, raas_therapy, beta_blocker, add_on_therapies, proposed_raas_therapy, proposed_beta_blocker, proposed_add_on_therapies, trial_context, clamped_intervals)`.
+
+- [ ] **Step 1: Write the Review Focus 1 test first:** `years=25` on an 80-year-old makes the headline measure null; assert `headline == "hf_hosp_or_death_risk_25y"`, that no other measure is promoted into the headline slot, that `value is None`, that all three band fields are null, and that `interpretation` starts `"not available"`. Then rewrite the rest, keeping every existing number.
+
+- [ ] **Step 2: Verify failure.**
+
+- [ ] **Step 3: Migrate.** `_build_result` disappears; `_compute` returns the value dict. **Complete the proposed-regimen measure set** (spec §18 decision 13): the current regimen's 1/2/5/10/lifetime all-cause-death measures, `overall_survival_<years>` and `all_cause_median_survival_age` must each have an `_on_proposed_regimen` twin. These are reads of the lifetable that already exists — no new arithmetic. Survival complements and hazard ratios are `NOT_APPLICABLE` band state with `direction: higher_is_better` where appropriate.
+
+- [ ] **Step 4: Verify pass; add `"life_hf"` to `MIGRATED_IDS`.**
+
+- [ ] **Step 5: Record response size.** `python -c "..."` dumping one `life_hf` result; paste the character count into the commit body. Spec §20 risk 3 asks for this measurement.
+
+- [ ] **Step 6: Commit.**
+
+---
+
+## Batch 2 — Remaining subclass calculators
+
+For each task run the **Standard Migration Steps** cycle. The paragraphs below state only what differs.
+
+### Task 12: `score2_hf`
+
+**Files:** `cardioriskmcp/calculators/score2_hf.py`, `tests/test_score2_hf.py`
+**Measures:** `hf_risk_10y` (headline), `hf_risk_30y`.
+**Specifics:** `hf_risk_30y` is `value: null` above age 59 with an interpretation stating the ages 40-59 limit. Both measures are `NO_BANDS_PUBLISHED`. `imputed_fields` becomes `Assumption(kind="imputed_input", ...)` per imputed predictor. The existing do-not-sum and saturation warnings become codes `do_not_sum_with_score2_cvd` and `saturation_risk`.
+
+### Task 13: `smart2_hf`
+
+**Files:** `cardioriskmcp/calculators/smart2_hf.py`, `tests/test_smart2_hf.py`
+**Measures:** `hf_risk_<years>` (headline), `hf_risk_lifetime`, `competing_non_hf_death_<years>`, `hf_free_life_expectancy`.
+**Specifics:** `hf_free_life_expectancy` is `unit="years"`, `direction="higher_is_better"`, `NOT_APPLICABLE`. `hf_risk_lifetime` carries `horizon="lifetime"`. All HF measures `NO_BANDS_PUBLISHED`.
+
+### Task 14: `life_preserved`
+
+**Files:** `cardioriskmcp/calculators/life_preserved.py`, `tests/test_life_preserved.py`
+**Measures:** `hf_hosp_or_cv_death_risk_<years>` (headline), `…_10y`, `…_lifetime`, `competing_non_cv_death_<years>`, `hf_hosp_free_life_expectancy`, `treatment_hazard_ratio`.
+**Specifics:** mixed precision — 2 dp for percentages, 1 dp for the life-expectancy measure, 4 dp for the hazard ratio. Precision is declared per measure, so no module-level `round()` survives.
+
+### Task 15: `pah_risk_3strata` and `pah_risk_4strata`
+
+**Files:** `cardioriskmcp/calculators/pah_risk_3strata.py`, `cardioriskmcp/calculators/pah_risk_4strata.py`, `tests/test_pah_risk_3strata.py`, `tests/test_pah_risk_4strata.py`
+**Measures (both):** `mean_stratum_grade` (headline), `estimated_1y_mortality_pct`.
+**Specifics:** delete **both** `_get_risk_level` and `_risk_level_from_mean` from each module — one `BandLadder` per measure replaces four functions across the pair. The 3-strata mortality ladder is `[5.0, 20.0]` percent; the 4-strata ladder is `[1.5, 2.5, 3.5]` on the points measure. `pah_4strata` keeps the raw mean in `audit.mean_score` at 2 dp and the rounded integer as the measure value. `intermediate_substratum`, `total_points`, `variables_used`, `variable_grades` move to audit.
+
+### Task 16: `rcri`
+
+**Files:** `cardioriskmcp/calculators/rcri.py`, `tests/test_rcri.py`
+**Measures:** `rcri_points` (headline), `mace_risk_30d`.
+**Specifics:** `rcri_points` is `NO_BANDS_PUBLISHED`; `mace_risk_30d` carries the same state. `estimated_mace_risk_ci`, `outcome_definition`, `model_auc`, `criteria_present` move to `RcriAudit`.
+
+### Task 17: `lqts_diagnostic_score`
+
+**Files:** `cardioriskmcp/calculators/lqts_diagnostic_score.py`, `tests/test_lqts_diagnostic_score.py`
+**Measures:** `lqts_diagnostic_points`, `horizon="not_time_indexed"`, ladder `[1.5, 3.5]` on the 0.5 grid.
+**Specifics:** delete the `lqts_probability` field (duplicate of the band). `criteria_points`, `meets_score_criterion`, `meets_qtc_criterion`, `clinical_diagnosis_supported`, `genetic_testing_indicated` move to audit.
+
+### Task 18: `khorana`
+
+**Files:** `cardioriskmcp/calculators/khorana.py`, `tests/test_khorana.py`
+**Measures:** `vte_risk_points` (headline, ladder `[1, 3]`), `estimated_vte_risk_2.5m` (new).
+**Specifics:** this is the Review Focus 4 reference case — write the test first. `estimated_vte_risk_2.5m` carries `horizon="2.5m"` and a percent ladder derived from the same source. Attach `actions=[Action(at_least=2, action="consider thromboprophylaxis with apixaban 2.5 mg twice daily", source="ehac244 / chk_072_07_856b54d0")]` to `vte_risk_points`. Add a test asserting that a score of exactly 2 yields `band == "intermediate"` **and** a non-empty `actions` list — the mismatch spec §7 exists to fix.
+
+### Task 19: `smart2`
+
+**Files:** `cardioriskmcp/calculators/smart2.py`, `tests/test_smart2.py`
+**Measures:** `ascvd_risk_1y` … `ascvd_risk_10y`; headline is `ascvd_risk_<years>`.
+**Specifics:** `_compute` evaluates the linear predictor once and loops `_BASELINE_RISK` for all ten horizons. Add a test asserting ten measures and that the headline equals the `years` selector. All ten are `NO_BANDS_PUBLISHED`.
+
+---
+
+## Batch 3 — The remaining 19 bare calculators
+
+Same cycle as **Standard Migration Steps**. Each task below lists only what differs.
+
+### Task 20: AF and antiplatelet points scores
+
+**Files:** `cha2ds2_va.py`, `cha2ds2_vasc.py`, `has_bled.py`, `dapt.py`, `precise_dapt.py`, `spesi.py` and their tests.
+**Measures:** `stroke_risk_points`, `stroke_risk_points`, `major_bleeding_points`, `dapt_points`, `precise_dapt_points`, `spesi_points`; all `horizon="not_time_indexed"`.
+**Ladders:** `cha2ds2_va` `[1, 2]` `low`/`moderate`/`high` · `cha2ds2_vasc` `ByInput(field="sex")` — male `[1, 2]`, female `[2, 3]` · `has_bled` `[2, 3, 5]` `low`/`moderate`/`high`/`very_high` · `dapt` `[2]` `low`/`high` · `precise_dapt` `[25]` `non_high_bleeding_risk`/`high_bleeding_risk` · `spesi` `[1]` `low`/`high`.
+**Specifics:** `cha2ds2_vasc`'s test must assert the two different `band_thresholds` arrays for the same score. `has_bled` carries `guideline.recommendation` for **both** 2020 (Class I, B) and 2024 (Class III, B) and emits a standing warning quoting the Class III.
+
+### Task 21: Percentage scores with fixed ladders
+
+**Files:** `euroscore_ii.py`, `framingham_hard_chd.py`, `qrisk3.py` and their tests.
+**Measures:** `in_hospital_mortality_pct` (`horizon="in_hospital"`, ladder `[4.0, 8.01]`) · `hard_chd_risk_10y` (`10y`, `[10.0, 20.0]`) · `cvd_risk_10y` (`10y`, `[5.0, 10.0]`).
+**Specifics:** `euroscore_ii` is the grid-boundary reference — write the `8.0 → moderate` / `8.01 → high` test first. `framingham_hard_chd` and `qrisk3` emit `result_clamped` only at or above 95% per spec §9.4. `framingham_hard_chd`, `qrisk3` and `euroscore_ii`'s definition nodes are filled by the §16 procedure; where none exists, `episode: null` plus `primary_publication` and a `no_esc_anchor` warning.
+
+### Task 22: ICD-action cardiomyopathy scores
+
+**Files:** `hcm_risk_scd.py`, `lmna_risk_vta.py`, `pln_risk.py` and their tests.
+**Measures:** `scd_risk_5y` (ladder `[4.0, 6.0]`) · `vta_risk_5y` (`[5.0, 15.01]`) · `arrhythmic_event_risk_5y` (`[5.0, 15.01]`).
+**Specifics:** this task performs the action pass for the three calculators whose docstrings already carry the text. Attach `actions` at each band's lower bound — "ICD generally not indicated", "ICD may be considered", "ICD should be considered" — sourced to `ehad194`. Note `lmna_risk_vta` and `pln_risk` use `<= 15` today, so their high rung is `at_least=15.01`.
+
+### Task 23: SCORE2 family remainder
+
+**Files:** `score2_op.py`, `score2_diabetes.py` and their tests.
+**Measures:** both `cvd_risk_10y`.
+**Ladders:** `score2_op` `[7.5, 15.0]` `low_to_moderate`/`high`/`very_high` · `score2_diabetes` `[5.0, 10.0, 20.0]` `low`/`moderate`/`high`/`very_high`.
+**Specifics:** `score2_diabetes`'s ladder is deliberately **not** age-stratified — add a test asserting identical `band_thresholds` at age 45 and age 65, which is the difference from `score2`.
+
+### Task 24: `pesi` and `duke_treadmill`
+
+**Files:** `pesi.py`, `duke_treadmill.py` and their tests.
+**Measures:** `pesi_points` (`horizon="30d"`, ladder `[66, 86, 106, 126]`, slugs `very_low`/`low`/`moderate`/`high`/`very_high`) · `duke_treadmill_score` (`not_time_indexed`, `direction="higher_is_better"`, ladder `[-10.0, 5.0]`, slugs `high`/`moderate`/`low`).
+**Specifics:** delete `_PESI_RISK_LEVEL_MAP` and `_get_risk_class`; the published class string moves to `PesiAudit.published_class` and is derived from the band slug by a table in the module. `duke_treadmill`'s test asserts `band_scale == ["high", "moderate", "low"]` — ascending value, not severity — and that the interpretation ends with the parenthetical direction note.
+
+### Task 25: `reveal2` and `reveal2_lite`
+
+**Files:** `reveal2.py`, `reveal2_lite.py` and their tests.
+**Measures:** both `pah_mortality_points` (`horizon="1y"`).
+**Ladders:** `reveal2` `[7, 9]` · `reveal2_lite` `[6, 8]`.
+**Specifics:** do **not** clamp negative totals and do not change the arithmetic — spec §19.2 defers that to a source check. Add a test pinning the current behaviour for a negative total so the future decision is visible, and emit a `guideline_gap` warning noting the published range is unverified.
+
+### Task 26: `smart`
+
+**Files:** `smart.py`, `tests/test_smart.py`
+**Measure:** `ascvd_risk_10y`, `NO_BANDS_PUBLISHED`.
+**Specifics:** clamp rule per spec §9.4 — silent below 95%, `result_clamped` at or above.
+
+---
+
+## Batch 4 — Surface, renames, docs
+
+### Task 27: Registry and server discovery surface
+
+**Files:** `cardioriskmcp/core/registry.py`, `cardioriskmcp/core/base.py`, `cardioriskmcp/server.py`, `tests/test_registry.py`, `tests/test_server.py`
+
+**Interfaces:**
+- Produces: `CalculatorDescription.input_schema` (renamed from `schema`), plus `measure_keys: list[str]` and `output_schema: dict`; `describe_one` returns both schemas.
+
+- [ ] **Step 1: Write failing tests:** `get_calculator_schema("score2")["output"]["measure_keys"]` lists `cvd_risk_10y`; `list_calculators()` entries carry `unit` and no `score_unit`; `calculate()` response contains `calculator_id`; `CalculatorDescription` construction emits no `UserWarning` (assert with `pytest.warns(None)`-style filter or `warnings.catch_warnings`).
+
+- [ ] **Step 2: Verify failure.**
+
+- [ ] **Step 3: Implement** the rename and the output-schema derivation from `self.measures` — the schema is generated from the envelope types plus the calculator's declared keys, not hand-written.
+
+- [ ] **Step 4: Verify pass.**
+
+- [ ] **Step 5: Commit.** `git commit -am "feat: discovery surface exposes the output schema and measure keys"`
+
+### Task 28: Input renames and unit declarations
+
+**Files:** `cardioriskmcp/calculators/euroscore_ii.py`, `tests/test_euroscore_ii.py`, `tests/test_contract_envelope.py`
+
+- [ ] **Step 1: Write failing tests:** `euroscore_ii` accepts `sex` and rejects `gender`; every input field whose description names a unit carries a matching `units` metadata entry.
+
+- [ ] **Step 2: Verify failure.**
+
+- [ ] **Step 3: Implement.** `gender` → `sex` with `normalize_sex`. Add `json_schema_extra={"units": ...}` to fields whose description states a unit; do not rename any other field (spec §12 defers that).
+
+- [ ] **Step 4: Verify pass.**
+
+- [ ] **Step 5: Commit.**
+
+### Task 29: Node-id and action verification pass
+
+**Files:** `docs/calculators.md`, all 33 calculator modules (the `guideline` field only)
+
+- [ ] **Step 1: Run the spec §16 procedure** for every calculator marked 📄 or ❓ in `docs/audit/result-contract-2026-10.md` §3, using the `ecs-guidelines` MCP tools. Record `definition`, `bands` and `recommendation` separately per calculator.
+
+- [ ] **Step 2: Add a test** in `tests/test_contract_envelope.py` asserting that every calculator's `guideline` has at least one non-null source, and that any calculator with `episode: null` emits `no_esc_anchor`.
+
+- [ ] **Step 3: Apply the action pass** — for each banded calculator, search its episode for the score name; where a recommendation or prose chunk attaches a clinical action to a threshold, add the `Action` with its node id; where none does, leave `actions: None`.
+
+- [ ] **Step 4: Update `docs/calculators.md`** with the confirmed node ids, and add the `tbl_ehab484-T5` citation for the SCORE2 band cut-offs (spec §19.3).
+
+- [ ] **Step 5: Verify the full suite passes.** `pytest -q` → zero failures.
+
+- [ ] **Step 6: Commit.** `git commit -am "docs: verify guideline node ids and complete the action pass"`
+
+### Task 30: Remove the migration guard, refresh docs, write ADR-0004
+
+**Files:** `tests/contract/migration.py`, `tests/test_contract_envelope.py`, `tests/test_registry.py`, `README.md`, `missing.md`, `docs/adr/0004-result-envelope-assembled-by-base-class.md`, `docs/adr/0002-calculator-result-subclasses.md`
+
+- [ ] **Step 1: Delete** `tests/contract/migration.py` and re-parametrize `tests/test_contract_envelope.py` over the full registry.
+
+- [ ] **Step 2: Run the full suite.** `pytest -q` → zero failures, and the contract suite now covers 33 ids.
+
+- [ ] **Step 3: Grep for residue.** `grep -rn "risk_level\|score_type\|score_unit\|Not available\|Not applicable" cardioriskmcp/` must return nothing.
+
+- [ ] **Step 4: Rewrite** the two `calculate` response examples in `README.md` against the real envelope, and fix `missing.md`'s "30 calculators" to 33.
+
+- [ ] **Step 5: Write** `docs/adr/0004-result-envelope-assembled-by-base-class.md` recording the flat `scores[]` + `headline` shape, bands and actions as declared data, the clean break with no aliases, and — explicitly — the ADR-0002 constraints that survive it (additive audit subclasses, guidance in warnings not control flow, no generic `details: dict`). Add a `Status: Amended by ADR-0004` line to ADR-0002.
+
+- [ ] **Step 6: Commit and bump** `pyproject.toml` version to `0.2.0`.
+
+---
+
+## Appendix A — Measure declaration values
+
+Values an implementer cannot invent. Ladders are `(slug, at_least)` in ascending `at_least`; the lowest band's `at_least` is `None`. All points measures are `unit="points"`, `direction="higher_is_worse"` and `horizon="not_time_indexed"` unless the row says otherwise. Percent measures are `unit="percent"`, `direction="higher_is_worse"`, `precision=2` unless stated.
+
+| Calculator | Measure key | horizon | precision | ladder |
+|---|---|---|---|---|
+| `cha2ds2_va` | `stroke_risk_points` | — | 0 | `low`/None · `moderate`/1 · `high`/2 |
+| `cha2ds2_vasc` | `stroke_risk_points` | — | 0 | ByInput `sex`: male `low`/None · `moderate`/1 · `high`/2; female `low`/None · `moderate`/2 · `high`/3 |
+| `dapt` | `dapt_points` | — | 0 | `low`/None · `high`/2 |
+| `duke_treadmill` | `duke_treadmill_score` | — | 1 | `high`/None · `moderate`/-10.0 · `low`/5.0 — **direction `higher_is_better`** |
+| `euroscore_ii` | `in_hospital_mortality_pct` | `in_hospital` | 2 | `low`/None · `moderate`/4.0 · `high`/8.01 |
+| `framingham_hard_chd` | `hard_chd_risk_10y` | `10y` | 2 | `low`/None · `moderate`/10.0 · `high`/20.0 |
+| `geneva` | `pe_points` | — | 0 | ByInput `version`: original `low`/None · `intermediate`/4 · `high`/11; simplified `low`/None · `intermediate`/2 · `high`/5 |
+| `geneva` | `pe_points_other_scale` | — | 0 | ladder of the *other* version |
+| `geneva` | `estimated_pe_prevalence_pct` | — | 0 | `low`/None · `intermediate`/4 · `high`/11 (percent values in `interpretation`) |
+| `geneva` | `estimated_pe_prevalence_two_level_pct` | — | 0 | `pe_unlikely`/None · `pe_likely`/6 (original), `/3` (simplified) |
+| `grace2` | `death_risk_in_hospital` | `in_hospital` | 2 | `low`/None · `intermediate`/1.0 · `high`/3.01 |
+| `grace2` | `death_risk_6m` | `6m` | 2 | `low`/None · `intermediate`/3.0 · `high`/8.01 |
+| `grace2` | `death_risk_1y`, `death_risk_3y`, `death_or_mi_risk_1y` | `1y`, `3y`, `1y` | 2 | `NO_BANDS_PUBLISHED` |
+| `has_bled` | `major_bleeding_points` | — | 0 | `low`/None · `moderate`/2 · `high`/3 · `very_high`/5 |
+| `hcm_risk_scd` | `scd_risk_5y` | `5y` | 2 | `low`/None · `intermediate`/4.0 · `high`/6.0 |
+| `khorana` | `vte_risk_points` | — | 0 | `low`/None · `intermediate`/1 · `high`/3 |
+| `khorana` | `estimated_vte_risk_2.5m` | `2.5m` | 1 | `low`/None · `intermediate`/1.8 · `high`/6.7 |
+| `lmna_risk_vta` | `vta_risk_5y` | `5y` | 2 | `low`/None · `intermediate`/5.0 · `high`/15.01 |
+| `lqts_diagnostic_score` | `lqts_diagnostic_points` | — | 1 | `low`/None · `intermediate`/1.5 · `high`/3.5 |
+| `pah_risk_3strata` | `mean_stratum_grade` | `1y` | 2 | `low`/None · `intermediate`/1.5 · `high`/2.5 |
+| `pah_risk_3strata` | `estimated_1y_mortality_pct` | `1y` | 1 | `low`/None · `intermediate`/5.0 · `high`/20.0 |
+| `pah_risk_4strata` | `mean_stratum_grade` | `1y` | 0 | `low`/None · `intermediate_low`/1.5 · `intermediate_high`/2.5 · `high`/3.5 |
+| `pah_risk_4strata` | `estimated_1y_mortality_pct` | `1y` | 1 | `low`/None · `intermediate_low`/2.0 · `intermediate_high`/9.0 · `high`/20.0 |
+| `pesi` | `pesi_points` | `30d` | 0 | `very_low`/None · `low`/66 · `moderate`/86 · `high`/106 · `very_high`/126 |
+| `pln_risk` | `arrhythmic_event_risk_5y` | `5y` | 2 | `low`/None · `intermediate`/5.0 · `high`/15.01 |
+| `precise_dapt` | `precise_dapt_points` | — | 0 | `non_high_bleeding_risk`/None · `high_bleeding_risk`/25 |
+| `prevent_cvd_base10y` | `ascvd_risk_10y` | `10y` | 2 | `low`/None · `borderline`/3.0 · `intermediate`/5.0 · `high`/10.0 |
+| `prevent_cvd_base10y` | `total_cvd_risk_10y`, `heart_failure_risk_10y`, `chd_risk_10y`, `stroke_risk_10y` | `10y` | 2 | `NO_BANDS_PUBLISHED` |
+| `qrisk3` | `cvd_risk_10y` | `10y` | 2 | `low`/None · `moderate`/5.0 · `high`/10.0 |
+| `rcri` | `rcri_points` | `30d` | 0 | `NO_BANDS_PUBLISHED` |
+| `rcri` | `mace_risk_30d` | `30d` | 1 | `NO_BANDS_PUBLISHED` |
+| `reveal2` | `pah_mortality_points` | `1y` | 0 | `low`/None · `intermediate`/7 · `high`/9 |
+| `reveal2_lite` | `pah_mortality_points` | `1y` | 0 | `low`/None · `intermediate`/6 · `high`/8 |
+| `score2` | `cvd_risk_10y` | `10y` | 2 | ByInput `age`: under_50 `low_to_moderate`/None · `high`/2.5 · `very_high`/7.5; age_50_69 `low_to_moderate`/None · `high`/5.0 · `very_high`/10.0 |
+| `score2_diabetes` | `cvd_risk_10y` | `10y` | 2 | `low`/None · `moderate`/5.0 · `high`/10.0 · `very_high`/20.0 |
+| `score2_hf` | `hf_risk_10y`, `hf_risk_30y` | `10y`, `30y` | 2 | `NO_BANDS_PUBLISHED` |
+| `score2_op` | `cvd_risk_10y` | `10y` | 2 | `low_to_moderate`/None · `high`/7.5 · `very_high`/15.0 |
+| `smart` | `ascvd_risk_10y` | `10y` | 2 | `NO_BANDS_PUBLISHED` |
+| `smart2` | `ascvd_risk_1y` … `ascvd_risk_10y` | `1y` … `10y` | 2 | `NO_BANDS_PUBLISHED` |
+| `smart2_hf` | `hf_risk_<years>`, `hf_risk_lifetime` | `<years>`, `lifetime` | 2 | `NO_BANDS_PUBLISHED` |
+| `smart2_hf` | `competing_non_hf_death_<years>` | `<years>` | 2 | `NOT_APPLICABLE` |
+| `smart2_hf` | `hf_free_life_expectancy` | — | 1 | `unit="years"`, `direction="higher_is_better"`, `NOT_APPLICABLE` |
+| `spesi` | `spesi_points` | `30d` | 0 | `low`/None · `high`/1 |
+| `life_hf` | `hf_hosp_or_death_risk_{1y,2y,5y,10y,lifetime}` | as named | 1 | `NO_BANDS_PUBLISHED` |
+| `life_hf` | `all_cause_death_risk_{1y,2y,5y,10y,lifetime}` | as named | 1 | `NO_BANDS_PUBLISHED` |
+| `life_hf` | `hf_hosp_or_death_free_survival_<years>`, `overall_survival_<years>` | `<years>` | 1 | `direction="higher_is_better"`, `NOT_APPLICABLE` |
+| `life_hf` | `competing_non_cv_death_<years>`, `cv_death_or_hfh_incidence_<years>` | `<years>` | 1 | `NOT_APPLICABLE` |
+| `life_hf` | `hf_hosp_free_median_age`, `all_cause_median_survival_age` | — | 1 | `unit="years"`, `direction="higher_is_better"`, `NOT_APPLICABLE` |
+| `life_hf` | `treatment_hazard_ratio` | — | 4 | `unit="ratio"`, `direction="higher_is_better"`, `NOT_APPLICABLE` |
+| `life_hf` | `absolute_risk_reduction_pct` | `<years>` | 1 | `NOT_APPLICABLE` |
+| `life_hf` | `gained_event_free_years` | — | 1 | `unit="years"`, `direction="higher_is_better"`, `NOT_APPLICABLE` |
+| `life_hf` | every measure above, suffixed `_on_proposed_regimen` | as above | as above | as above — **completed per spec §18 decision 13** |
+| `life_preserved` | `hf_hosp_or_cv_death_risk_{<years>,10y,lifetime}` | as named | 2 | `NO_BANDS_PUBLISHED` |
+| `life_preserved` | `competing_non_cv_death_<years>` | `<years>` | 2 | `NOT_APPLICABLE` |
+| `life_preserved` | `hf_hosp_free_life_expectancy` | — | 1 | `unit="years"`, `direction="higher_is_better"`, `NOT_APPLICABLE` |
+| `life_preserved` | `treatment_hazard_ratio` | — | 4 | `unit="ratio"`, `NOT_APPLICABLE` |
