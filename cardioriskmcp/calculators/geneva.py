@@ -27,7 +27,8 @@ Both published versions live in one calculator. Unlike the other variant pairs
 in this repository (`score2`/`score2_op`, `reveal2`/`reveal2_lite`), the
 original and simplified rules take **exactly the same nine items** - Table 5
 prints them as two columns of one table - so a single input model is the
-honest shape, and `points_by_version` always reports both totals.
+honest shape, and `pe_points_other_scale` always reports the other scale's
+total alongside the selected one.
 
 Three implementation decisions worth knowing:
 
@@ -43,20 +44,31 @@ Three implementation decisions worth knowing:
    score of 4 or 5 (or a simplified score of 2) is "intermediate" probability
    but "PE-unlikely". Those patients are managed by different rows of the
    guideline's diagnostic table, so the disagreement is flagged rather than
-   resolved.
+   resolved. Both classifications are reported as their own measures
+   (`pe_points` and `pe_points_two_level`) because the envelope carries one
+   band per measure; the `scales_disagree` warning is what states that the two
+   bands point at different rows of the diagnostic algorithm.
 """
 
 from enum import StrEnum
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
-from pydantic import BeforeValidator, Field
+from pydantic import BaseModel, BeforeValidator, Field
 
 from cardioriskmcp.core.base import (
     BaseCalculator,
     CalculatorInput,
-    CalculatorResult,
-    ScoreType,
+    Computation,
 )
+from cardioriskmcp.core.declaration import (
+    NOT_APPLICABLE,
+    Band,
+    BandLadder,
+    ByInput,
+    MeasureSpec,
+)
+from cardioriskmcp.core.envelope import Assumption, Guideline, Warning
+from cardioriskmcp.core.resolution import resolve_band
 
 
 # ── Version enum ─────────────────────────────────────────────────────────────
@@ -86,10 +98,19 @@ def _normalize_version(v: Any) -> GenevaVersion:
     raise ValueError(f"Invalid Geneva version '{v}'. Must be one of: {valid}")
 
 
+def _other_version(version: GenevaVersion) -> GenevaVersion:
+    """The Table 5 column this call did not select."""
+    return (
+        GenevaVersion.SIMPLIFIED
+        if version is GenevaVersion.ORIGINAL
+        else GenevaVersion.ORIGINAL
+    )
+
+
 # ── Point tables (Table 5, verbatim) ─────────────────────────────────────────
 
 # Canonical item keys, in Table 5 order. Used as keys of
-# GenevaResult.item_points. "heart_rate" and "deep_venous_signs" are composite
+# GenevaAudit.item_points. "heart_rate" and "deep_venous_signs" are composite
 # items graded below rather than plain booleans.
 ITEM_KEYS: tuple[str, ...] = (
     "previous_pe_or_dvt",
@@ -121,29 +142,41 @@ HEART_RATE_POINTS: dict[str, tuple[int, int]] = {
     "95_or_more": (5, 2),
 }
 
-# Classification bands, Table 5 lower half. Each entry is
-# (label, inclusive_lower_bound, inclusive_upper_bound_or_None).
-THREE_LEVEL_BANDS: dict[GenevaVersion, tuple[tuple[str, int, int | None], ...]] = {
-    GenevaVersion.ORIGINAL: (
-        ("low", 0, 3),
-        ("intermediate", 4, 10),
-        ("high", 11, None),
+# Classification bands, Table 5 lower half, declared as ladders (design §6.1).
+# Every floor is an inclusive lower bound on this measure's integer grid
+# (precision 0), which reproduces the published boundaries without moving one:
+# Table 5's "0-3" and "4-10" become `intermediate.at_least = 4` and
+# `high.at_least = 11`; "0-1" and "2-4" become 2 and 5; the two-level "0-5" and
+# "0-2" become `pe_likely.at_least = 6` and `3` (design §6.3).
+THREE_LEVEL_BANDS: dict[GenevaVersion, BandLadder] = {
+    GenevaVersion.ORIGINAL: BandLadder(
+        bands=[
+            Band(slug="low", at_least=None),
+            Band(slug="intermediate", at_least=4),
+            Band(slug="high", at_least=11),
+        ]
     ),
-    GenevaVersion.SIMPLIFIED: (
-        ("low", 0, 1),
-        ("intermediate", 2, 4),
-        ("high", 5, None),
+    GenevaVersion.SIMPLIFIED: BandLadder(
+        bands=[
+            Band(slug="low", at_least=None),
+            Band(slug="intermediate", at_least=2),
+            Band(slug="high", at_least=5),
+        ]
     ),
 }
 
-TWO_LEVEL_BANDS: dict[GenevaVersion, tuple[tuple[str, int, int | None], ...]] = {
-    GenevaVersion.ORIGINAL: (
-        ("pe_unlikely", 0, 5),
-        ("pe_likely", 6, None),
+TWO_LEVEL_BANDS: dict[GenevaVersion, BandLadder] = {
+    GenevaVersion.ORIGINAL: BandLadder(
+        bands=[
+            Band(slug="pe_unlikely", at_least=None),
+            Band(slug="pe_likely", at_least=6),
+        ]
     ),
-    GenevaVersion.SIMPLIFIED: (
-        ("pe_unlikely", 0, 2),
-        ("pe_likely", 3, None),
+    GenevaVersion.SIMPLIFIED: BandLadder(
+        bands=[
+            Band(slug="pe_unlikely", at_least=None),
+            Band(slug="pe_likely", at_least=3),
+        ]
     ),
 }
 
@@ -160,14 +193,19 @@ MAX_POINTS: dict[GenevaVersion, int] = {
 # category, 30% in the moderate-probability category, and 65% in the
 # high-probability category ... ~12% in the PE-unlikely category and 30% in
 # the PE-likely category."
-PE_PREVALENCE_THREE_LEVEL: dict[str, str] = {
-    "low": "~10",
-    "intermediate": "~30",
-    "high": "~65",
+#
+# The guideline writes the low and the two-level-unlikely figures with a "~";
+# the measure carries the number, and the approximation is the guideline's
+# phrasing rather than a value the contract can express. Keyed by the band slug
+# the matching ladder resolves, so the rate cannot drift from its category.
+PE_PREVALENCE_THREE_LEVEL: dict[str, float] = {
+    "low": 10.0,
+    "intermediate": 30.0,
+    "high": 65.0,
 }
-PE_PREVALENCE_TWO_LEVEL: dict[str, str] = {
-    "pe_unlikely": "~12",
-    "pe_likely": "~30",
+PE_PREVALENCE_TWO_LEVEL: dict[str, float] = {
+    "pe_unlikely": 12.0,
+    "pe_likely": 30.0,
 }
 
 # Scores that are "intermediate" on the three-level scale yet "PE-unlikely" on
@@ -189,18 +227,6 @@ def _heart_rate_band(heart_rate: int) -> str:
     return "below_75"
 
 
-def _band_label(score: int, bands: tuple[tuple[str, int, int | None], ...]) -> str:
-    """Return the label of the first band containing `score`.
-
-    Bands are listed in ascending order with inclusive bounds and `None` for
-    "unbounded above", so every integer >= 0 matches exactly one band.
-    """
-    for label, lower, upper in bands:
-        if score >= lower and (upper is None or score <= upper):
-            return label
-    raise ValueError(f"score {score} falls outside every classification band")
-
-
 # ── Input model ──────────────────────────────────────────────────────────────
 
 class GenevaInput(CalculatorInput):
@@ -216,7 +242,8 @@ class GenevaInput(CalculatorInput):
         description=(
             "Which Table 5 point scale to use: 'original' (default) or "
             "'simplified'. Both grade the same nine items. The result always "
-            "reports both totals in points_by_version."
+            "reports both totals: 'pe_points' for the selected scale and "
+            "'pe_points_other_scale' for the other one."
         ),
     )
 
@@ -317,32 +344,115 @@ class GenevaInput(CalculatorInput):
     # independent of one another, so there is no cross-field rule to enforce.
 
 
-# ── Result model ─────────────────────────────────────────────────────────────
+# ── Audit payload ────────────────────────────────────────────────────────────
 
-class GenevaResult(CalculatorResult):
-    """Result of the revised Geneva clinical prediction rule.
+class GenevaAudit(BaseModel):
+    """The per-item breakdown behind the selected scale's total (ADR-0002).
 
-    Extends the shared CalculatorResult with both point scales and both
-    classification granularities, because Table 5 defines both and they can
-    disagree.
+    `GenevaResult` used to carry eight extra fields; six of them are now
+    measures or assumptions, so the audit keeps only what no measure can
+    express: which Table 5 row contributed what, in table order.
     """
 
-    """Point scale that produced `score`."""
-    version: str
-    """Total under each Table 5 column, e.g. {"original": 7, "simplified": 3}."""
-    points_by_version: dict[str, int]
-    """Per-item contribution under the selected version, in Table 5 order."""
     item_points: dict[str, int]
-    """Three-level classification: low | intermediate | high."""
-    three_level_probability: str
-    """Two-level classification: pe_unlikely | pe_likely."""
-    two_level_classification: str
-    """Expected proportion of confirmed PE (%) for the three-level category."""
-    estimated_pe_prevalence_pct: str
-    """Expected proportion of confirmed PE (%) for the two-level category."""
-    estimated_pe_prevalence_two_level_pct: str
-    """Non-blocking notes about guideline boundaries and band disagreement."""
-    warnings: list[str] = []
+
+
+# ── Measure declarations (design §6, §10.2) ──────────────────────────────────
+
+def _version_bucket(version: Any) -> str:
+    """The `ByInput` bucket a validated `GenevaVersion` selects: its own spelling."""
+    return GenevaVersion(version).value
+
+
+def _ladders_by_bucket(bands: dict[GenevaVersion, BandLadder]) -> dict[str, BandLadder]:
+    """The same declared ladders keyed by bucket name, for a `ByInput` declaration."""
+    return {version.value: ladder for version, ladder in bands.items()}
+
+
+# The selected scale's total, banded on the three-level ladder that moves with
+# `version` (design §6.4): [4, 11] for original, [2, 5] for simplified.
+PE_POINTS = MeasureSpec(
+    key="pe_points",
+    label="Geneva points, three-level clinical probability",
+    unit="points",
+    direction="higher_is_worse",
+    horizon="not_time_indexed",
+    outcome="confirmed_pe",
+    precision=0,
+    bands=ByInput(
+        field="version",
+        bucket=_version_bucket,
+        ladders=_ladders_by_bucket(THREE_LEVEL_BANDS),
+    ),
+)
+
+# The other scale's total, banded on the *other* scale's ladder: an original
+# call reports the simplified total against the simplified cut-offs, so both
+# numbers in this response are readable against their own column of Table 5.
+PE_POINTS_OTHER_SCALE = MeasureSpec(
+    key="pe_points_other_scale",
+    label="Geneva points on the other scale, three-level clinical probability",
+    unit="points",
+    direction="higher_is_worse",
+    horizon="not_time_indexed",
+    outcome="confirmed_pe",
+    precision=0,
+    bands=ByInput(
+        field="version",
+        bucket=_version_bucket,
+        ladders={
+            GenevaVersion.ORIGINAL.value: THREE_LEVEL_BANDS[GenevaVersion.SIMPLIFIED],
+            GenevaVersion.SIMPLIFIED.value: THREE_LEVEL_BANDS[GenevaVersion.ORIGINAL],
+        },
+    ),
+)
+
+# The same points total under the second published classification. Table 5
+# prints both granularities and Sec 4.2 says they point at different rows of
+# the diagnostic algorithm, so they are two measures rather than two fields:
+# the envelope carries one band per measure (design §6.1).
+PE_POINTS_TWO_LEVEL = MeasureSpec(
+    key="pe_points_two_level",
+    label="Geneva points, two-level PE-unlikely / PE-likely split",
+    unit="points",
+    direction="higher_is_worse",
+    horizon="not_time_indexed",
+    outcome="confirmed_pe",
+    precision=0,
+    bands=ByInput(
+        field="version",
+        bucket=_version_bucket,
+        ladders=_ladders_by_bucket(TWO_LEVEL_BANDS),
+    ),
+)
+
+# The observed prevalence published for the category the points total falls in
+# (`chk_021_03_649a7d7a`). `NOT_APPLICABLE`, not `NoBandsPublished`: the
+# guideline publishes a rate per category, never a threshold on the rate, and
+# this measure is the output of a categorisation rather than a candidate for
+# one. Banding it would mean inventing floors between 10 and 30 and between 30
+# and 65, which Table 5 and Sec 4.2 do not state.
+ESTIMATED_PE_PREVALENCE_PCT = MeasureSpec(
+    key="estimated_pe_prevalence_pct",
+    label="Observed PE prevalence for the three-level clinical probability category",
+    unit="percent",
+    direction="higher_is_worse",
+    horizon="not_time_indexed",
+    outcome="confirmed_pe",
+    precision=0,
+    bands=NOT_APPLICABLE,
+)
+
+ESTIMATED_PE_PREVALENCE_TWO_LEVEL_PCT = MeasureSpec(
+    key="estimated_pe_prevalence_two_level_pct",
+    label="Observed PE prevalence for the two-level PE-likely classification",
+    unit="percent",
+    direction="higher_is_worse",
+    horizon="not_time_indexed",
+    outcome="confirmed_pe",
+    precision=0,
+    bands=NOT_APPLICABLE,
+)
 
 
 # ── Calculator ───────────────────────────────────────────────────────────────
@@ -353,12 +463,28 @@ class GenevaCalculator(BaseCalculator[GenevaInput]):
     Grades nine clinical items and classifies the total into a pre-test
     probability of PE. Both the original and the simplified point scales of
     2019 ESC Table 5 are implemented, selected by the `version` input, and
-    both totals are always reported.
+    both totals are always reported - one per scale, each banded on its own
+    scale's ladder.
 
     Reference: 2019 ESC Guidelines on acute pulmonary embolism, Sec 4.2,
     Table 5. Diagnostic strategy based on clinical probability is Class I,
     Level A (Sec 4.11, Table 17).
     """
+
+    guideline = Guideline(
+        episode="ehz405",
+        definition="tbl_ehz405-T5",
+        bands="tbl_ehz405-T5",
+        recommendation="tbl_ehz405-T17 (Class I, Level A)",
+    )
+    measures = (
+        PE_POINTS,
+        PE_POINTS_OTHER_SCALE,
+        PE_POINTS_TWO_LEVEL,
+        ESTIMATED_PE_PREVALENCE_PCT,
+        ESTIMATED_PE_PREVALENCE_TWO_LEVEL_PCT,
+    )
+    headline = "pe_points"
 
     @property
     def name(self) -> str:
@@ -383,91 +509,128 @@ class GenevaCalculator(BaseCalculator[GenevaInput]):
         )
 
     @property
-    def score_unit(self) -> ScoreType:
+    def score_unit(self) -> Literal["points", "percentage"]:
         return "points"
 
     def get_input_model(self) -> type[GenevaInput]:
         return GenevaInput
 
-    def _calculate_from_validated(self, validated_input: GenevaInput) -> GenevaResult:
-        """Compute the Geneva score and both classifications from validated input."""
-        version = validated_input.version
-        score = validated_input.total(version)
+    def _compute(self, p: GenevaInput) -> Computation:
+        """Grade the nine items under both Table 5 columns and look up the rates.
 
-        three_level = self._get_risk_level(score, validated_input=validated_input)
-        two_level = _band_label(score, TWO_LEVEL_BANDS[version])
+        The arithmetic is untouched by the migration: the same `item_points` /
+        `total` calls, the same maxima, the same prevalence table. What is gone
+        is the result model, the `_get_risk_level` branch and the string
+        prevalence fields, because the base owns the band triple (design §10.1).
+        """
+        version = p.version
+        total = p.total(version)
+        other_total = p.total(_other_version(version))
 
-        return GenevaResult(
-            score=float(score),
-            score_type=self.score_unit,
-            risk_level=three_level,
-            version=version.value,
-            points_by_version={
-                "original": validated_input.total(GenevaVersion.ORIGINAL),
-                "simplified": validated_input.total(GenevaVersion.SIMPLIFIED),
+        # The published prevalence is a rate per category, so the category has to
+        # be resolved to look it up. It is resolved by the core resolver against
+        # the same declared ladder the base bands `pe_points` and
+        # `pe_points_two_level` with, so the module holds one definition of the
+        # boundaries and still has no band function of its own.
+        three_level, _, _ = resolve_band(float(total), THREE_LEVEL_BANDS[version])
+        two_level, _, _ = resolve_band(float(total), TWO_LEVEL_BANDS[version])
+
+        return Computation(
+            values={
+                "pe_points": float(total),
+                "pe_points_other_scale": float(other_total),
+                "pe_points_two_level": float(total),
+                "estimated_pe_prevalence_pct": PE_PREVALENCE_THREE_LEVEL[three_level],
+                "estimated_pe_prevalence_two_level_pct": PE_PREVALENCE_TWO_LEVEL[two_level],
             },
-            item_points=validated_input.item_points(version),
-            three_level_probability=three_level,
-            two_level_classification=two_level,
-            estimated_pe_prevalence_pct=PE_PREVALENCE_THREE_LEVEL[three_level],
-            estimated_pe_prevalence_two_level_pct=PE_PREVALENCE_TWO_LEVEL[two_level],
-            warnings=self._warnings(validated_input, score, three_level, two_level),
+            audit=GenevaAudit(item_points=p.item_points(version)),
+            assumptions=self._version_assumption(p),
+            warnings=self._warnings(p, total, three_level, two_level),
         )
 
-    def _get_risk_level(self, score: float, *, validated_input: GenevaInput | None = None) -> str:
-        """Three-level clinical probability for `score`.
+    @staticmethod
+    def _version_assumption(p: GenevaInput) -> list[Assumption]:
+        """Record that the caller did not choose a scale (design §9.3).
 
-        The bands depend on the point scale, so the selected version is taken
-        from `validated_input` when available; `original` (the default of the
-        input model) is assumed otherwise.
+        `version` keeps its default, so nothing is hidden - both totals are
+        measures - but the default moves the band thresholds, and a caller
+        reading `pe_points.band_thresholds` is owed the fact that they came from
+        the column Table 5 prints first.
         """
-        version = validated_input.version if validated_input is not None else GenevaVersion.ORIGINAL
-        return _band_label(int(score), THREE_LEVEL_BANDS[version])
+        if "version" in p.model_fields_set:
+            return []
+        return [
+            Assumption(
+                kind="defaulted_selector",
+                field="version",
+                value=p.version.value,
+                reason=(
+                    "'version' was not supplied, so the original Table 5 column "
+                    "was scored; it moves the band thresholds to [4, 11] "
+                    "(the simplified column uses [2, 5])."
+                ),
+            )
+        ]
 
     @staticmethod
     def _warnings(
-        validated_input: GenevaInput,
-        score: int,
+        p: GenevaInput,
+        total: int,
         three_level: str,
         two_level: str,
-    ) -> list[str]:
+    ) -> list[Warning]:
         """Flag the three boundary traps in Table 5."""
-        warnings: list[str] = []
+        warnings: list[Warning] = []
 
-        if validated_input.age == 65:
+        if p.age == 65:
             warnings.append(
-                "age=65 scores nothing for the age item: Table 5 specifies "
-                "'Age >65 years', so the criterion starts at 66. Some teaching "
-                "sources print '>=65'; if that is the convention in use, add 1 "
-                "point and re-check the band."
+                Warning(
+                    code="boundary_is_exclusive",
+                    message=(
+                        "age=65 scores nothing for the age item: Table 5 specifies "
+                        "'Age >65 years', so the criterion starts at 66. Some teaching "
+                        "sources print '>=65'; if that is the convention in use, add 1 "
+                        "point and re-check the band."
+                    ),
+                )
             )
 
         if (
-            validated_input.pain_on_deep_venous_palpation
-            or validated_input.unilateral_lower_limb_oedema
+            p.pain_on_deep_venous_palpation
+            or p.unilateral_lower_limb_oedema
         ) and not (
-            validated_input.pain_on_deep_venous_palpation
-            and validated_input.unilateral_lower_limb_oedema
+            p.pain_on_deep_venous_palpation
+            and p.unilateral_lower_limb_oedema
         ):
             warnings.append(
-                "Only one of pain_on_deep_venous_palpation / "
-                "unilateral_lower_limb_oedema is present, so the largest item "
-                "in Table 5 (4 points original / 1 simplified) was NOT "
-                "awarded: the guideline wording is 'Pain on lower-limb deep "
-                "venous palpation AND unilateral oedema'. Some secondary "
-                "sources score either finding on its own, which would raise "
-                "this score."
+                Warning(
+                    code="conjunction_not_satisfied",
+                    message=(
+                        "Only one of pain_on_deep_venous_palpation / "
+                        "unilateral_lower_limb_oedema is present, so the largest item "
+                        "in Table 5 (4 points original / 1 simplified) was NOT "
+                        "awarded: the guideline wording is 'Pain on lower-limb deep "
+                        "venous palpation AND unilateral oedema'. Some secondary "
+                        "sources score either finding on its own, which would raise "
+                        "this score."
+                    ),
+                )
             )
 
-        low_edge, high_edge = DISAGREEMENT_WINDOW[validated_input.version]
-        if low_edge <= score <= high_edge:
+        low_edge, high_edge = DISAGREEMENT_WINDOW[p.version]
+        if low_edge <= total <= high_edge:
             warnings.append(
-                f"A {validated_input.version.value} score of {score} is "
-                f"'{three_level}' on the three-level scale but "
-                f"'{two_level}' on the two-level scale. The 2019 ESC "
-                "diagnostic algorithm keys D-dimer and CTPA thresholds to the "
-                "two-level split and anticoagulation-before-imaging to the "
-                "three-level one, so report both rather than one."
+                Warning(
+                    code="scales_disagree",
+                    message=(
+                        f"A {p.version.value} score of {total} is "
+                        f"'{three_level}' on the three-level scale but "
+                        f"'{two_level}' on the two-level scale. The 2019 ESC "
+                        "diagnostic algorithm keys D-dimer and CTPA thresholds to the "
+                        "two-level split and anticoagulation-before-imaging to the "
+                        "three-level one, so report both rather than one."
+                    ),
+                )
             )
 
         return warnings

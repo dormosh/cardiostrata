@@ -17,6 +17,12 @@ WARNING_CODES: frozenset[str] = frozenset(
         "imputed_input",
         "unit_interpreted",
         "defaulted_selector",
+        # A published threshold is exclusive, so an input sitting exactly on it
+        # scores nothing for that item (`geneva` age >65, LQTS-style cut-offs).
+        "boundary_is_exclusive",
+        # A scored item requires several findings together and only some were
+        # supplied, so the item was not awarded (`geneva` deep-venous conjunction).
+        "conjunction_not_satisfied",
         # Score-specific usage guidance.
         "saturation_risk",
         "do_not_sum_with_score2_cvd",

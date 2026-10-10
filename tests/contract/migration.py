@@ -21,7 +21,7 @@ Every invariant runs over every sample.
 
 from typing import Any
 
-MIGRATED_IDS: list[str] = ["score2"]
+MIGRATED_IDS: list[str] = ["score2", "geneva"]
 
 SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
     "score2": [
@@ -50,5 +50,39 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "hdl_cholesterol": 1.3,
             "region": "moderate",
         },
-    ]
+    ],
+    "geneva": [
+        # The input `tests/test_geneva.py::TestPublishedWorkedExample::test_original`
+        # pins by hand against Table 5: 1 + 5 + 3 + 3 + 4 = 16 original, 6
+        # simplified, high / PE-likely on both scales. `version` is omitted, so
+        # this sample also exercises the `defaulted_selector` record.
+        {
+            "age": 70,
+            "heart_rate": 99,
+            "previous_pe_or_dvt": True,
+            "surgery_or_fracture_within_past_month": False,
+            "haemoptysis": False,
+            "active_cancer": False,
+            "unilateral_lower_limb_pain": True,
+            "pain_on_deep_venous_palpation": True,
+            "unilateral_lower_limb_oedema": True,
+        },
+        # The other `ByInput(field="version")` bucket: the same patient scores 6
+        # simplified, banded on [2, 5], and `pe_points_other_scale` carries the
+        # original 16 against [4, 11]. `geneva` cannot produce a null measure
+        # value — every reachable total falls in a published category — so no
+        # null-triggering sample is required.
+        {
+            "version": "simplified",
+            "age": 70,
+            "heart_rate": 99,
+            "previous_pe_or_dvt": True,
+            "surgery_or_fracture_within_past_month": False,
+            "haemoptysis": False,
+            "active_cancer": False,
+            "unilateral_lower_limb_pain": True,
+            "pain_on_deep_venous_palpation": True,
+            "unilateral_lower_limb_oedema": True,
+        },
+    ],
 }
