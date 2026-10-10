@@ -107,6 +107,40 @@ Class IIa, Level B per 2019 ESC PE guidelines (T18):
 
 No updated PE guideline exists.
 
+## Revised Geneva Rule — pre-test probability of PE (not severity)
+
+PESI and sPESI answer "how sick is this confirmed PE?". The **revised Geneva rule** answers the earlier question, "how likely is PE before imaging?" — and the 2019 guideline keys its D-dimer and CTPA thresholds to that answer (**Class I, Level A**, Sec 4.11 Table 17):
+
+> *"It is recommended that the diagnostic strategy be based on clinical probability, assessed either by clinical judgement or by a validated prediction rule."*
+
+Both published point scales live in one guideline table (Sec 4.2, **Table 5** `ehz405-T5`) and in one calculator, selected by the `version` input; `points_by_version` always reports both.
+
+| Item | Original | Simplified |
+|---|:---:|:---:|
+| Previous PE or DVT | 3 | 1 |
+| Heart rate 75–94 / ≥95 b.p.m. | 3 / 5 | 1 / 2 |
+| Surgery or fracture within the past month | 2 | 1 |
+| Haemoptysis | 2 | 1 |
+| Active cancer | 2 | 1 |
+| Unilateral lower-limb pain | 3 | 1 |
+| Pain on lower-limb deep venous palpation **and** unilateral oedema | 4 | 1 |
+| Age >65 years | 1 | 1 |
+
+| Classification | Original | Simplified |
+|---|---|---|
+| Three-level: low / intermediate / high | 0–3 / 4–10 / ≥11 | 0–1 / 2–4 / ≥5 |
+| Two-level: PE-unlikely / PE-likely | 0–5 / ≥6 | 0–2 / ≥3 |
+
+Confirmed-PE prevalence per category is the same whichever scale is used (Sec 4.2): **~10% / 30% / 65%** for low / intermediate / high, and **~12% / 30%** for PE-unlikely / PE-likely. The calculator returns both.
+
+**Three boundaries that are easy to get wrong**
+
+- **Age is >65, not ≥65.** Table 5 says "Age >65 years", so a 65-year-old scores nothing for that item. Several teaching sites print "≥65"; `geneva` warns at exactly 65.
+- **The deep-venous item is a conjunction.** "Pain on lower-limb deep venous palpation **and** unilateral oedema" — the largest single item (4 points). Some secondary sources render it as "or". `geneva` takes the two findings as separate inputs, awards the point only when both are present, and warns when exactly one is.
+- **The two granularities can disagree.** An original score of 4–5 (or a simplified 2) is *intermediate* probability but *PE-unlikely*. The guideline's D-dimer row is written against the two-level split and its "anticoagulate while work-up is in progress" row against the three-level one, so the calculator flags the window instead of picking a winner.
+
+The **Wells rule** is not implemented: the 2019 guideline puts it in Supplementary Data Table 1, which is not in the corpus.
+
 ## ESC/ERS Three-Strata PAH Risk (baseline)
 
 The primary PAH risk-stratification tool of the 2022 ESC/ERS Guidelines, Table 16 (`ehac237-T16`) — "Comprehensive risk assessment in pulmonary arterial hypertension (three-strata model)". Recommended in prose (Sec 6.2.7, no separate recommendation class assigned):
@@ -373,6 +407,35 @@ Referenced in 2023 ESC cardiomyopathy guidelines (Sec 7.1.5):
 
 No formal class assigned to the score itself; ICD recommendations are structured around risk categories.
 
+## Modified Long QT Syndrome Diagnostic Score
+
+Defined in the 2022 ESC VA/SCD guidelines, Sec 7.2.2, **Table 10** `ehac262-T10` — "Modified long QT syndrome diagnostic score". It carries no recommendation class, but the same section states the diagnostic rule it feeds:
+
+> *"This panel of experts has confirmed the diagnostic criteria proposed in the previous version of the guidelines: a QTc ≥480 ms or a LQTS risk score >3 (Table 10) for clinical diagnosis. In the presence of arrhythmic syncope or CA, a QTc ≥460 ms is sufficient to consider a diagnosis of LQTS."*
+
+**This is a diagnostic score, not a risk score.** A high total means "this patient probably has LQTS", not "this patient is at high risk of sudden cardiac death". It sits alongside `hcm_risk_scd`, `lmna_risk_vta` and `pln_risk`, which *are* prognostic — the id and description say so because those are the only fields an LLM reads when choosing.
+
+Thirteen rows across ECG, syncope history, family history and genetics, from 0.5 to 3.5 points; range 0–16 in half-point steps. The ESC "modified" version adds the **pathogenic mutation** row (3.5) and drops the congenital-deafness row from the 1993 Schwartz original (Schwartz PJ, Moss AJ, Vincent GM, Crampton RS. *Circulation* 1993;88:782–4, PMID 8339437).
+
+**Three thresholds coexist and are reported separately**, because they do not agree:
+
+| Rule | Threshold | Source |
+|---|---|---|
+| Schwartz probability | ≤1 low · 1.5–3 intermediate · ≥3.5 high | 1993 primary paper; ≥3.5 carries ~80% chance of a positive genetic test |
+| ESC clinical diagnosis | **score >3** or resting QTc **≥480 ms** | 2022 ESC Sec 7.2.2 |
+| Referral for genetic testing | score **≥3.0** | LQTS literature |
+
+At exactly 3.0 the ESC diagnostic rule fails while the genetic-testing referral threshold holds — the calculator warns there.
+
+**Structural traps**
+
+- The three **resting-QTc rows are alternatives**, not additions: ≥480 (3.5), 460–479 (2.0), 450–459 **in males** (1.0). Summing them would inflate the score by up to 6.5. The fourth QTc row — ≥480 ms in the 4th minute of recovery from an exercise test — *is* additive, being a different measurement.
+- **Syncope with stress (2.0) and without stress (1.0)** describe the same event; the input is a three-state enum so one syncope can never score 3.0.
+- **QTc is assumed Bazett-corrected**, which is what the cut-offs rest on; Bazett over-corrects above ~90 b.p.m. and under-corrects below ~50. Secondary causes of QT prolongation (drugs, electrolytes, acquired cardiac disease) must be excluded before the score is read as congenital LQTS — the same guideline section covers acquired LQTS.
+- 20–25% of gene-confirmed LQTS has a normal resting QTc, so a diagnosis carried by the score alone (e.g. by a pathogenic mutation) is legitimate and is flagged as the counter-intuitive branch.
+
+The **1-2-3 LQTS risk calculator** (2022 ESC Sec 7.2.2, prognostic) is not implemented — its coefficients are not in the corpus.
+
 ## EuroSCORE II
 
 Endorsed in both the 2021 ESC/EACTS VHD guidelines (Sec 3.3.1) and the 2025 ESC/EACTS VHD guidelines (Sec 5.2) as accurately discriminating high- and low-risk surgical patients:
@@ -382,6 +445,35 @@ Endorsed in both the 2021 ESC/EACTS VHD guidelines (Sec 3.3.1) and the 2025 ESC/
 Its <4% threshold defines "low surgical risk" in a **Class I, Level B** intervention recommendation (2025 VHD, Table ILT4):
 
 > *"SAVR is recommended in patients <70 years of age, if the surgical risk is low."*
+
+⚠️ The 2025 VHD guideline (Table ILT4, footnote ᵈ) defines low surgical risk as **STS-PROM *and* EuroSCORE II <4%** plus Heart Team assessment — EuroSCORE II alone is not the whole test. STS-PROM itself is an external web calculator with no coefficients in the corpus, so it is not implemented here.
+
+## RCRI — non-cardiac surgery
+
+Defined in the 2022 ESC Guidelines on non-cardiac surgery, Sec 4.1.1, **Table 6** `ehac270-T6`, row "Revised Cardiac Risk Index (RCRI) (1999)". Pre-operative risk assessment before non-cardiac surgery is **Class I, Level B** (Sec 3.3.1, Table 2); the RCRI itself is not given a class, and the guideline recommends it on accessibility grounds:
+
+> *"The RCRI can be used without a web connection, whereas the ACS NSQIP is procedure-specific and is only available on the web."*
+
+Six binary criteria, 1 point each: ischaemic heart disease; cerebrovascular disease; history of congestive heart failure; insulin therapy for diabetes; serum creatinine ≥2 mg/dL; high-risk surgery. Outcome is **30-day MI, cardiac arrest, or death**; AUC 0.68–0.76; derivation n = 1422 (Lee TH et al., *JAMA* 1999;282(17):1663).
+
+| Score | 30-day risk | Source |
+|---|---|---|
+| 0 | 4% | Sec 4.1.1 prose only — **Table 6 has no score-0 row** |
+| 1 | 6.0% (4.9–7.4) | Table 6 |
+| 2 | 10.1% (8.1–10.6) | Table 6 |
+| ≥3 | 15% (11.1–20.0) | Table 6 |
+
+**No named risk categories exist.** Table 6 gives an event rate per score, not strata, and no recommendation in the guideline is keyed to an RCRI band, so `risk_level` is `"Not available"` and the interpretation is in `estimated_mace_risk_pct` — the same treatment as `score2_hf`, `smart2_hf`, `life_hf` and `life_preserved`.
+
+**Three documented discrepancies**
+
+- **Score 0 = 4%** is what the guideline's prose says, and what the calculator returns, but it appears nowhere in Table 6 and sits implausibly close to the 6.0% given for score 1. It is far above the rate usually quoted for patients with no RCRI criteria. The calculator flags it as the least reliable number in the model.
+- **≥2 vs >2 mg/dL.** ESC Table 6 says "≥2 mg/dL"; Lee 1999 and MDCalc say ">2 mg/dL (177 µmol/L)". The calculator follows the guideline and warns when the value lands exactly on the threshold. Both units are accepted (`serum_creatinine_mg_dl` / `serum_creatinine_umol_l`, exactly one required).
+- **Two different "high-risk surgery" lists in one guideline.** The RCRI counts only **intraperitoneal, intrathoracic and suprainguinal vascular** surgery. The same guideline's **Table 5** classifies surgical risk as low (<1%) / intermediate (1–5%) / high (>5%) and puts oesophagectomy, pneumonectomy, liver resection and symptomatic carotid stenting in the high column. A patient can be RCRI 0 and still be having >5%-risk surgery, so `surgery_category` is an enum that carries the RCRI definition and warns when it is `other`.
+
+**RCRI vs EuroSCORE II** — RCRI is for **non-cardiac** surgery and predicts 30-day MI/cardiac arrest/death; EuroSCORE II is for **cardiac** surgery and predicts 30-day mortality. They are not interchangeable.
+
+The other four calculators in Table 6 (**SRIC, ACS NSQIP, SORT, AUB-HAS2**) are not implemented — their coefficients are not in the corpus.
 
 ## GRACE2
 

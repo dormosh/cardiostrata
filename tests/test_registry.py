@@ -6,9 +6,10 @@ from cardioriskmcp.core.base import CalculatorDescription
 
 EXPECTED_CALCULATOR_IDS = {
     "dapt", "duke_treadmill", "cha2ds2_va", "cha2ds2_vasc",
-    "euroscore_ii", "framingham_hard_chd", "grace2", "has_bled",
-    "hcm_risk_scd", "khorana", "life_hf", "life_preserved", "lmna_risk_vta", "pah_risk_3strata", "pah_risk_4strata", "pesi", "pln_risk",
-    "prevent_cvd_base10y", "qrisk3", "reveal2", "reveal2_lite",
+    "euroscore_ii", "framingham_hard_chd", "geneva", "grace2", "has_bled",
+    "hcm_risk_scd", "khorana", "life_hf", "life_preserved", "lmna_risk_vta",
+    "lqts_diagnostic_score", "pah_risk_3strata", "pah_risk_4strata", "pesi", "pln_risk",
+    "prevent_cvd_base10y", "qrisk3", "rcri", "reveal2", "reveal2_lite",
     "score2", "score2_diabetes", "score2_op", "score2_hf", "precise_dapt",
     "smart", "smart2", "smart2_hf", "spesi",
 }
@@ -18,7 +19,7 @@ def test_describe_all_returns_expected_calculators():
     descriptions = registry.describe_all()
     ids = {d.id for d in descriptions}
     assert ids == EXPECTED_CALCULATOR_IDS
-    assert len(descriptions) >= 30
+    assert len(descriptions) >= 33
 
 def test_describe_all_returns_sorted_descriptions():
     registry = CalculatorRegistry()
@@ -100,6 +101,100 @@ def test_calculate_pah_risk_4strata_requires_all_three_variables():
             "six_minute_walk_distance_m": 380,
         })
     assert "bnp_ng_l or nt_probnp_ng_l" in str(exc_info.value)
+
+
+def test_calculate_geneva_success():
+    """Registry exposes the revised Geneva rule end to end.
+
+    70-year-old, HR 99, previous DVT, unilateral leg pain, calf tenderness with
+    unilateral oedema: 1 + 5 + 3 + 3 + 4 = 16 original points - high clinical
+    probability and PE-likely.
+    """
+    registry = CalculatorRegistry()
+    result = registry.calculate("geneva", {
+        "age": 70, "heart_rate": 99, "previous_pe_or_dvt": True,
+        "surgery_or_fracture_within_past_month": False, "haemoptysis": False,
+        "active_cancer": False, "unilateral_lower_limb_pain": True,
+        "pain_on_deep_venous_palpation": True, "unilateral_lower_limb_oedema": True,
+    })
+    assert result.score == 16.0
+    assert result.score_type == "points"
+    assert result.risk_level == "high"
+    assert result.two_level_classification == "pe_likely"
+    assert result.points_by_version == {"original": 16, "simplified": 6}
+
+
+def test_calculate_geneva_simplified_version():
+    """The same patient on the simplified scale: 6 points, still high."""
+    registry = CalculatorRegistry()
+    result = registry.calculate("geneva", {
+        "version": "simplified",
+        "age": 70, "heart_rate": 99, "previous_pe_or_dvt": True,
+        "surgery_or_fracture_within_past_month": False, "haemoptysis": False,
+        "active_cancer": False, "unilateral_lower_limb_pain": True,
+        "pain_on_deep_venous_palpation": True, "unilateral_lower_limb_oedema": True,
+    })
+    assert result.score == 6.0
+    assert result.risk_level == "high"
+
+
+def test_calculate_rcri_success():
+    """Registry exposes the RCRI end to end.
+
+    Prior MI, prior stroke, insulin-treated diabetes, creatinine 2.3 mg/dL and
+    an intraperitoneal operation: five criteria, so the guideline's >=3 row -
+    15% (11.1-20.0) 30-day risk of MI, cardiac arrest or death.
+    """
+    registry = CalculatorRegistry()
+    result = registry.calculate("rcri", {
+        "history_of_ischaemic_heart_disease": True,
+        "history_of_congestive_heart_failure": False,
+        "history_of_cerebrovascular_disease": True,
+        "insulin_treated_diabetes": True,
+        "serum_creatinine_mg_dl": 2.3,
+        "surgery_category": "intraperitoneal",
+    })
+    assert result.score == 5.0
+    assert result.score_type == "points"
+    assert result.estimated_mace_risk_pct == 15.0
+    assert result.estimated_mace_risk_ci == "11.1-20.0"
+    assert result.risk_level == "Not available"
+
+
+def test_calculate_rcri_requires_a_creatinine():
+    """The renal criterion is one of six and cannot be skipped."""
+    registry = CalculatorRegistry()
+    with pytest.raises(ValueError) as exc_info:
+        registry.calculate("rcri", {
+            "history_of_ischaemic_heart_disease": True,
+            "history_of_congestive_heart_failure": False,
+            "history_of_cerebrovascular_disease": False,
+            "insulin_treated_diabetes": False,
+            "surgery_category": "other",
+        })
+    assert "serum_creatinine_mg_dl or serum_creatinine_umol_l" in str(exc_info.value)
+
+
+def test_calculate_lqts_diagnostic_score_success():
+    """Registry exposes the modified long-QT diagnostic score end to end.
+
+    A 24-year-old woman, QTc 495 ms, exertional syncope, T wave alternans, a
+    daughter with definite LQTS and a brother who died suddenly at 27:
+    3.5 + 2.0 + 1.0 + 1.0 + 0.5 = 8.0 - high probability, diagnosis supported.
+    """
+    registry = CalculatorRegistry()
+    result = registry.calculate("lqts_diagnostic_score", {
+        "sex": "female", "qtc_ms": 495,
+        "qtc_ge_480_in_fourth_minute_of_recovery": False,
+        "torsade_de_pointes": False, "t_wave_alternans": True,
+        "notched_t_wave_in_three_leads": False, "low_heart_rate_for_age": False,
+        "syncope": "with_stress", "family_member_with_definite_lqts": True,
+        "unexplained_scd_first_degree_under_30": True, "pathogenic_mutation": False,
+    })
+    assert result.score == 8.0
+    assert result.score_type == "points"
+    assert result.risk_level == "high"
+    assert result.clinical_diagnosis_supported is True
 
 
 def test_calculate_smart2_hf_success():

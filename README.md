@@ -6,7 +6,7 @@
 <p align="center">
   <a href="https://www.python.org/downloads/" alt="Python 3.10+"><img src="https://img.shields.io/badge/python-3.10%2B-blue"></a>
   <a href="LICENSE" alt="MIT License"><img src="https://img.shields.io/badge/license-MIT-green"></a>
-  <a href="#"><img src="https://img.shields.io/badge/tests-1459-passing"></a>
+  <a href="#"><img src="https://img.shields.io/badge/tests-1738-passing"></a>
 </p>
 
 <p align="center">
@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <strong>30 calculators — 14 with formal ESC recommendation (Class I / IIa).</strong>
+  <strong>33 calculators — 16 with formal ESC recommendation (Class I / IIa).</strong>
 </p>
 
 ---
@@ -31,7 +31,7 @@ Cardiovascular risk assessment is broken for AI-assisted workflows:
 
 CardioRiskMCP splits the work: the **LLM extracts** variables from natural language; **CardioRiskMCP computes** the exact score from published algorithms. This tool-augmented pattern raises accuracy from **40.9% to 87.7%** (AgentMD, *Nature Communications* 2025).
 
-30 cardiovascular risk calculators — **14 with formal ESC recommendation (Class I / IIa)** — implemented as Pydantic-validated, deterministic MCP tools. No hallucination. No approximation.
+33 cardiovascular risk calculators — **16 with formal ESC recommendation (Class I / IIa)** — implemented as Pydantic-validated, deterministic MCP tools. No hallucination. No approximation.
 
 ## Overview
 
@@ -69,7 +69,7 @@ python -m cardioriskmcp.server
 ### Run Tests
 
 ```bash
-pytest tests/ -v  # 1459 tests
+pytest tests/ -v  # 1738 tests
 ```
 
 ---
@@ -221,8 +221,10 @@ Calculators that accept an incomplete variable set return the grading detail as 
 | `dapt` | Acute Cardiovascular Care | DAPT benefit vs risk post-ACS | ESC DAPT focused update 2017 / ACS 2023 | Class IIb, Level A (2017); referenced (2023) |
 | `precise_dapt` | Acute Cardiovascular Care | Bleeding risk on DAPT post-PCI | ESC DAPT focused update 2017 / ACS 2023 | Class IIb, Level A (2017); referenced (2023) |
 | `euroscore_ii` | Acute Cardiovascular Care | Perioperative mortality (cardiac surgery) | ESC VHD 2021 / 2025 | Class I, Level B (low-risk SAVR) |
+| `rcri` | Perioperative Risk | 30-day MI / cardiac arrest / death after non-cardiac surgery | ESC Non-cardiac Surgery 2022 (Table 6) | Class I, Level B (pre-operative risk assessment) |
 | `pesi` | Acute Cardiovascular Care | Risk stratification in acute PE | ESC PE 2019 | Class IIa, Level B |
 | `spesi` | Acute Cardiovascular Care | Simplified PE risk stratification | ESC PE 2019 | Class IIa, Level B |
+| `geneva` | Acute Cardiovascular Care | Pre-test probability of PE in suspected PE (original + simplified) | ESC PE 2019 (Table 5) | Class I, Level A (clinical probability) |
 | `pah_risk_3strata` | Pulmonary Hypertension | Baseline 1-year mortality risk, ESC/ERS three-strata model | ESC/ERS PAH 2022 (Table 16) | Recommended at diagnosis (no class assigned) |
 | `pah_risk_4strata` | Pulmonary Hypertension | Follow-up risk, ESC/ERS four-strata model (COMPERA 2.0) | ESC/ERS PAH 2022 (Table 18) | Recommended at follow-up (no class assigned) |
 | `reveal2` | Pulmonary Hypertension | Comprehensive PAH risk stratification | ESC/ERS PAH 2022 | Referenced |
@@ -230,6 +232,7 @@ Calculators that accept an incomplete variable set return the grading detail as 
 | `hcm_risk_scd` | Inherited Cardiomyopathies | SCD risk in HCM (≥16) | ESC Cardiomyopathies 2023 | Referenced |
 | `lmna_risk_vta` | Inherited Cardiomyopathies | VTA risk in LMNA carriers | ESC Cardiomyopathies 2023 | Class IIa, Level C |
 | `pln_risk` | Inherited Cardiomyopathies | Sustained VA risk in PLN p.Arg14del | ESC Cardiomyopathies 2023 | Class IIa, Level C |
+| `lqts_diagnostic_score` | Inherited Arrhythmias | Diagnostic probability of long QT syndrome (not a risk score) | ESC VA/SCD 2022 (Table 10) | Diagnostic criterion (no class assigned) |
 | `duke_treadmill` | Exercise Testing | High adverse-event risk from exercise ECG | ESC CCS 2024 | Class I, Level B |
 | `khorana` | Cancer-Associated Thrombosis | VTE risk in cancer on chemotherapy | ASCO/ISTH; ESC Cardio-Oncology 2022 (mentioned) | — |
 

@@ -4,10 +4,12 @@ from .cha2ds2_va import Cha2ds2VaCalculator
 from .cha2ds2_vasc import Cha2ds2VascCalculator
 from .euroscore_ii import EuroscoreIICalculator
 from .framingham_hard_chd import FraminghamHardCHDCalculator
+from .geneva import GenevaCalculator
 from .grace2 import Grace2Calculator
 from .has_bled import HasBledCalculator
 from .hcm_risk_scd import HcmRiskScdCalculator
 from .khorana import KhoranaCalculator
+from .lqts_diagnostic_score import LqtsDiagnosticScoreCalculator
 from .lmna_risk_vta import LmnaRiskVtaCalculator
 from .life_hf import LifeHfCalculator
 from .life_preserved import LifePreservedCalculator
@@ -17,6 +19,7 @@ from .pah_risk_4strata import PahRisk4StrataCalculator
 from .pln_risk import PlnRiskCalculator
 from .prevent_cvd_base10y import PreventCvdBase10yCalculator
 from .qrisk3 import QRISK3Calculator
+from .rcri import RcriCalculator
 from .reveal2 import Reveal2Calculator
 from .reveal2_lite import Reveal2LiteCalculator
 from .score2 import Score2Calculator
