@@ -231,7 +231,7 @@ That is a defect, and correcting it changes output for a small number of patient
 
 Measured on the migrated `score2` over a 161,280-call grid (ages 40–69 × 4 regions × SBP {80,100,…,220} × TC {3.0…9.0 step 1} × HDL {0.5,0.9,1.3,1.7,2.1,2.5} × 2 sexes × 2 smoking): **zero value mismatches**, and **110 band-only moves (~0.07%)**, every one upward and every one landing exactly on a published floor — 2.5→`high` ×45, 5.0→`high` ×25, 7.5→`very_high` ×15, 10.0→`very_high` ×25.
 
-The direction is **not** uniform across the corpus. `euroscore_ii` (`score > 8`, floor `8.01`) and `grace2` (`score <= 3`, floor `3.01`) band the unrounded value today, so a raw value in `(8.00, 8.01)` or `(3.00, 3.01)` moves **down** a rung. Same rule, consistently applied.
+The direction is **not** uniform across the corpus, and only one calculator moves downward. `euroscore_ii` bands the unrounded value today (`score > 8` against floor `8.01`), so a raw value in `(8.00, 8.01)` moves **down** a rung. `grace2` does **not**: it already rounds to 2 dp before banding, so round-then-band changes nothing for it — verified against the pre-migration source, not assumed.
 
 Why round-then-band is the only defensible choice: `band_thresholds` exist so a consumer can verify the band from the numbers it is shown. Banding the unrounded value ships payloads where `value`, `band_thresholds` and `band` contradict each other — `value: 7.5, thresholds: [2.5, 7.5], band: "high"` — and an LLM consumer has no way to notice. Preserving the old assignment would make the contract's central feature untrustworthy.
 
@@ -250,7 +250,9 @@ ByInput(field="age",
         })
 ```
 
-Four calculators need this: `score2` (age), `cha2ds2_vasc` (sex), `geneva` (version), and — keyed by `outcome` — `grace2` and `prevent_cvd_base10y`. The resolved bucket goes into `assumptions`.
+Three calculators need this: `score2` (age), `cha2ds2_vasc` (sex), `geneva` (version). The resolved bucket goes into `assumptions` as `ladder_selected`.
+
+`grace2` and `prevent_cvd_base10y` do **not**, and the distinction is the flat-`scores[]` design itself. `ByInput` exists for one measure whose ladder varies with an input. Those two calculators have several measures — one per outcome — each with its own fixed band state, and all of them are returned on every call. Nothing is selected, so there is no bucket to record. An earlier draft of this section listed them here; that was written before the consequence of §5.1 had been thought through, and the tell was in the sentence: it said "four calculators" and listed six.
 
 ### 6.5 Array ordering
 
