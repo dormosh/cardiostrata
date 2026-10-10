@@ -193,7 +193,9 @@ This is the only band code in the project. `_get_risk_level` leaves the abstract
 
 ### 6.3 Boundary convention
 
-**`at_least` is an inclusive lower bound, stated on the grid of the measure's declared precision.**
+**`at_least` is an inclusive lower bound, stated on the grid of the measure's declared output precision.**
+
+Two different things must not be conflated: the **published scale** (the values a score can actually take — LQTS diagnostic points move in 0.5 steps) and the **output precision** (how many decimals the result carries — 1 dp for LQTS). Precision is the authority everywhere in this contract, including the boundary tests in §17.3, which step by `10 ** -precision`. Rounding to 1 dp preserves every 0.5 step, and testing at 0.1 granularity is finer than the published scale, which is strictly safer. Never change a precision value to match a published scale.
 
 Because every measure declares its precision, the reachable value set is discrete, so a guideline's strict inequality is expressible exactly:
 
@@ -203,7 +205,7 @@ Because every measure declares its precision, the reachable value set is discret
 | `grace2` | intermediate **3–8%** | `score <= 3 → intermediate` | `high.at_least = 3.01` | ✅ 3.0 stays `intermediate` |
 | `reveal2` | low **≤6** | `score <= 6` | `moderate.at_least = 7` (integer grid) | ✅ |
 | `pesi` | Class I **≤65** | `score <= 65` | `class_ii.at_least = 66` | ✅ matches the published 66–85 / 86–105 / 106–125 quoting |
-| `lqts_diagnostic_score` | high **≥3.5** | `score >= 3.5` | `high.at_least = 3.5` (0.5 grid) | ✅ |
+| `lqts_diagnostic_score` | high **≥3.5** | `score >= 3.5` | `high.at_least = 3.5` (published scale 0.5 steps; output precision 1) | ✅ |
 | `pah_risk_3strata` | intermediate **1.5–2.49** | `score < 2.5` | `high.at_least = 2.5` (2 dp grid) | ✅ |
 
 All 24 banded calculators were checked this way. **No clinical boundary changes.**
@@ -301,7 +303,9 @@ The generator's signature is `generate_interpretation(m: Measure, reason: str | 
 
 ### 8.4 Invariants
 
-1. Every numeral appearing in an `interpretation` string equals a field value of that measure — the base having rounded it to the declared precision before assembly — rendered in minimal canonical form (`5.0`, not `5.00`). No derived percentages, no cross-measure arithmetic, no "about a third". The contract check parses the numeral and compares it to field values, not to decimal places.
+1. Every **generator-composed** numeral in an `interpretation` string equals a field value of that measure — the base having rounded it to the declared precision before assembly — rendered in minimal canonical form (`5.0`, not `5.00`). No derived percentages, no cross-measure arithmetic, no "about a third". The contract check parses the numeral and compares it to field values, not to decimal places.
+
+   Exactly three regions of the string are exempt, because they are verbatim echoes of declared data rather than compositions: `m.label`, each included `Action.action`, and the null-value `reason`. Guideline copy is never edited to satisfy this invariant — "apixaban 2.5 mg twice daily" and "ages 40–59" carry numerals that are not measure fields, and that is correct. The exemption is closed: it covers those three regions and nothing else.
 2. No slug outside `band_scale`.
 3. No action text not declared on that measure.
 4. Deterministic: same input, byte-identical string.
@@ -545,7 +549,7 @@ Parametrised over all 33 via registry discovery:
 5. `value` equals itself rounded to the measure's declared precision.
 6. `unit` matches the calculator's declared unit for that measure.
 7. `horizon` matches the canonical pattern **and** passes canonicalization — `<n>m` with `n >= 12` is rejected. Both checks, not the pattern alone.
-8. Every numeral in `interpretation` equals a field value of that measure.
+8. Every generator-composed numeral in `interpretation` equals a field value of that measure; `label`, `Action.action` and the null-value `reason` are exempt as verbatim echoes (§8.4).
 9. No `interpretation` contains a slug outside `band_scale` or action text not on the measure.
 10. No calculator emits a sentinel band string; `"Not available"` and `"Not applicable"` are absent from the codebase.
 11. Every emitted `Warning.code` is in the registered vocabulary.

@@ -21,7 +21,7 @@
 - Band thresholds are **inclusive lower bounds stated on the measure's declared precision grid** (spec §6.3). `euroscore_ii`'s high band is `at_least=8.01`, not `8.0`; `grace2`'s is `3.01`.
 - `horizon` has **two** checks, never collapsed into one: a field `pattern=` for syntax (`^(in_hospital|lifetime|not_time_indexed|\d+(\.\d+)?(y|m|d))$`), and a `model_validator` rejecting `<n>m` when `n >= 12` (spec §5.3). `12m` is invalid and must be `1y`. There is **no** day-to-month rule — `30d` is the guideline's own phrase and one month is not 30 days.
 - **Disclosure is not optional.** Every case in spec §9.3's catalogue must produce an `Assumption` or a `Warning`, and the contract suite asserts it. Every `NO_BANDS_PUBLISHED` measure emits `no_published_risk_categories` with the spec §6.6 text and that calculator's own reason string.
-- `interpretation` may contain **no numeral that is not equal to a field value of that measure** (the base rounds before assembly), and no band slug outside `band_scale`.
+- `interpretation` may contain **no generator-composed numeral that is not equal to a field value of that measure** (the base rounds before assembly), and no band slug outside `band_scale`. `label`, `Action.action` and the null-value `reason` are exempt as verbatim echoes — never edit guideline copy to satisfy this check (spec §8.4).
 - Commit at the end of every task. One commit per task.
 - **Migration guard.** `tests/contract/migration.py` holds `MIGRATED_IDS: list[str]`. The contract suite parametrizes over it. From Task 5 onward the full suite is **not** green: the expected failure set is exactly the test files of calculators not yet in `MIGRATED_IDS`. Each migration task's gate is "this calculator's test file goes green and `MIGRATED_IDS` gains its id; no other file changes state." Task 30's gate is zero failures.
 - The branch is not released and the version is not bumped until Task 30.
@@ -321,7 +321,7 @@ These five stress every feature. Do them before the mechanical batches so envelo
 
 **Produces:** ~26 measures per spec §13; `LifeHfAudit(region, raas_therapy, beta_blocker, add_on_therapies, proposed_raas_therapy, proposed_beta_blocker, proposed_add_on_therapies, trial_context, clamped_intervals)`.
 
-- [ ] **Step 1: Write the Review Focus 1 test first:** `years=25` on an 80-year-old makes the headline measure null; assert `headline == "hf_hosp_or_death_risk_25y"`, that no other measure is promoted into the headline slot, that `value is None`, that all three band fields are null, and that `interpretation` starts `"not available"`. Then rewrite the rest, keeping every existing number.
+- [ ] **Step 1: Write the Review Focus 1 test first:** `years=25` on an 80-year-old makes the headline measure null; assert `headline == "hf_hosp_or_death_risk_25y"`, that no other measure is promoted into the headline slot, that `value is None`, that all three band fields are null, and that `interpretation` starts with the measure's own label and then contains `"not available — "` followed by the reason (spec §8.2 template is `<label>: not available — <reason>.`). Then rewrite the rest, keeping every existing number.
 
 - [ ] **Step 2: Verify failure.**
 
@@ -423,7 +423,7 @@ Same cycle as **Standard Migration Steps**. Each task below lists only what diff
 
 **Files:** `pesi.py`, `duke_treadmill.py` and their tests.
 **Measures:** `pesi_points` (`horizon="30d"`, ladder `[66, 86, 106, 126]`, slugs `very_low`/`low`/`moderate`/`high`/`very_high`) · `duke_treadmill_score` (`not_time_indexed`, `direction="higher_is_better"`, ladder `[-10.0, 5.0]`, slugs `high`/`moderate`/`low`).
-**Specifics:** delete `_PESI_RISK_LEVEL_MAP` and `_get_risk_class`; the published class string moves to `PesiAudit.published_class` and is derived from the band slug by a table in the module. `duke_treadmill`'s test asserts `band_scale == ["high", "moderate", "low"]` — ascending value, not severity — and that the interpretation ends with the parenthetical direction note.
+**Specifics:** delete `_PESI_RISK_LEVEL_MAP` and `_get_risk_class`; the published class string moves to `PesiAudit.published_class` and is derived from the band slug by a table in the module. `duke_treadmill`'s test asserts `band_scale == ["high", "moderate", "low"]` — ascending value, not severity. There is **no** direction clause in the interpretation: `direction` is a structured field on the measure and the payload carries it. Do not add a prose direction clause for this calculator.
 
 ### Task 25: `reveal2` and `reveal2_lite`
 
