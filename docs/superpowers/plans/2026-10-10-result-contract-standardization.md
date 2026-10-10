@@ -21,7 +21,7 @@
 - Band thresholds are **inclusive lower bounds stated on the measure's declared precision grid** (spec §6.3). `euroscore_ii`'s high band is `at_least=8.01`, not `8.0`; `grace2`'s is `3.01`.
 - `horizon` has **two** checks, never collapsed into one: a field `pattern=` for syntax (`^(in_hospital|lifetime|not_time_indexed|\d+(\.\d+)?(y|m|d))$`), and a `model_validator` rejecting `<n>m` when `n >= 12` (spec §5.3). `12m` is invalid and must be `1y`. There is **no** day-to-month rule — `30d` is the guideline's own phrase and one month is not 30 days.
 - **Disclosure is not optional.** Every case in spec §9.3's catalogue must produce an `Assumption` or a `Warning`, and the contract suite asserts it. Every `NO_BANDS_PUBLISHED` measure emits `no_published_risk_categories` with the spec §6.6 text and that calculator's own reason string.
-- `interpretation` may contain **no numeral that is not a field of that measure rendered at its declared precision**, and no band slug outside `band_scale`.
+- `interpretation` may contain **no numeral that is not equal to a field value of that measure** (the base rounds before assembly), and no band slug outside `band_scale`.
 - Commit at the end of every task. One commit per task.
 - **Migration guard.** `tests/contract/migration.py` holds `MIGRATED_IDS: list[str]`. The contract suite parametrizes over it. From Task 5 onward the full suite is **not** green: the expected failure set is exactly the test files of calculators not yet in `MIGRATED_IDS`. Each migration task's gate is "this calculator's test file goes green and `MIGRATED_IDS` gains its id; no other file changes state." Task 30's gate is zero failures.
 - The branch is not released and the version is not bumped until Task 30.
@@ -33,7 +33,7 @@ The spec implies these five cases but no task's tests naturally exercise them. E
 1. **The headline measure's value is `None`.** `life_hf` with `years` beyond the published lifetable range makes the selector-resolved headline null. Expected: `headline` still names that key, `value: null`, `band`/`band_scale`/`band_thresholds` all `null`, and `interpretation` states the reason. No other measure is promoted into the headline slot. → Task 11.
 2. **A value exactly on the first banded rung's lower bound.** `duke_treadmill` at `-10.0`, `pah_risk_3strata` at `1.5`, `hcm_risk_scd` at `4.0`. Expected: the value takes the **higher-severity-numbered rung** in ascending-value order, i.e. `at_least` is inclusive. → Task 3.
 3. **A ladder with a single rung.** `len(band_thresholds) == len(band_scale) - 1` degenerates to zero thresholds. Expected: the resolver returns that one slug unconditionally, and the proximity clause is suppressed because the interval has no closed edges. → Task 3.
-4. **A measure with a band, crossed actions, and a proximity trigger all at once.** Expected composition order is band, then action clause, then proximity clause, one sentence each, and the string never exceeds the three clauses. `khorana` at exactly 2 is the reference case. → Task 4.
+4. **A measure with a band, crossed actions, and a proximity trigger all at once.** Expected composition order is band, then action clause, then proximity clause, one sentence each, and the string never exceeds the three clauses. Pinned on a **synthetic** measure in Task 4's unit tests — never on a real calculator, because inventing a clinical action to make a test pass is exactly what the review gate exists to block. → Task 4.
 5. **An unknown selector string.** `grace2.outcome` is a plain `str` today, so `outcome="five_year_death"` currently raises `KeyError` inside `_OUTCOME_CALCULATORS[outcome]` and the registry wraps it as an opaque "Unexpected error". Expected: a validation error naming the allowed values, raised before any arithmetic. → Task 9.
 
 ---
@@ -153,29 +153,33 @@ Plus: Review Focus 2 — `pah_risk_3strata` at `1.5` → `intermediate`; `hcm_ri
 
 **Interfaces:**
 - Consumes: `Measure`, `Action` from Task 1; `BandLadder` from Task 2.
-- Produces: `generate_interpretation(m: Measure, ladder: BandLadder | None, reason: str | None) -> str | None` and `select_actions(value: float, actions: list[Action] | None) -> list[Action]`.
+- Produces: `generate_interpretation(m: Measure, reason: str | None) -> str | None` and `select_actions(value: float, actions: list[Action] | None) -> list[Action]`. **No ladder parameter** — the generator derives every edge from `m.band_scale` and `m.band_thresholds`, so there is no second source that can disagree with the measure.
 
 - [ ] **Step 1: Write failing tests** for the four templates in spec §8.2, using the spec's own worked strings verbatim as goldens:
 
 ```python
-def test_score2_proximity_clause():
+def test_score2_no_proximity_clause():
     m = Measure(key="cvd_risk_10y", label="10-year risk of fatal and non-fatal atherothrombotic CVD",
                 value=3.7, unit="percent", direction="higher_is_worse", horizon="10y",
                 outcome="fatal_and_non_fatal_cvd", band="low_to_moderate",
-                band_scale=["low_to_moderate", "high", "very_high"], band_thresholds=[2.5, 7.5],
+                band_scale=["low_to_moderate", "high", "very_high"], band_thresholds=[5.0, 10.0],
                 actions=None, interpretation=None)
-    ladder = BandLadder([Band("low_to_moderate", None), Band("high", 5.0), Band("very_high", 10.0)])
-    assert generate_interpretation(m, ladder, None) == (
-        "10-year risk of fatal and non-fatal atherothrombotic CVD: 3.7% — low_to_moderate. "
-        "3.7 sits just below the high threshold of 5.0."
+    assert generate_interpretation(m, None) == (
+        "10-year risk of fatal and non-fatal atherothrombotic CVD: 3.7% — low_to_moderate."
+    )
+
+def test_score2_proximity_clause_on_a_one_edge_band():
+    m = replace_score2_value(3.7, 4.7)   # same measure, value 4.7
+    assert generate_interpretation(m, None).endswith(
+        "4.7 sits just below the high threshold of 5.0."
     )
 ```
 
-Plus: the `no_bands_published` template; the null-value template with a reason; Review Focus 4 — a `khorana` measure at value `2` with band `intermediate`, one crossed action at `at_least=2`, and no proximity trigger, asserting the clause order and that exactly three clauses appear.
+Plus: the `no_bands_published` template; the null-value template with a reason; Review Focus 3 — a single-rung ladder emits no proximity clause; a binary ladder (`dapt`-shaped, two unbounded bands) emits no proximity clause; and Review Focus 4 — a **synthetic** measure on a 0.1 grid with a band, one crossed synthetic action and a triggered proximity clause, asserting the clause order and that exactly three clauses appear. Do not attach actions to any real calculator's measure in this task.
 
 - [ ] **Step 2: Run and verify failure** — `AttributeError`/`ImportError` on `generate_interpretation`.
 
-- [ ] **Step 3: Implement.** Unit suffixes: `percent` → `%`, `points` → ` points`, `years` → ` years`, `ratio` → no suffix. Proximity per spec §8.3: interval `[lo, hi]` from the band's own edges ignoring open ends; trigger when `distance to nearer closed edge <= 0.1 * width`; suppress when the interval has fewer than two closed edges.
+- [ ] **Step 3: Implement.** Unit suffixes: `percent` → `%`, `points` → ` points`, `years` → ` years`, `ratio` → no suffix. Proximity per spec §8.3: edges from `band_scale`/`band_thresholds`; reference width `W` is the band's own width when both edges are closed, otherwise the width of the adjacent band sharing the closed edge; suppress when there are no closed edges or the adjacent band is itself unbounded; trigger when `distance to nearer closed edge <= 0.1 * W`. Numerals render in minimal canonical form (`5.0`, not `5.00`) — the base has already rounded.
 
 - [ ] **Step 4: Run and verify pass.**
 

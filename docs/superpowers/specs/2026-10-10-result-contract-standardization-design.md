@@ -92,9 +92,9 @@ class RiskResult(BaseModel):
       "outcome": "fatal_and_non_fatal_cvd",
       "band": "low_to_moderate",
       "band_scale": ["low_to_moderate", "high", "very_high"],
-      "band_thresholds": [2.5, 7.5],
+      "band_thresholds": [5.0, 10.0],
       "actions": null,
-      "interpretation": "10-year risk of fatal and non-fatal atherothrombotic CVD: 3.7% — low_to_moderate. 3.7 sits just below the high threshold of 5.0."
+      "interpretation": "10-year risk of fatal and non-fatal atherothrombotic CVD: 3.7% — low_to_moderate."
     }
   ],
   "audit": null,
@@ -102,6 +102,8 @@ class RiskResult(BaseModel):
   "warnings": []
 }
 ```
+
+A 55-year-old sits in the `age_50_69` bucket, so the thresholds are `[5.0, 10.0]`. At 3.7% the value is 1.3 points below the `high` edge — 26% of the adjacent band's width — so no proximity clause is emitted. See §8.3 for when one is.
 
 ## 5. Measure semantics
 
@@ -272,17 +274,34 @@ value is null:
 
 ### 8.3 Proximity clause
 
-Take the band's own interval `[lo, hi]`, ignoring open ends. If the distance to the nearer closed edge is ≤ **10% of the interval width**, append:
+Edges come from the measure's own `band_scale` and `band_thresholds` — never from a separately supplied ladder, so there is no second source that can disagree. The band at index `i` has lower edge `thresholds[i-1]` (when `i > 0`) and upper edge `thresholds[i]` (when `i < len(thresholds)`).
+
+Reference width `W`:
+
+| Band shape | `W` |
+|---|---|
+| Both edges closed | `hi - lo` |
+| Exactly one edge closed | the width of the **adjacent band that shares that edge** |
+| No closed edges, or the adjacent band is itself unbounded | clause **suppressed** |
+
+Trigger: distance from `value` to the nearer closed edge ≤ **10% of `W`**. Then append:
 
 ```
 <value> sits just <below|above> the <adjacent slug> threshold of <edge>.
 ```
 
-Scale-free, so it survives zero, negative and inverted thresholds. Top and bottom bands have one edge.
+Worked, `score2` at age 55 with `thresholds = [5.0, 10.0]`:
+
+- `low_to_moderate` has one closed edge, 5.0. The adjacent band `high` spans `[5.0, 10.0]`, so `W = 5.0` and the tolerance is 0.5. At `4.7` the distance is 0.3 → `"4.7 sits just below the high threshold of 5.0."` At `3.7` the distance is 1.3 → no clause.
+- `very_high` has one closed edge, 10.0, shared with `high` (`W = 5.0`). At `10.2` → `"10.2 sits just above the high threshold of 10.0."`
+
+This is scale-free, so it survives zero, negative and inverted thresholds, and it deliberately **keeps one-edge bands working**: a low-risk patient sitting just under the high threshold is the most clinically important near-miss in the corpus, and suppressing edge bands would discard it. Binary ladders (`dapt`, `spesi`, `precise_dapt`) have two unbounded bands, so they never emit the clause. A single-rung ladder has no closed edges and never emits it.
+
+The generator's signature is `generate_interpretation(m: Measure, reason: str | None) -> str | None`. It takes no ladder argument: everything it needs is already on the measure.
 
 ### 8.4 Invariants
 
-1. Every numeral appearing in an `interpretation` string is one of that measure's own fields rendered at its declared precision. No derived percentages, no cross-measure arithmetic, no "about a third".
+1. Every numeral appearing in an `interpretation` string equals a field value of that measure — the base having rounded it to the declared precision before assembly — rendered in minimal canonical form (`5.0`, not `5.00`). No derived percentages, no cross-measure arithmetic, no "about a third". The contract check parses the numeral and compares it to field values, not to decimal places.
 2. No slug outside `band_scale`.
 3. No action text not declared on that measure.
 4. Deterministic: same input, byte-identical string.
@@ -526,7 +545,7 @@ Parametrised over all 33 via registry discovery:
 5. `value` equals itself rounded to the measure's declared precision.
 6. `unit` matches the calculator's declared unit for that measure.
 7. `horizon` matches the canonical pattern **and** passes canonicalization — `<n>m` with `n >= 12` is rejected. Both checks, not the pattern alone.
-8. Every numeral in `interpretation` is a field of that measure rendered at declared precision.
+8. Every numeral in `interpretation` equals a field value of that measure.
 9. No `interpretation` contains a slug outside `band_scale` or action text not on the measure.
 10. No calculator emits a sentinel band string; `"Not available"` and `"Not applicable"` are absent from the codebase.
 11. Every emitted `Warning.code` is in the registered vocabulary.
