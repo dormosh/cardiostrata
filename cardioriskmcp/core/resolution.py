@@ -1,12 +1,14 @@
-"""Band resolution — the only band code in the project (design §6.2).
+"""Band resolution, action selection and interpretation generation (design §6.2, §7, §8).
 
 A calculator declares its published strata as a `BandLadder` (see
 `core/declaration.py`); this module turns one declaration plus a value into the
-three band fields of a `Measure`. The 33 `_get_risk_level` implementations the
-audit found are deleted rather than moved, which is what stops band vocabulary
-drift from recurring, and it dissolves audit defect 4 (`prevent_cvd_base10y`
-passing a 0-1 probability where every other calculator passes the final
-percentage) because there is no parameter left to mis-scale.
+three band fields of a `Measure`, picks the clinical actions that value has
+crossed, and renders the one sentence a caller may quote. The 33
+`_get_risk_level` implementations the audit found are deleted rather than moved,
+which is what stops band vocabulary drift from recurring, and it dissolves
+audit defect 4 (`prevent_cvd_base10y` passing a 0-1 probability where every
+other calculator passes the final percentage) because there is no parameter left
+to mis-scale.
 
 The rule is one line: `at_least` is an inclusive lower bound stated on the
 measure's declared precision grid, so the band is the last rung whose floor the
@@ -18,6 +20,27 @@ grid, so 8.0 stays `moderate` and 3.0 stays `intermediate` in `grace2`.
 import math
 
 from cardioriskmcp.core.declaration import Band, BandLadder
+from cardioriskmcp.core.envelope import Action, Measure
+
+# How each unit is written next to a number in an interpretation (design §8.2).
+# `percent` is the only symbol that closes up against the number, and `ratio`
+# takes no suffix at all, which is why this is a table rather than a format string.
+_UNIT_SUFFIXES: dict[str, str] = {
+    "percent": "%",
+    "points": " points",
+    "years": " years",
+    "ratio": "",
+}
+
+# design §8.3: the proximity window is a tenth of the reference width, which is
+# what makes the rule scale-free across percent, points and negative ladders.
+_PROXIMITY_FRACTION = 0.1
+
+# design §6.6 and §8.2: the unbanded sentence is fixed prose, identical for every
+# calculator. The calculator-specific reason for the gap belongs in the
+# `no_published_risk_categories` Warning, which the contract suite asserts by
+# code, not in this string.
+_NO_BANDS_SENTENCE = "No published risk categories — do not categorise."
 
 
 def _floor(band: Band) -> float:
@@ -54,3 +77,150 @@ def resolve_band(value: float, ladder: BandLadder) -> tuple[str, list[str], list
     band_scale = [rung.slug for rung in rungs]
     band_thresholds = [rung.at_least for rung in rungs if rung.at_least is not None]
     return band, band_scale, band_thresholds
+
+
+def select_actions(value: float, actions: list[Action] | None) -> list[Action]:
+    """The actions whose threshold `value` has crossed, ascending (design §7).
+
+    Actions hang off their own `at_least` ladder rather than off the band ladder,
+    because the two do not coincide in the corpus: `chk_072_07_856b54d0` supports
+    thromboprophylaxis at Khorana >= 2 while the band at 2 is still
+    `intermediate`. `at_least` is inclusive, matching a band floor, and the
+    comparison is arithmetic on the value alone — a `higher_is_better` measure
+    such as `duke_treadmill` selects the same way, because its direction is
+    carried by the measure, not by the threshold.
+
+    A fresh list is returned so a caller cannot mutate a calculator's shared
+    module-level declaration.
+    """
+    if not actions:
+        return []
+    crossed = [action for action in actions if value >= action.at_least]
+    return sorted(crossed, key=lambda action: action.at_least)
+
+
+def _render(number: float) -> str:
+    """Render an already-rounded number exactly as the envelope holds it.
+
+    `BaseCalculator` rounds every value to its `MeasureSpec.precision` before
+    assembly (design §10.1), so the generator emits the canonical repr of that
+    float: 5.0 stays `5.0` rather than being padded to a 2 dp grid. That is what
+    lets design §8.4(1) be checked by parsing the numeral and comparing it to the
+    measure's field values instead of to a decimal count.
+
+    `repr` of a float switches to scientific notation outside roughly 1e-4 to 1e16,
+    which a parser of §8.4(1) would have to cope with. Those magnitudes are
+    unreachable here: the declared precision range is 0-4 (`declaration.PRECISION_*`),
+    so a value that small rounds to `0.0`, and no measure in the corpus exceeds four
+    digits. Fixed notation is therefore the whole contract today.
+    """
+    return str(float(number))
+
+
+def _proximity_clause(m: Measure) -> str | None:
+    """The "sits just below/above" sentence, or `None` when it does not apply.
+
+    design §8.3 states the trigger but not the width of an open-ended band, and a
+    bottom or top band has one edge and therefore no interval of its own. The
+    reference width is taken from the adjacent band that shares that edge, which
+    keeps the tolerance scale-free and suppresses the clause for a binary ladder
+    (`dapt`, `spesi`, `precise_dapt`) where the adjacent band is itself unbounded
+    and no width exists. A single-rung ladder has no closed edge at all and is
+    suppressed for the same reason (Review Focus 3).
+
+    The edges come from `m.band_scale` and `m.band_thresholds` — the resolved
+    output — rather than from a ladder passed alongside, because two sources can
+    disagree and the clause must quote a threshold that is a field of the measure
+    it describes (design §8.4(1)). Called only for a banded measure with a
+    non-null value: a null value takes the other template, and an unbanded
+    measure has no edges to measure against.
+    """
+    scale = m.band_scale
+    thresholds = m.band_thresholds
+    if scale is None or thresholds is None:
+        return None
+
+    index = scale.index(m.band)
+    lower = thresholds[index - 1] if index > 0 else None
+    upper = thresholds[index] if index < len(thresholds) else None
+
+    if lower is not None and upper is not None:
+        width = upper - lower
+        if m.value - lower <= upper - m.value:
+            edge, slug, below = lower, scale[index - 1], False
+        else:
+            edge, slug, below = upper, scale[index + 1], True
+    elif upper is not None:
+        # Bottom rung: the only closed edge is the floor of the band above.
+        if len(thresholds) < 2:
+            return None
+        edge, slug, below = upper, scale[index + 1], True
+        width = thresholds[1] - thresholds[0]
+    elif lower is not None:
+        # Top rung: the only closed edge is this band's own floor.
+        if index < 2:
+            return None
+        edge, slug, below = lower, scale[index - 1], False
+        width = thresholds[index - 1] - thresholds[index - 2]
+    else:
+        return None
+
+    if abs(m.value - edge) > _PROXIMITY_FRACTION * width:
+        return None
+    return (
+        f"{_render(m.value)} sits just {'below' if below else 'above'} "
+        f"the {slug} threshold of {_render(edge)}."
+    )
+
+
+def generate_interpretation(m: Measure, reason: str | None) -> str | None:
+    """The one sentence a caller may quote about this measure (design §8.2).
+
+    Three templates, selected by what the measure already holds:
+
+    - value is null — `"<label>: not available — <reason>."`, and `reason` is
+      mandatory because design §5.4 forbids a null value without a stated cause.
+    - no band triple — `"<label>: <value><unit>. No published risk categories —
+      do not categorise."`
+    - banded — `"<label>: <value><unit> — <band>.", then one sentence for the
+      actions the value crossed and one for the proximity trigger, in that order
+      and never more.
+
+    The generator reads only the resolved `Measure`: `m.actions` is re-filtered
+    against `m.value` so the clause cannot disagree with the number in the same
+    sentence, and every numeral the generator composes itself — the value and the
+    band edges it quotes — is a field of that measure. The label, the declared
+    action text and the null-value `reason` are copied verbatim, because design
+    §8.4(3) forbids the generator rewriting caller- or guideline-supplied prose, so
+    any numeral inside them comes from that declaration rather than from here. It
+    never reads `m.interpretation`, and it is deterministic (design §8.4(4)).
+
+    `NOT_APPLICABLE` measures cannot be told apart from `NO_BANDS_PUBLISHED` ones
+    here — both arrive as a null band triple — so design §8.1's rule that a
+    hazard ratio or survival complement gets no sentence is the base class's job;
+    it must not call this function for them.
+
+    Returns `None` only for a null value with no `reason`, which the `Measure`
+    validator then rejects, rather than inventing a reason the calculator never
+    gave.
+    """
+    if m.value is None:
+        if reason is None:
+            return None
+        return f"{m.label}: not available — {reason}."
+
+    rendered_value = f"{_render(m.value)}{_UNIT_SUFFIXES[m.unit]}"
+    if m.band_scale is None:
+        return f"{m.label}: {rendered_value}. {_NO_BANDS_SENTENCE}"
+
+    clauses = [f"{m.label}: {rendered_value} — {m.band}."]
+    crossed = select_actions(m.value, m.actions)
+    if crossed:
+        # One clause for any number of crossed thresholds, so the three-clause
+        # ceiling in Review Focus 4 holds; the declared text is emitted verbatim
+        # because design §8.4(3) forbids the generator rewriting guideline prose.
+        clauses.append("; ".join(action.action for action in crossed) + ".")
+    proximity = _proximity_clause(m)
+    if proximity is not None:
+        clauses.append(proximity)
+    return " ".join(clauses)
