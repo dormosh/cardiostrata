@@ -202,15 +202,22 @@ def calculator() -> Grace2Calculator:
 class TestUnknownOutcomeSelector:
     """Plan Review Focus 5: a validation error naming the allowed values.
 
-    The failure mode the review focus describes is a `KeyError` from
+    The failure mode the review focus predicts is a `KeyError` from
     `_OUTCOME_CALCULATORS[outcome]` reaching the caller as an opaque "Unexpected
-    error". The contract either way is that the caller is told the five allowed
-    outcomes and no arithmetic runs.
+    error". That premise is stale: the pre-migration module carried a
+    `validate_outcome` model_validator raising this same `ValidationError`, and
+    the old test file pinned it as `test_invalid_outcome`. The contract either
+    way is that the caller is told the five allowed outcomes and no arithmetic
+    runs.
 
-    Pinned on the calculator rather than on `CalculatorRegistry.calculate`, which
-    is where the review focus sees the wrapper: the registry cannot be imported
-    mid-migration (it still names the deleted `CalculatorResult`) and Task 27
-    restores it. The registry only re-raises this same `ValidationError`.
+    Pinned on the calculator, not on `CalculatorRegistry.calculate`, for two
+    reasons. The registry cannot be imported mid-migration — `registry.py:9`
+    still names the deleted `CalculatorResult` — and Task 27 restores it. And
+    the registry does not re-raise this error unchanged: `registry.py:116-117`
+    catches `ValidationError` and raises `ValueError("Input validation error for
+    calculator 'grace2': …")`, keeping the message and changing the type. The
+    registry-level assertion therefore belongs to Task 27 and is a `ValueError`
+    assertion; what is asserted here is the type actually raised at this layer.
     """
 
     @pytest.mark.parametrize(
@@ -643,8 +650,12 @@ def legacy_band(outcome: str, value: float) -> str | None:
     `_RISK_LEVEL_THRESHOLDS` was `in_hospital_death: (1.0, 3.0)` and
     `six_month_death: (3.0, 8.0)`, applied as `score < low -> low`,
     `score <= high -> intermediate`, else `high`; every other outcome returned
-    the `"Not applicable"` sentinel. Keeping that rule here as a test oracle is
-    what pins the claim that `grace2`'s ladder floors moved no band at all.
+    the `"Not applicable"` sentinel. As an oracle it pins one thing only: the
+    declared ladder floors equal those thresholds on this measure's 2 dp grid.
+    It is fed `measure.value`, which the base has already rounded, so it cannot
+    detect round-then-band movement in either direction. The evidence that no
+    band moved for this module is the commit body's sweep against the
+    pre-migration source, which rounded to 2 dp before calling `_get_risk_level`.
     """
     thresholds = {"in_hospital_death": (1.0, 3.0), "six_month_death": (3.0, 8.0)}
     if outcome not in thresholds:
@@ -658,11 +669,14 @@ def legacy_band(outcome: str, value: float) -> str | None:
 
 
 class TestBandParityWithTheOldThresholds:
-    """The commit body's band-delta sweep, repeated inside the suite.
+    """The deleted banding rule, re-checked over a grid inside the suite.
 
-    `grace2` already rounded to 2 dp before banding pre-migration, so
-    round-then-band (design §6.3.1) moves nothing here. That is a measured fact
-    about this module, not the downward movement §6.3.1 predicted for it.
+    Not the commit body's sweep: this is the 648-patient grid from `_grid_inputs`
+    asserting that the declared ladders agree with the deleted thresholds on the
+    values the base publishes. `grace2` already rounded to 2 dp before banding
+    pre-migration, so round-then-band (design §6.3.1) moves nothing for it — a
+    fact measured against the pre-migration source, and the kind of claim only a
+    sweep can settle.
     """
 
     @pytest.mark.parametrize("outcome", ALLOWED_OUTCOMES)
@@ -882,7 +896,13 @@ class TestCalculatorMetadata:
 
     def test_guideline_names_the_acs_episode(self, calculator):
         """Task 29 confirms the node ids against the corpus; these are the repo's
-        existing cites (`docs/calculators.md` GRACE2 section, audit §3)."""
+        existing cites (`docs/calculators.md` GRACE2 section, audit §3).
+
+        Pinned as-is, including the placement that pass has to resolve: audit §3
+        puts `tbl_ehad191-T5` in the **Band source** column and `(I, A)` in the
+        **Recommendation** column, so the table id sits in `recommendation` while
+        `bands` is null. Expect this assertion to change in Task 29, not here.
+        """
         guideline = calculator.calculate(make_input()).guideline
         assert guideline.episode == "ehad191"
         assert guideline.recommendation == "tbl_ehad191-T5 (Class I, Level A)"

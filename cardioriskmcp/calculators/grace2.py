@@ -70,9 +70,12 @@ class Grace2Outcome(StrEnum):
 def _normalize_outcome(value: Any) -> Grace2Outcome:
     """Normalize the outcome selector: case-insensitive, strip whitespace.
 
-    An unknown value raises with the five allowed spellings listed, which is what
-    turns the old `KeyError`-inside-`_OUTCOME_CALCULATORS` path into a validation
-    error a caller can act on.
+    An unknown value raises with the five allowed spellings listed, which is the
+    contract plan Review Focus 5 asks for. Pre-migration that contract was already
+    met, by a hand-written `model_validator` restating the same five strings; what
+    the enum changes is that those values now have one source instead of three (a
+    `Literal`, that validator, and the `_OUTCOME_CALCULATORS` keys), and the
+    `KeyError` the review focus predicted was never reachable.
     """
     if isinstance(value, Grace2Outcome):
         return value
@@ -1142,6 +1145,15 @@ class Grace2Calculator(BaseCalculator[Grace2Input]):
     # existing cites (docs/calculators.md GRACE2 section, audit §3). The two
     # published ladders come from the GRACE 2.0 publications rather than from an
     # ESC table, so `bands` is left null until that is recorded.
+    #
+    # Flagged for that pass, not fixed here: audit §3
+    # (docs/audit/result-contract-2026-10.md:111) records `tbl_ehad191-T5` in the
+    # **Band source** column and `(I, A)` in the **Recommendation** column, so
+    # the table id is sitting in `recommendation` with `bands` null. Task 29
+    # either splits them — table id into `bands`, class/level into
+    # `recommendation` — or records that the ladders come from the GRACE
+    # publications and the table is recommendation only. Moving the string now
+    # would be an unverified source claim.
     guideline = Guideline(
         episode="ehad191",
         recommendation="tbl_ehad191-T5 (Class I, Level A)",
