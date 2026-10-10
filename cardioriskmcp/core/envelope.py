@@ -15,6 +15,10 @@ Unit = Literal["percent", "points", "years", "ratio"]
 Direction = Literal["higher_is_worse", "higher_is_better"]
 
 # Assumption kinds are closed: a calculator may not invent one (design §9.1).
+# `defaulted_selector` means a selector was not supplied and its default moved
+# something; `ladder_selected` means a context-keyed ladder chose a bucket from a
+# field the caller did supply (design §6.4). They are not interchangeable: the
+# `score2.age` bucket that picks the band ladder is never a default.
 AssumptionKind = Literal[
     "defaulted_selector",
     "imputed_input",
@@ -22,6 +26,7 @@ AssumptionKind = Literal[
     "result_clamped",
     "applied_factor",
     "unit_interpreted",
+    "ladder_selected",
 ]
 
 # Horizon spellings allowed by the contract (design §5.3). This pattern is the

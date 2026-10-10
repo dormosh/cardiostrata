@@ -103,8 +103,10 @@ class _NullBandState:
     """Shared behaviour for the two band states that publish no ladder.
 
     Both emit a null `band`/`band_scale`/`band_thresholds` triple; only the
-    disclosure differs (`NO_BANDS_PUBLISHED` carries the design §6.6 standing
-    warning, `NOT_APPLICABLE` is silent).
+    disclosure differs (`NoBandsPublished` carries the design §6.6 standing warning,
+    `NotApplicable` is silent). They stay plain classes rather than pydantic models
+    so `MeasureSpec.bands` accepts them by `isinstance` alone: as models, a bare `{}`
+    would coerce into a band state nobody declared.
     """
 
     def band_triple(self) -> tuple[None, None, None]:
@@ -118,21 +120,35 @@ class NoBandsPublished(_NullBandState):
     Distinct from `NotApplicable`: the number is a risk, it simply has no
     published strata. The distinction is why one warns and the other does not,
     so it is carried by two types rather than by a string flag.
+
+    The reason is part of the declaration, not of the call: it is the
+    source-specific half of the design §6.6 warning text, and `BaseCalculator`
+    emits that warning from it, so a calculator cannot publish an unbanded measure
+    and forget to say so. One instance per measure key, because `grace2` and
+    `prevent_cvd_base10y` carry banded and unbanded measures in one response.
     """
+
+    def __init__(self, reason: str | None = None) -> None:
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError(
+                "NoBandsPublished requires a reason: it is the source-specific half "
+                "of the design §6.6 standing warning the base emits for this measure"
+            )
+        self.reason = reason
 
 
 class NotApplicable(_NullBandState):
     """Banding does not apply to this measure (design §6.1).
 
     Hazard ratios, survival complements, life expectancy and absolute risk
-    reduction are not risk strata; they are reported silently without a band.
+    reduction are not risk strata; they are reported silently without a band. That
+    silence is why this state carries no reason and stays one shared instance.
     """
 
 
 # `isinstance` is the discriminator the resolver uses (Task 2 Step 3), not object
-# identity, so these module-level instances are a sharing convenience rather than
-# an enforced singleton.
-NO_BANDS_PUBLISHED = NoBandsPublished()
+# identity. `NOT_APPLICABLE` can be a shared instance because it holds no data; a
+# `NoBandsPublished` cannot, because its reason is measure-specific.
 NOT_APPLICABLE = NotApplicable()
 
 
@@ -183,10 +199,17 @@ class MeasureSpec(BaseModel):
     `key`, `label`, `unit`, `direction`, `horizon` and `outcome` are copied onto
     the emitted `Measure`; `precision` fixes the rounding grid; `bands` declares
     exactly one of the four band states; `actions` are the thresholds this measure
-    can cross (design §7). `horizon` is not re-validated here — the syntax pattern
-    and the `<n>m` canonicalization rule both live on `Measure` (design §5.3), and
-    restating only the pattern here would split the two checks the spec insists
-    stay together.
+    can cross (design §7). `null_reason` is the sentence the base renders when this
+    measure can legitimately return no value: design §5.4 requires a stated reason,
+    and both real cases (`score2_hf`'s age-limited 30-year calibration, `life_hf`'s
+    lifetable end) are properties of the published domain rather than of the call,
+    so they are declared here instead of threaded through `_compute`. A measure that
+    cannot return null leaves it `None`, and the base raises if a null value arrives
+    without one.
+
+    `horizon` is not re-validated here — the syntax pattern and the `<n>m`
+    canonicalization rule both live on `Measure` (design §5.3), and restating only
+    the pattern here would split the two checks the spec insists stay together.
     """
 
     model_config = ConfigDict(arbitrary_types_allowed=True, frozen=True)
@@ -200,3 +223,4 @@ class MeasureSpec(BaseModel):
     precision: int = Field(ge=PRECISION_MIN, le=PRECISION_MAX)
     bands: BandState
     actions: list[Action] | None = None
+    null_reason: str | None = Field(default=None, min_length=1)

@@ -330,6 +330,7 @@ def test_assumption_records_what_the_calculator_decided():
         "result_clamped",
         "applied_factor",
         "unit_interpreted",
+        "ladder_selected",
     ],
 )
 def test_declared_assumption_kinds_are_accepted(kind):
@@ -339,6 +340,19 @@ def test_declared_assumption_kinds_are_accepted(kind):
 def test_undeclared_assumption_kind_is_rejected():
     with pytest.raises(ValidationError):
         Assumption(kind="invented_kind", field="years", value=10, reason="nope")
+
+
+def test_ladder_selected_records_a_context_keyed_ladder_that_was_not_defaulted():
+    """design §6.4: `score2.age` is required and never defaulted, so the record that
+    says which ladder was chosen needs its own kind; `defaulted_selector` keeps its
+    honest meaning of "a selector was not supplied and this default moved"."""
+    assumption = Assumption(
+        kind="ladder_selected",
+        field="age",
+        value="under_50",
+        reason="band ladder for 'cvd_risk_10y' selected by bucket 'under_50' of input field 'age'",
+    )
+    assert assumption.value == "under_50"
 
 
 # --------------------------------------------------------------------------

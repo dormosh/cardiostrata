@@ -13,7 +13,6 @@ from pydantic import ValidationError
 
 from cardioriskmcp.core.declaration import (
     NOT_APPLICABLE,
-    NO_BANDS_PUBLISHED,
     Band,
     BandLadder,
     ByInput,
@@ -22,6 +21,10 @@ from cardioriskmcp.core.declaration import (
     NotApplicable,
 )
 from cardioriskmcp.core.envelope import Action, Measure
+
+# `NO_BANDS_PUBLISHED` is no longer a singleton: the state carries the reason the
+# design §6.6 standing warning is built from, so every declaration states it.
+UNBANDED = NoBandsPublished(reason="the source publishes an event rate, not named strata")
 
 # --------------------------------------------------------------------------
 # Fixtures: the declarations Appendix A and design §6.4 actually require
@@ -351,8 +354,8 @@ def test_measure_spec_accepts_a_by_input_ladder():
 
 
 def test_measure_spec_accepts_no_bands_published():
-    spec = make_spec(bands=NO_BANDS_PUBLISHED)
-    assert spec.bands is NO_BANDS_PUBLISHED
+    spec = make_spec(bands=UNBANDED)
+    assert spec.bands is UNBANDED
 
 
 def test_measure_spec_accepts_not_applicable():
@@ -426,10 +429,10 @@ def test_by_input_ladders_may_map_to_no_bands_published():
                     Band(slug="high", at_least=8.01),
                 ]
             ),
-            "death_risk_1y": NO_BANDS_PUBLISHED,
+            "death_risk_1y": UNBANDED,
         },
     )
-    assert by_input.ladder_for("death_risk_1y") is NO_BANDS_PUBLISHED
+    assert by_input.ladder_for("death_risk_1y") is UNBANDED
     assert isinstance(by_input.ladder_for("death_risk_6m"), BandLadder)
 
 
@@ -487,24 +490,24 @@ def test_by_input_ladder_is_validated_on_declaration():
 # --------------------------------------------------------------------------
 
 def test_singletons_are_distinct():
-    assert NO_BANDS_PUBLISHED is not NOT_APPLICABLE
+    assert UNBANDED is not NOT_APPLICABLE
 
 
 def test_isinstance_distinguishes_the_two_states():
-    assert isinstance(NO_BANDS_PUBLISHED, NoBandsPublished)
-    assert not isinstance(NO_BANDS_PUBLISHED, NotApplicable)
+    assert isinstance(UNBANDED, NoBandsPublished)
+    assert not isinstance(UNBANDED, NotApplicable)
     assert isinstance(NOT_APPLICABLE, NotApplicable)
     assert not isinstance(NOT_APPLICABLE, NoBandsPublished)
 
 
 def test_both_null_states_serialize_to_a_null_band_triple():
-    assert NO_BANDS_PUBLISHED.band_triple() == (None, None, None)
+    assert UNBANDED.band_triple() == (None, None, None)
     assert NOT_APPLICABLE.band_triple() == (None, None, None)
 
 
 def test_null_band_triple_builds_a_valid_measure():
     """The point of the null triple: the envelope's three band fields all go null."""
-    band, band_scale, band_thresholds = NO_BANDS_PUBLISHED.band_triple()
+    band, band_scale, band_thresholds = UNBANDED.band_triple()
     measure = Measure(
         key="treatment_hazard_ratio",
         label="Hazard ratio for treatment",
@@ -521,9 +524,63 @@ def test_null_band_triple_builds_a_valid_measure():
 
 def test_null_states_carry_no_ladder_data():
     """Neither state can be mistaken for a ladder: they expose no bands."""
-    for state in (NO_BANDS_PUBLISHED, NOT_APPLICABLE):
+    for state in (UNBANDED, NOT_APPLICABLE):
         assert not isinstance(state, (BandLadder, ByInput))
         assert not hasattr(state, "bands")
+
+
+# --------------------------------------------------------------------------
+# The reason a measure publishes no bands (design §6.6)
+# --------------------------------------------------------------------------
+
+def test_no_bands_published_requires_a_reason():
+    """The base builds the §6.6 standing warning from this string, so an empty one
+    would emit a warning that says nothing — the drift class the declaration exists
+    to prevent."""
+    with pytest.raises(ValueError):
+        NoBandsPublished(reason="")
+    with pytest.raises(ValueError):
+        NoBandsPublished(reason="   ")
+    with pytest.raises(ValueError):
+        NoBandsPublished()
+
+
+def test_no_bands_published_carries_its_reason():
+    state = NoBandsPublished(reason="2022 ESC Table 6 reports an event rate per score")
+    assert state.reason == "2022 ESC Table 6 reports an event rate per score"
+
+
+def test_not_applicable_takes_no_reason_because_it_is_silent():
+    """The asymmetry is deliberate: `NOT_APPLICABLE` emits no warning, so it has no
+    reason to state."""
+    assert NotApplicable().band_triple() == (None, None, None)
+    with pytest.raises(TypeError):
+        NotApplicable(reason="invented")
+
+
+# --------------------------------------------------------------------------
+# `null_reason`: the reason a measure may legitimately return no value (§5.4)
+# --------------------------------------------------------------------------
+
+def test_null_reason_defaults_to_none_for_a_measure_that_always_produces_a_value():
+    assert make_spec().null_reason is None
+
+
+def test_null_reason_is_declared_on_the_measure_not_supplied_per_call():
+    """Both real cases are static properties of the published domain: `score2_hf`'s
+    30-year calibration stops at age 59 and `life_hf`'s lifetable ends at 95."""
+    spec = make_spec(
+        key="hf_risk_30y",
+        bands=UNBANDED,
+        null_reason="the 30-year calibration is published only for ages 40-59",
+    )
+    assert spec.null_reason == "the 30-year calibration is published only for ages 40-59"
+
+
+def test_an_empty_null_reason_is_rejected():
+    """An empty reason would render `"<label>: not available — ."`."""
+    with pytest.raises(ValidationError):
+        make_spec(null_reason="")
 
 
 # --------------------------------------------------------------------------

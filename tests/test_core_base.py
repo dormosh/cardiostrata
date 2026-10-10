@@ -1,0 +1,538 @@
+"""Tests for the `BaseCalculator` template method in `cardioriskmcp/core/base.py`.
+
+Design §10.1 moves envelope assembly, precision rounding, band resolution, action
+selection, interpretation generation, headline resolution and envelope
+self-validation into the base; a calculator declares `MeasureSpec`s and returns a
+`Computation` of raw values. Everything pinned here is the base's behaviour,
+exercised on a `DummyCalculator` defined in this file rather than on a real
+calculator — the migration tasks own the real ones.
+
+The five cases the plan names for Task 5 Step 1 are: a missing measure key, an
+extra measure key, rounding to the declared precision, a `ByInput` ladder
+selecting on the validated input and recording the bucket, and the key-set check
+raising before any result is built. The rest of the file pins the assembly the
+later tasks call by: band triples, action crossing, the three interpretation
+templates (design §8.2), the `no_published_risk_categories` warning the base emits
+from a `NoBandsPublished(reason=...)` declaration, the `null_reason` a measure
+able to return null must declare, and headline resolution from a string or a
+callable.
+
+Variants subclass `DummyCalculator` and override only the declaration or the
+values they are about.
+"""
+
+from typing import Annotated
+
+import pytest
+from pydantic import BaseModel, BeforeValidator, ValidationError
+
+from cardioriskmcp.core.base import (
+    BaseCalculator,
+    CalculatorInput,
+    Computation,
+    normalize_sex,
+)
+from cardioriskmcp.core.declaration import (
+    NOT_APPLICABLE,
+    Band,
+    BandLadder,
+    ByInput,
+    MeasureSpec,
+    NoBandsPublished,
+)
+from cardioriskmcp.core.envelope import (
+    Action,
+    Assumption,
+    Guideline,
+    Measure,
+    RiskResult,
+    Warning,
+)
+
+# ---------------------------------------------------------------------------
+# Declarations the DummyCalculator assembles from
+# ---------------------------------------------------------------------------
+
+POINTS_LADDER = BandLadder(bands=[Band(slug="low", at_least=None), Band(slug="high", at_least=2)])
+
+# design §6.4's context-keyed ladder, stated the way `score2` declares it.
+AGE_LADDER = ByInput(
+    field="age",
+    bucket=lambda age: "under_50" if age < 50 else "age_50_69",
+    ladders={
+        "under_50": BandLadder(
+            bands=[
+                Band(slug="low_to_moderate", at_least=None),
+                Band(slug="high", at_least=2.5),
+                Band(slug="very_high", at_least=7.5),
+            ]
+        ),
+        "age_50_69": BandLadder(
+            bands=[
+                Band(slug="low_to_moderate", at_least=None),
+                Band(slug="high", at_least=5.0),
+                Band(slug="very_high", at_least=10.0),
+            ]
+        ),
+    },
+)
+
+UNBANDED_REASON = "the test source publishes an event rate, not named strata"
+OTHER_UNBANDED_REASON = "a different published gap"
+
+
+class DummyInput(CalculatorInput):
+    age: int
+    sex: str = "male"
+
+
+class DummyAudit(BaseModel):
+    item_points: dict[str, int]
+
+
+def measure_spec(key: str, **overrides) -> MeasureSpec:
+    """A minimal valid declaration for `key`: percent, 2 dp, banded, no outcome."""
+    fields = dict(
+        key=key,
+        label=key.replace("_", " "),
+        unit="percent",
+        direction="higher_is_worse",
+        horizon="10y",
+        precision=2,
+        bands=POINTS_LADDER,
+    )
+    fields.update(overrides)
+    return MeasureSpec(**fields)
+
+
+class DummyCalculator(BaseCalculator[DummyInput]):
+    """One measure per band state, plus actions, audit and a headline pointer."""
+
+    guideline = Guideline(episode="ep_dummy", bands="tbl_dummy")
+    measures = (
+        measure_spec("risk_percent", label="Risk percent", outcome="death", bands=AGE_LADDER),
+        measure_spec(
+            "total_points",
+            label="Total points",
+            unit="points",
+            horizon="not_time_indexed",
+            precision=0,
+            actions=[Action(at_least=2, action="treat", source="tbl_dummy")],
+        ),
+        measure_spec(
+            "hazard_ratio",
+            label="Hazard ratio",
+            unit="ratio",
+            direction="higher_is_better",
+            horizon="not_time_indexed",
+            precision=4,
+            bands=NOT_APPLICABLE,
+        ),
+        measure_spec(
+            "unbanded_risk",
+            label="Unbanded risk",
+            horizon="5y",
+            precision=1,
+            bands=NoBandsPublished(reason=UNBANDED_REASON),
+        ),
+    )
+    headline = "risk_percent"
+    computed_values: dict[str, float | None] = {
+        "risk_percent": 4.5678,
+        "total_points": 2.4,
+        "hazard_ratio": 0.876543,
+        "unbanded_risk": 12.345,
+    }
+
+    @property
+    def name(self) -> str:
+        return "dummy"
+
+    @property
+    def description(self) -> str:
+        return "A dummy calculator for base-class tests."
+
+    @property
+    def score_unit(self):
+        return "percentage"
+
+    def get_input_model(self) -> type[DummyInput]:
+        return DummyInput
+
+    def _compute(self, p: DummyInput) -> Computation:
+        return Computation(
+            values=dict(self.computed_values),
+            audit=DummyAudit(item_points={"a": 1}),
+        )
+
+
+@pytest.fixture
+def dummy() -> DummyCalculator:
+    return DummyCalculator()
+
+
+@pytest.fixture
+def result(dummy: DummyCalculator) -> RiskResult:
+    return dummy.calculate({"age": 49})
+
+
+def scores_of(result: RiskResult) -> dict[str, Measure]:
+    """Measures by key: array position carries no meaning in this contract (design §5.1)."""
+    return {measure.key: measure for measure in result.scores}
+
+
+# ---------------------------------------------------------------------------
+# Step 1: the measure-key set is asserted before anything is assembled
+# ---------------------------------------------------------------------------
+
+def test_a_missing_measure_key_raises_naming_it():
+    class MissingKeyCalculator(DummyCalculator):
+        computed_values = {
+            "total_points": 1.0,
+            "hazard_ratio": 1.0,
+            "unbanded_risk": 1.0,
+        }
+
+    with pytest.raises(ValueError) as excinfo:
+        MissingKeyCalculator().calculate({"age": 50})
+    assert "risk_percent" in str(excinfo.value)
+
+
+def test_an_extra_measure_key_raises_naming_it():
+    class ExtraKeyCalculator(DummyCalculator):
+        computed_values = dict(
+            DummyCalculator.computed_values, invented_measure=1.0
+        )
+
+    with pytest.raises(ValueError) as excinfo:
+        ExtraKeyCalculator().calculate({"age": 50})
+    assert "invented_measure" in str(excinfo.value)
+
+
+def test_the_key_set_is_checked_before_any_result_is_built():
+    """The key error wins over every other assembly error.
+
+    The returned values are wrong twice over — `alpha` is missing and `beta` is
+    undeclared — and `beta` is null with no `null_reason` declared, which would
+    also raise. Naming both declared and undeclared keys proves the set check
+    runs first, so a calculator cannot get a half-built envelope out of a
+    mismatched `_compute`.
+    """
+
+    class MismatchedCalculator(DummyCalculator):
+        measures = (measure_spec("alpha"),)
+        headline = "alpha"
+        computed_values = {"beta": None}
+
+    with pytest.raises(ValueError) as excinfo:
+        MismatchedCalculator().calculate({"age": 50})
+    assert "alpha" in str(excinfo.value)
+    assert "beta" in str(excinfo.value)
+
+
+# ---------------------------------------------------------------------------
+# Precision rounding (design §10.1)
+# ---------------------------------------------------------------------------
+
+def test_each_value_is_rounded_to_its_own_declared_precision(result: RiskResult):
+    scores = scores_of(result)
+    assert scores["risk_percent"].value == 4.57
+    assert scores["total_points"].value == 2.0
+    assert scores["hazard_ratio"].value == 0.8765
+    assert scores["unbanded_risk"].value == 12.3
+
+
+def test_rounding_happens_before_the_band_is_resolved():
+    """A value that rounds onto a rung floor takes that rung (design §6.3)."""
+
+    class RoundingCalculator(DummyCalculator):
+        measures = (
+            measure_spec("total_points", unit="points", precision=0, bands=POINTS_LADDER),
+        )
+        headline = "total_points"
+        computed_values = {"total_points": 1.6}
+
+    measure = RoundingCalculator().calculate({"age": 50}).scores[0]
+    assert measure.value == 2.0
+    assert measure.band == "high"
+
+
+# ---------------------------------------------------------------------------
+# Context-keyed ladders (design §6.4)
+# ---------------------------------------------------------------------------
+
+def test_a_by_input_ladder_selects_on_the_validated_input(dummy: DummyCalculator):
+    under_50 = scores_of(dummy.calculate({"age": 49}))["risk_percent"]
+    at_50 = scores_of(dummy.calculate({"age": 50}))["risk_percent"]
+    assert under_50.band_thresholds == [2.5, 7.5]
+    assert at_50.band_thresholds == [5.0, 10.0]
+    # The same value lands on different rungs because the two ladders differ, which
+    # is the whole reason the bucket is disclosed (design §6.4).
+    assert under_50.band == "high"
+    assert at_50.band == "low_to_moderate"
+
+
+def test_a_by_input_ladder_records_the_bucket_in_assumptions(dummy: DummyCalculator):
+    ladders = [a for a in dummy.calculate({"age": 49}).assumptions if a.kind == "ladder_selected"]
+    assert [(a.field, a.value) for a in ladders] == [("age", "under_50")]
+    assert "risk_percent" in ladders[0].reason
+
+
+def test_a_by_input_ladder_resolving_to_no_bands_still_records_the_bucket():
+    """`grace2` and `prevent_cvd_base10y` key band *state* by `outcome` (design §6.4)."""
+
+    class SexKeyedCalculator(DummyCalculator):
+        measures = (
+            measure_spec(
+                "risk_percent",
+                bands=ByInput(
+                    field="sex",
+                    bucket=lambda sex: sex,
+                    ladders={"male": NoBandsPublished(reason=UNBANDED_REASON)},
+                ),
+            ),
+        )
+        computed_values = {"risk_percent": 3.0}
+
+    result = SexKeyedCalculator().calculate({"age": 50})
+    assert [a.kind for a in result.assumptions] == ["ladder_selected"]
+    assert result.assumptions[0].value == "male"
+    assert result.scores[0].band is None
+    assert [w.code for w in result.warnings] == ["no_published_risk_categories"]
+
+
+# ---------------------------------------------------------------------------
+# Band triples, actions and the three interpretation templates (design §6, §7, §8)
+# ---------------------------------------------------------------------------
+
+def test_a_banded_measure_carries_its_resolved_triple(result: RiskResult):
+    measure = scores_of(result)["total_points"]
+    assert (measure.band, measure.band_scale, measure.band_thresholds) == (
+        "high",
+        ["low", "high"],
+        [2.0],
+    )
+
+
+def test_crossed_actions_are_listed_on_the_measure(result: RiskResult):
+    measure = scores_of(result)["total_points"]
+    assert [action.action for action in measure.actions] == ["treat"]
+
+
+def test_uncrossed_actions_leave_the_list_empty_not_null():
+    class LowCalculator(DummyCalculator):
+        measures = (
+            measure_spec(
+                "total_points",
+                unit="points",
+                precision=0,
+                bands=POINTS_LADDER,
+                actions=[Action(at_least=2, action="treat", source="tbl_dummy")],
+            ),
+        )
+        headline = "total_points"
+        computed_values = {"total_points": 1.0}
+
+    measure = LowCalculator().calculate({"age": 50}).scores[0]
+    assert measure.actions == []
+    assert measure.interpretation == "total points: 1.0 points — low."
+
+
+def test_measures_with_no_declared_actions_carry_null(result: RiskResult):
+    assert scores_of(result)["risk_percent"].actions is None
+
+
+def test_the_banded_template_is_the_design_8_2_sentence(result: RiskResult):
+    assert scores_of(result)["risk_percent"].interpretation == "Risk percent: 4.57% — high."
+
+
+def test_the_action_clause_follows_the_band_clause(result: RiskResult):
+    assert (
+        scores_of(result)["total_points"].interpretation
+        == "Total points: 2.0 points — high. treat."
+    )
+
+
+def test_the_no_bands_template_is_the_design_8_2_sentence(result: RiskResult):
+    assert scores_of(result)["unbanded_risk"].interpretation == (
+        "Unbanded risk: 12.3%. No published risk categories — do not categorise."
+    )
+
+
+def test_a_not_applicable_measure_gets_no_interpretation(result: RiskResult):
+    """design §8.1: a hazard ratio's sentence would only restate label and value."""
+    measure = scores_of(result)["hazard_ratio"]
+    assert (measure.band, measure.band_scale, measure.band_thresholds) == (None, None, None)
+    assert measure.interpretation is None
+
+
+# ---------------------------------------------------------------------------
+# The standing warning the base emits from a NoBandsPublished declaration (§6.6)
+# ---------------------------------------------------------------------------
+
+def test_an_unbanded_measure_emits_the_standing_warning(result: RiskResult):
+    [warning] = result.warnings
+    assert warning.code == "no_published_risk_categories"
+    assert "unbanded_risk" in warning.message
+    assert UNBANDED_REASON in warning.message
+    assert "Do not assign a risk category" in warning.message
+
+
+def test_a_banded_measure_never_emits_the_standing_warning(result: RiskResult):
+    for warning in result.warnings:
+        for key in ("risk_percent", "total_points", "hazard_ratio"):
+            assert key not in warning.message
+
+
+def test_one_warning_per_distinct_reason_naming_every_affected_key():
+    """`grace2` has three unbanded measures sharing one reason (design §6.6)."""
+
+    class UnbandedPairCalculator(DummyCalculator):
+        measures = (
+            measure_spec(
+                "first_unbanded", horizon="1y", bands=NoBandsPublished(reason=UNBANDED_REASON)
+            ),
+            measure_spec(
+                "second_unbanded", horizon="3y", bands=NoBandsPublished(reason=UNBANDED_REASON)
+            ),
+            measure_spec(
+                "other_unbanded", horizon="5y", bands=NoBandsPublished(reason=OTHER_UNBANDED_REASON)
+            ),
+        )
+        headline = "first_unbanded"
+        computed_values = {
+            "first_unbanded": 1.0,
+            "second_unbanded": 2.0,
+            "other_unbanded": 3.0,
+        }
+
+    warnings = UnbandedPairCalculator().calculate({"age": 50}).warnings
+    assert [w.code for w in warnings] == ["no_published_risk_categories"] * 2
+    assert warnings[0].message.count(UNBANDED_REASON) == 1
+    assert "first_unbanded" in warnings[0].message
+    assert "second_unbanded" in warnings[0].message
+    assert "other_unbanded" not in warnings[0].message
+    assert "other_unbanded" in warnings[1].message
+
+
+# ---------------------------------------------------------------------------
+# Null values (design §5.4, §8.2)
+# ---------------------------------------------------------------------------
+
+class NullWithoutReasonCalculator(DummyCalculator):
+    """A measure that can return null but never says why: design §5.4 forbids it."""
+
+    measures = (measure_spec("risk_percent", bands=POINTS_LADDER),)
+    computed_values = {"risk_percent": None}
+
+
+class NullWithReasonCalculator(NullWithoutReasonCalculator):
+    measures = (
+        measure_spec(
+            "risk_percent",
+            bands=POINTS_LADDER,
+            null_reason="the calibration is published only for ages 40-59",
+        ),
+    )
+
+
+def test_a_null_value_uses_the_declared_null_reason():
+    measure = NullWithReasonCalculator().calculate({"age": 70}).scores[0]
+    assert measure.value is None
+    assert (measure.band, measure.band_scale, measure.band_thresholds) == (None, None, None)
+    assert measure.interpretation == (
+        "risk percent: not available — the calibration is published only for ages 40-59."
+    )
+
+
+def test_a_null_value_without_a_declared_reason_raises_naming_the_key():
+    with pytest.raises(ValueError) as excinfo:
+        NullWithoutReasonCalculator().calculate({"age": 70})
+    assert "risk_percent" in str(excinfo.value)
+    assert "null_reason" in str(excinfo.value)
+
+
+# ---------------------------------------------------------------------------
+# Headline resolution (design §5.1, §10.2)
+# ---------------------------------------------------------------------------
+
+def test_the_headline_is_the_declared_key(result: RiskResult):
+    assert result.headline == "risk_percent"
+
+
+def test_a_callable_headline_receives_the_validated_input():
+    class SelectorCalculator(DummyCalculator):
+        headline = staticmethod(lambda p: "total_points" if p.age >= 50 else "risk_percent")
+
+    assert SelectorCalculator().calculate({"age": 50}).headline == "total_points"
+    assert SelectorCalculator().calculate({"age": 49}).headline == "risk_percent"
+
+
+def test_a_headline_naming_an_undeclared_key_is_rejected_by_the_envelope():
+    class BadHeadlineCalculator(DummyCalculator):
+        headline = "not_a_measure"
+
+    with pytest.raises(ValidationError):
+        BadHeadlineCalculator().calculate({"age": 50})
+
+
+# ---------------------------------------------------------------------------
+# The rest of the envelope
+# ---------------------------------------------------------------------------
+
+def test_calculator_id_guideline_and_audit_are_copied_onto_the_result(result: RiskResult):
+    assert result.calculator_id == "dummy"
+    assert result.guideline.episode == "ep_dummy"
+    assert isinstance(result.audit, DummyAudit)
+    assert result.audit.item_points == {"a": 1}
+    assert result.model_dump()["audit"]["item_points"] == {"a": 1}
+
+
+def test_computation_assumptions_and_warnings_carry_through():
+    class DisclosingCalculator(DummyCalculator):
+        measures = (measure_spec("risk_percent", label="Risk percent", bands=AGE_LADDER),)
+        computed_values = {"risk_percent": 4.7}
+
+        def _compute(self, p: DummyInput) -> Computation:
+            return Computation(
+                values=dict(self.computed_values),
+                assumptions=[
+                    Assumption(
+                        kind="defaulted_selector",
+                        field="sex",
+                        value="male",
+                        reason="sex was not supplied",
+                    )
+                ],
+                warnings=[Warning(code="guideline_gap", message="the source is silent here")],
+            )
+
+    result = DisclosingCalculator().calculate({"age": 55})
+    assert [a.kind for a in result.assumptions] == ["defaulted_selector", "ladder_selected"]
+    assert [w.code for w in result.warnings] == ["guideline_gap"]
+    assert result.scores[0].interpretation.endswith(
+        "4.7 sits just below the high threshold of 5.0."
+    )
+
+
+# ---------------------------------------------------------------------------
+# Input validation is the base's first step
+# ---------------------------------------------------------------------------
+
+def test_input_validation_runs_before_compute(dummy: DummyCalculator):
+    with pytest.raises(ValidationError):
+        dummy.calculate({})
+
+
+def test_normalize_sex_still_normalizes_for_input_models():
+    """`normalize_sex` is unchanged by this task: input models wire it in as a
+    `BeforeValidator`, which is how every migrated calculator will read `sex`."""
+
+    class SexInput(CalculatorInput):
+        sex: Annotated[str, BeforeValidator(normalize_sex)]
+
+    assert SexInput(sex=" M ").sex == "male"
+    assert SexInput.model_validate({"sex": " F "}).sex == "female"
+    assert normalize_sex("MALE") == "male"
+    with pytest.raises(ValidationError):
+        SexInput(sex="other")

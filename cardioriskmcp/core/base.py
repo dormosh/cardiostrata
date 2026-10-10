@@ -1,11 +1,51 @@
-"""Abstract base class for cardiovascular risk calculators."""
+"""Abstract base class for cardiovascular risk calculators.
+
+Design §10.1 makes the base the only place a result is built. A calculator declares
+`guideline`, `measures` and `headline`, and implements `_compute`, which returns raw
+values plus its per-call audit payload and disclosures. The base then validates the
+input, asserts the returned value set matches the declared measure set, rounds each
+value to the precision that measure declares, resolves the band triple from the
+declared ladder (choosing a `ByInput` ladder from the validated input), selects the
+actions the value has crossed, generates the interpretation sentence, emits the
+design §6.6 standing warning that a `NoBandsPublished` declaration obliges, points
+`headline` at exactly one measure and validates the envelope.
+
+There is no path by which a subclass returns a result model, and no `_get_risk_level`
+for a calculator to drift: 33 implementations of band logic collapse into the one
+resolver in `core/resolution.py`.
+"""
 
 from abc import ABC, abstractmethod
-from typing import Any, Dict, Generic, Literal, Optional, TypeVar
+from typing import Any, Callable, Dict, Generic, Literal, TypeVar
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
-ScoreType = Literal["points", "percentage"]
+from cardioriskmcp.core.declaration import (
+    BandLadder,
+    ByInput,
+    MeasureSpec,
+    NoBandsPublished,
+    NotApplicable,
+)
+from cardioriskmcp.core.envelope import (
+    Action,
+    Assumption,
+    Guideline,
+    Measure,
+    RiskResult,
+    Warning,
+)
+from cardioriskmcp.core.resolution import (
+    generate_interpretation,
+    resolve_band,
+    select_actions,
+)
+
+# The design §6.6 standing warning is emitted by the base from the declaration, so
+# the code lives here rather than in 33 modules. It is registered in
+# `core/warning_codes.py`, and `tests/test_contract_envelope.py` invariant 11 keeps
+# it registered.
+_NO_BANDS_WARNING_CODE = "no_published_risk_categories"
 
 
 def normalize_sex(v: Any) -> str:
@@ -27,37 +67,55 @@ class CalculatorInput(BaseModel):
 I = TypeVar("I", bound=CalculatorInput)
 
 
-class CalculatorResult(BaseModel):
-    """Base model for calculator result data."""
-    model_config = ConfigDict(frozen=True)
-
-    """The calculated risk score. Interpretation depends on the specific calculator."""
-    score: float
-    """Type of score: 'points' for point-based scores (e.g., CHA2DS2-VASc), 'percentage' for risk percentages."""
-    score_type: ScoreType
-    """Optional risk level/category (e.g., 'low', 'moderate', 'high') if the calculator defines such categories."""
-    risk_level: Optional[str] = None
-
-
 class CalculatorDescription(BaseModel):
     """Metadata about a registered calculator."""
     model_config = ConfigDict(frozen=True, protected_namespaces=())
 
     id: str
     description: str
-    score_unit: ScoreType
+    # The result contract carries `unit` on each measure, so `ScoreType` is gone; the
+    # discovery surface keeps its current field names until Task 27 renames them.
+    score_unit: Literal["points", "percentage"]
     schema: Dict[str, Any]
+
+
+class Computation(BaseModel):
+    """What a calculator's `_compute` returns (design §10.2).
+
+    `values` maps each declared measure key to the raw number the model produced, or
+    `None` where the model cannot produce one (design §5.4) — the base rounds it to
+    the declared precision, so a calculator must not round it here. `audit` is the
+    calculator's own typed per-item breakdown, and `assumptions`/`warnings` are the
+    disclosures only that calculator can know: which selector it defaulted, which
+    input it imputed, which factor it applied. The base appends its own records to
+    these lists rather than replacing them.
+    """
+
+    values: dict[str, float | None]
+    audit: BaseModel | None = None
+    assumptions: list[Assumption] = Field(default_factory=list)
+    warnings: list[Warning] = Field(default_factory=list)
 
 
 class BaseCalculator(ABC, Generic[I]):
     """Abstract base class for all cardiovascular risk calculators.
 
-    Each calculator implementation must:
-    - Define its own Input model (a Pydantic BaseModel)
-    - Implement `calculate()` which internally uses Pydantic's model_validate
-      to normalize and validate input before delegating to _calculate_from_validated
-    - Implement _calculate_from_validated to compute the score from validated data
+    A subclass declares three class attributes and computes one `Computation`:
+
+    - `guideline`: where its definitions, bands and recommendations come from.
+    - `measures`: one `MeasureSpec` per numeric output, each stating its label, unit,
+      direction, horizon, precision and band state (design §6.1, §10.2).
+    - `headline`: the key of the measure the caller should read first, or a callable
+      taking the validated input — a selector moves this pointer and nothing else
+      (design §5.1, §5.2).
+    - `_compute(p)`: the arithmetic, returning raw values.
+
+    `calculate()` is the assembly and is not overridden by subclasses.
     """
+
+    guideline: Guideline
+    measures: tuple[MeasureSpec, ...]
+    headline: str | Callable[[I], str]
 
     @property
     @abstractmethod
@@ -73,7 +131,7 @@ class BaseCalculator(ABC, Generic[I]):
 
     @property
     @abstractmethod
-    def score_unit(self) -> ScoreType:
+    def score_unit(self) -> Literal["points", "percentage"]:
         """Return the type of score this calculator produces.
 
         Either 'points' (e.g., CHA2DS2-VASc integer points) or
@@ -81,38 +139,237 @@ class BaseCalculator(ABC, Generic[I]):
         """
         ...
 
-    def calculate(self, input_data: Dict[str, Any]) -> CalculatorResult:
-        """Calculate the risk score.
+    def calculate(self, input_data: Dict[str, Any]) -> RiskResult:
+        """Assemble this calculator's result envelope.
 
-        Validates input using Pydantic's model_validate (which normalizes
-        types and runs field validators), then delegates to _calculate_from_validated.
+        Validates the input, calls `_compute`, and builds one `Measure` per declared
+        `MeasureSpec`: round, band, cross actions, interpret. The measure-key set is
+        checked before anything is assembled, so a `_compute` that drops or invents a
+        measure cannot produce a partial result.
 
         Args:
             input_data: Raw input dictionary from the caller.
 
         Returns:
-            A CalculatorResult with score, risk level, and metadata.
+            The `RiskResult` envelope for this call.
 
         Raises:
             pydantic.ValidationError: If input data fails validation.
+            ValueError: If `_compute`'s keys do not match the declared measures, or a
+                measure returns null without declaring a `null_reason`.
         """
         validated = self.get_input_model().model_validate(input_data)
-        return self._calculate_from_validated(validated)  # type: ignore[arg-type]
+        computation = self._compute(validated)
+        self._check_measure_keys(computation)
+
+        scores: list[Measure] = []
+        ladder_assumptions: list[Assumption] = []
+        # reason -> measure keys, in declaration order: design §6.6 warns once per
+        # distinct reason rather than once per key, because `grace2` has three
+        # unbanded measures that share one published gap.
+        unbanded: dict[str, list[str]] = {}
+
+        for spec in self.measures:
+            ladder, unbanded_state, bucket = self._resolve_band_declaration(spec, validated)
+            raw_value = computation.values[spec.key]
+            value = None if raw_value is None else round(raw_value, spec.precision)
+            scores.append(self._build_measure(spec, value, ladder, unbanded_state))
+            if isinstance(spec.bands, ByInput):
+                ladder_assumptions.append(self._ladder_assumption(spec, spec.bands, bucket))
+            if isinstance(unbanded_state, NoBandsPublished):
+                unbanded.setdefault(unbanded_state.reason, []).append(spec.key)
+
+        return RiskResult(
+            calculator_id=self.name,
+            guideline=self.guideline,
+            headline=self._resolve_headline(validated),
+            scores=scores,
+            audit=computation.audit,
+            assumptions=[*computation.assumptions, *ladder_assumptions],
+            warnings=[*computation.warnings, *self._no_bands_warnings(unbanded)],
+        )
 
     @abstractmethod
-    def _calculate_from_validated(self, validated_input: I) -> CalculatorResult:
-        """Internal calculation method that operates on validated input.
+    def _compute(self, p: I) -> Computation:
+        """Run the model and return its raw values.
 
-        Subclasses implement their logic here. The public `calculate()` method
-        calls `model_validate()` on the input model then delegates to this method.
-
-        Args:
-            validated_input: Validated input model instance.
-
-        Returns:
-            A CalculatorResult.
+        Called with the validated input. No rounding, no banding, no result model:
+        the base owns all three.
         """
         ...
+
+    def _check_measure_keys(self, computation: Computation) -> None:
+        """Assert `set(values) == {m.key for m in self.measures}` (design §10.2).
+
+        Both directions are named in one error: a dropped measure would silently
+        shrink the contract, and an invented one would be unreachable by a caller
+        reading the declared schema.
+        """
+        declared = {spec.key for spec in self.measures}
+        produced = set(computation.values)
+        missing = sorted(declared - produced)
+        extra = sorted(produced - declared)
+        if not missing and not extra:
+            return
+        problems = []
+        if missing:
+            problems.append(f"missing declared measure(s): {', '.join(missing)}")
+        if extra:
+            problems.append(f"values for undeclared measure(s): {', '.join(extra)}")
+        raise ValueError(
+            f"{self.name}._compute must return a value for every declared measure; "
+            + "; ".join(problems)
+        )
+
+    def _resolve_band_declaration(
+        self, spec: MeasureSpec, validated: I
+    ) -> tuple[BandLadder | None, NoBandsPublished | NotApplicable | None, str | None]:
+        """The ladder and null band state this declaration selects for this call.
+
+        Returns `(ladder, unbanded_state, bucket)`; exactly one of the first two is
+        non-None, and `bucket` is non-None only for a `ByInput` declaration, whose
+        resolved bucket the caller is owed as an `Assumption` (design §6.4). The
+        bucket is resolved even when the value turns out to be null, because the
+        ladder selection is a decision the calculator made either way.
+        """
+        bands = spec.bands
+        bucket: str | None = None
+        if isinstance(bands, ByInput):
+            field_value = self._field_value(spec, bands, validated)
+            bucket = bands.bucket_for(field_value)
+            selected: BandLadder | NoBandsPublished | NotApplicable = bands.ladder_for(
+                field_value
+            )
+        else:
+            selected = bands
+        if isinstance(selected, BandLadder):
+            return selected, None, bucket
+        return None, selected, bucket
+
+    def _field_value(self, spec: MeasureSpec, by_input: ByInput, validated: I) -> Any:
+        """Read the input field a `ByInput` declaration buckets on."""
+        try:
+            return getattr(validated, by_input.field)
+        except AttributeError:
+            raise ValueError(
+                f"measure '{spec.key}' declares a ByInput ladder on field "
+                f"'{by_input.field}', which {type(validated).__name__} does not have"
+            ) from None
+
+    def _build_measure(
+        self,
+        spec: MeasureSpec,
+        value: float | None,
+        ladder: BandLadder | None,
+        unbanded_state: NoBandsPublished | NotApplicable | None,
+    ) -> Measure:
+        """One resolved `Measure`: band triple, crossed actions, interpretation.
+
+        A null value is never banded — there is nothing to place on the ladder — so
+        all three band fields go null and the interpretation states the reason
+        (design §5.4). Declared actions stay an empty list rather than null when
+        none are crossed, so `null` keeps meaning "this measure declares none".
+        """
+        band: str | None = None
+        band_scale: list[str] | None = None
+        band_thresholds: list[float] | None = None
+        if value is not None and ladder is not None:
+            band, band_scale, band_thresholds = resolve_band(value, ladder)
+
+        actions: list[Action] | None = None
+        if spec.actions is not None:
+            actions = select_actions(value, spec.actions) if value is not None else []
+
+        resolved = dict(
+            key=spec.key,
+            label=spec.label,
+            value=value,
+            unit=spec.unit,
+            direction=spec.direction,
+            horizon=spec.horizon,
+            outcome=spec.outcome,
+            band=band,
+            band_scale=band_scale,
+            band_thresholds=band_thresholds,
+            actions=actions,
+        )
+        # The generator reads only resolved fields. `model_construct` skips
+        # validation so a null value — invalid until its reason sentence exists —
+        # can still be handed to it; the `Measure` returned here is validated.
+        shell = Measure.model_construct(**resolved, interpretation=None)
+        return Measure(
+            **resolved,
+            interpretation=self._interpretation(spec, shell, unbanded_state),
+        )
+
+    def _interpretation(
+        self,
+        spec: MeasureSpec,
+        shell: Measure,
+        unbanded_state: NoBandsPublished | NotApplicable | None,
+    ) -> str | None:
+        """The one sentence for this measure, or `None` when design §8.1 omits it.
+
+        `NOT_APPLICABLE` measures — ratios, survival complements, life expectancy —
+        get no sentence: it would restate the label and the value. They cannot be
+        told apart from `NO_BANDS_PUBLISHED` ones once the band triple is null, which
+        is why the decision is made here, from the declaration, and not inside the
+        generator.
+        """
+        if shell.value is None:
+            if spec.null_reason is None:
+                raise ValueError(
+                    f"measure '{spec.key}' returned no value but declares no null_reason: "
+                    "design §5.4 requires a null value to state why, and design §8.2 "
+                    "renders that reason into the measure's interpretation"
+                )
+            return generate_interpretation(shell, spec.null_reason)
+        if isinstance(unbanded_state, NotApplicable):
+            return None
+        return generate_interpretation(shell, None)
+
+    def _ladder_assumption(
+        self, spec: MeasureSpec, by_input: ByInput, bucket: str | None
+    ) -> Assumption:
+        """Record which ladder a context-keyed declaration selected (design §6.4).
+
+        `ladder_selected`, not `defaulted_selector`: `score2.age` is required and was
+        supplied, so nothing was defaulted — the calculator chose a rung set from it.
+        One record per measure, because each measure's ladder is a separate decision
+        the caller can check against that measure's `band_thresholds`.
+        """
+        assert bucket is not None, "a ByInput declaration always resolves to a bucket"
+        return Assumption(
+            kind="ladder_selected",
+            field=by_input.field,
+            value=bucket,
+            reason=(
+                f"band ladder for '{spec.key}' selected by bucket '{bucket}' of input "
+                f"field '{by_input.field}'"
+            ),
+        )
+
+    def _no_bands_warnings(self, unbanded: dict[str, list[str]]) -> list[Warning]:
+        """The design §6.6 text, one warning per distinct reason, naming its keys.
+
+        The two sentences of §6.6 are joined into one message string: the message is
+        a single prose field an agent may quote verbatim.
+        """
+        return [
+            Warning(
+                code=_NO_BANDS_WARNING_CODE,
+                message=(
+                    f"No published risk categories exist for {', '.join(keys)} — {reason}. "
+                    "Do not assign a risk category; report the numeric value with its horizon."
+                ),
+            )
+            for reason, keys in unbanded.items()
+        ]
+
+    def _resolve_headline(self, validated: I) -> str:
+        """The key of the measure this call points at; `RiskResult` validates it."""
+        headline = self.headline
+        return headline(validated) if callable(headline) else headline
 
     def get_input_schema(self) -> Dict[str, Any]:
         """Return the JSON schema for this calculator's input.
@@ -125,21 +382,4 @@ class BaseCalculator(ABC, Generic[I]):
     @abstractmethod
     def get_input_model(self) -> type[I]:
         """Return the Pydantic model used for validation."""
-        ...
-
-    @abstractmethod
-    def _get_risk_level(self, score: float, *, validated_input: "I | None" = None) -> str:
-        """Determine risk level based on score and optional context from validated input.
-
-        Most calculators only need the score. Some (e.g., CHA2DS2-VASc, SCORE2) need
-        additional fields from the validated input (sex, age, etc.).
-
-        Args:
-            score: The computed risk score.
-            validated_input: The validated input model, available if additional context
-                is needed to determine risk level thresholds. Keyword-only parameter.
-
-        Returns:
-            A string risk level (e.g., 'low', 'moderate', 'high', 'very high').
-        """
         ...
