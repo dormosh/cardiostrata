@@ -12,9 +12,9 @@ Task 4 adds `select_actions` (design §7) and `generate_interpretation` (design
 §8.2, §8.3) to the same module, and they are tested below. The interpretation
 goldens are the corrected design §4.1 strings: the generator reads only the
 resolved `Measure`, so every numeral it composes itself is a field value of that
-measure. The label, the declared action text and the null-value reason are copied
-verbatim (design §8.4(3)) and may carry numerals of their own; the corpus-wide
-numeral scan over that copied prose is design §17.2(8), which Task 5 writes.
+measure. The label, the declared action text and the null-value reason are verbatim
+echoes of declared data (design §8.4(3)) and are the only regions design §8.4(1) and
+§17.2(8) exempt from that rule; the contract suite scans the rest.
 """
 
 import re
@@ -42,10 +42,11 @@ REVEAL2 = ladder(("low", None), ("intermediate", 7), ("high", 9))
 PESI = ladder(
     ("very_low", None), ("low", 66), ("moderate", 86), ("high", 106), ("very_high", 126)
 )
-# Appendix A gives `lqts_diagnostic_score` precision 1, so the grid step below is
-# 0.1; design §6.3's prose calls the same cut a "0.5 grid". The tests follow
-# Appendix A because that is the table Task 5's generated boundary test derives
-# `10 ** -precision` from. The two documents need to agree before Task 17 lands.
+# Appendix A declares `lqts_diagnostic_score` at precision 1, which is the output
+# rounding grid; design §6.3's "0.5 grid" describes the published scale's reachable
+# values, not the declared precision. The two are different things and the steps
+# below (1.4, 3.4) are finer than that scale, which is strictly safer: every real
+# 0.5 step still lands on the rung the guideline names.
 LQTS = ladder(("low", None), ("intermediate", 1.5), ("high", 3.5))
 PAH_3STRATA_GRADE = ladder(("low", None), ("intermediate", 1.5), ("high", 2.5))
 HCM_SCD = ladder(("low", None), ("intermediate", 4.0), ("high", 6.0))
@@ -348,9 +349,10 @@ _NUMERAL = re.compile(r"-?\d+(?:\.\d+)?")
 
 
 def copied_prose(m: Measure, reason: str | None) -> list[str]:
-    """The strings the generator must emit verbatim: the label, the declared action
-    text and the null-value reason (design §8.4(3)). They come from the declaration,
-    not from the generator, so the numeral scan strips them before looking."""
+    """The three regions design §8.4(1)/§17.2(8) exempt: verbatim echoes of declared
+    data, not compositions — the label, each included action's text, and the
+    null-value reason. Design §8.4(3) forbids rewriting any of them, so a numeral
+    inside one is the declaration's, not the generator's."""
     prose = [m.label] + [action.action for action in m.actions or []]
     if reason is not None:
         prose.append(reason)
@@ -510,6 +512,8 @@ def test_every_composed_numeral_is_a_field_of_the_measure(m, reason, composed):
     pass by matching nothing — and each must equal a field value of this measure,
     `value` or one of its `band_thresholds`. This is why the generator takes no ladder
     argument: a separately supplied ladder could quote a cut this measure does not have.
+    The guard exists to stop the generator inventing derived numbers — a relative risk,
+    "about a third" — not to police guideline copy.
     """
     text = generate_interpretation(m, reason)
     for prose in copied_prose(m, reason):
