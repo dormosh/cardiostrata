@@ -15,6 +15,13 @@ moves DOWNWARD under round-then-band (design §6.3.1): the deleted
 `TestGridBoundary` pins both directions on real patients found in the input space,
 and the migration commit body records the sweep count.
 
+Two disclosures are pinned here. Design §9.4's saturation rule is value-triggered,
+not clamp-triggered, and this module has no clamp: `exp(L) / (1 + exp(L))` is
+confined to (0, 1), so the only reachable branch is `saturation_risk`, and the
+salvage patient at 99.49% is where it fires. And no `assumptions` record is
+produced, because the five defaulted categorical inputs are the model's published
+reference categories rather than selectors the calculator picked between (§9.1).
+
 `gender` stays the input field name: the rename to `sex` is Task 28.
 """
 
@@ -23,8 +30,10 @@ from pydantic import ValidationError
 
 from cardioriskmcp.calculators.euroscore_ii import (
     IN_HOSPITAL_MORTALITY_PCT,
+    _SATURATION_WARNING_PCT,
     EuroscoreIICalculator,
     EuroscoreIIInput,
+    _saturation_disclosures,
 )
 from cardioriskmcp.core.envelope import RiskResult
 from cardioriskmcp.core.resolution import resolve_band
@@ -32,11 +41,16 @@ from tests.helpers.envelope import (
     assert_band,
     assert_headline,
     assert_value,
+    assert_warning,
     get_measure,
 )
 
 KEY = "in_hospital_mortality_pct"
 THRESHOLDS = [4.0, 8.01]
+
+# Design §9.4's shared saturation threshold, restated here so a change to the
+# module's constant fails a test instead of quietly moving the goalposts.
+SATURATION_PCT = 95.0
 
 
 # ── Patients sitting on the two ladder edges ────────────────────────────────
@@ -94,6 +108,51 @@ BELOW_MODERATE_FLOOR = {
     "chronic_lung_disease": False, "active_endocarditis": False,
     "critical_preoperative_state": False, "recent_mi": True,
     "surgery_on_thoracic_aorta": True,
+}
+
+# The pre-migration `TestHighRiskPatient`: every risk factor on, at the top of the
+# input space. Raw log odds 5.2683 -> 99.4868%, reported 99.49. This is the corner
+# where design §9.4's saturation disclosure fires, and the reachable maximum on the
+# swept grid (99.75) is barely above it.
+SALVAGE_PATIENT = {
+    "age": 80,
+    "gender": "male",
+    "renal_dysfunction": "dialysis",
+    "extracardiac_arteriopathy": True,
+    "poor_mobility": True,
+    "previous_cardiac_surgery": True,
+    "chronic_lung_disease": True,
+    "active_endocarditis": True,
+    "critical_preoperative_state": True,
+    "iddm": True,
+    "nyha_class": 4,
+    "ccs_class_4": True,
+    "lv_function": "very_poor",
+    "recent_mi": True,
+    "pulmonary_hypertension": "severe",
+    "urgency_of_procedure": "salvage",
+    "weight_of_procedure": "three_or_more",
+    "surgery_on_thoracic_aorta": True,
+}
+
+# Every required field set and the five defaulted categorical inputs (renal
+# function, LV function, pulmonary hypertension, urgency, weight of procedure)
+# left at their published reference categories. This is the input that shows
+# whether a default produces an `assumptions` record.
+MINIMAL_INPUT = {
+    "age": 40,
+    "gender": "male",
+    "nyha_class": 1,
+    "ccs_class_4": False,
+    "iddm": False,
+    "extracardiac_arteriopathy": False,
+    "poor_mobility": False,
+    "previous_cardiac_surgery": False,
+    "chronic_lung_disease": False,
+    "active_endocarditis": False,
+    "critical_preoperative_state": False,
+    "recent_mi": False,
+    "surgery_on_thoracic_aorta": False,
 }
 
 
@@ -179,27 +238,7 @@ class TestLowRiskPatient:
 
 class TestHighRiskPatient:
     def test_high_risk_patient_with_many_risk_factors(self, calculator):
-        input_data = {
-            "age": 80,
-            "gender": "male",
-            "renal_dysfunction": "dialysis",
-            "extracardiac_arteriopathy": True,
-            "poor_mobility": True,
-            "previous_cardiac_surgery": True,
-            "chronic_lung_disease": True,
-            "active_endocarditis": True,
-            "critical_preoperative_state": True,
-            "iddm": True,
-            "nyha_class": 4,
-            "ccs_class_4": True,
-            "lv_function": "very_poor",
-            "recent_mi": True,
-            "pulmonary_hypertension": "severe",
-            "urgency_of_procedure": "salvage",
-            "weight_of_procedure": "three_or_more",
-            "surgery_on_thoracic_aorta": True,
-        }
-        result = calculator.calculate(input_data)
+        result = calculator.calculate(SALVAGE_PATIENT)
         assert get_measure(result, KEY).value > 10.0
         assert_band(result, KEY, "high", THRESHOLDS)
 
@@ -234,22 +273,7 @@ class TestModerateRiskPatient:
 class TestAgeAndRenalTerms:
     def test_patient_under_60_is_low(self, calculator):
         """The pre-migration `test_euroscore_ii_age_under_60`."""
-        input_data = {
-            "age": 40,
-            "gender": "male",
-            "nyha_class": 1,
-            "ccs_class_4": False,
-            "iddm": False,
-            "extracardiac_arteriopathy": False,
-            "poor_mobility": False,
-            "previous_cardiac_surgery": False,
-            "chronic_lung_disease": False,
-            "active_endocarditis": False,
-            "critical_preoperative_state": False,
-            "recent_mi": False,
-            "surgery_on_thoracic_aorta": False,
-        }
-        result = calculator.calculate(input_data)
+        result = calculator.calculate(MINIMAL_INPUT)
         # Very low risk since only age=40, male, nyha=1 (all reference values)
         assert_band(result, KEY, "low", THRESHOLDS)
 
@@ -336,10 +360,61 @@ class TestMeasureDeclaration:
         here, not a declared action."""
         assert IN_HOSPITAL_MORTALITY_PCT.actions is None
 
-    def test_the_measure_cannot_return_null(self):
-        """Every input is either required or defaulted, and the logistic function is
-        defined for every linear predictor, so no call can produce a null value."""
+    def test_the_measure_cannot_return_null(self, calculator):
+        """The declaration states no `null_reason`, and the call proves it.
+
+        Every input is either required or defaulted and the logistic function is
+        defined for every linear predictor, so the measure's domain has no gap. The
+        half of that claim that can fail for a behavioural reason is the call: a
+        null `value` would null the band triple and the interpretation, so both
+        ends of the scale are asserted.
+        """
         assert IN_HOSPITAL_MORTALITY_PCT.null_reason is None
+        for patient in (BELOW_MODERATE_FLOOR, SALVAGE_PATIENT):
+            assert get_measure(calculator.calculate(patient), KEY).value is not None
+
+
+class TestSaturationDisclosure:
+    """Design §9.4 on a calculator that has no clamp: only the value branch exists.
+
+    The rule triggers on the number the caller is shown, not on the presence of a
+    `min`/`max`, so `euroscore_ii` is not exempt for never clamping — the logistic
+    form simply cannot leave (0, 100). `result_clamped` is unreachable here and
+    pinned as absent rather than probed through a helper, because there is no guard
+    whose biting branch could be exercised.
+    """
+
+    def test_the_module_threshold_and_the_test_constant_agree(self):
+        assert _SATURATION_WARNING_PCT == SATURATION_PCT
+
+    def test_the_saturated_corner_reports_99_49_and_is_named(self, calculator):
+        result = calculator.calculate(SALVAGE_PATIENT)
+        assert_value(result, KEY, 99.49)
+        warnings = assert_warning(result, "saturation_risk")
+        assert len(warnings) == 1
+        assert KEY in warnings[0].message
+
+    def test_the_disclosure_does_not_claim_a_limit_was_applied(self, calculator):
+        """The wording is pinned because the two readings differ clinically: "the
+        software capped my number" and "the software cannot measure this high" are
+        not the same disclosure, and only the second is true of this model."""
+        result = calculator.calculate(SALVAGE_PATIENT)
+        codes = [warning.code for warning in result.warnings]
+        assert codes.count("saturation_risk") == 1
+        assert "result_clamped" not in codes
+        assert "No limit was applied" in assert_warning(result, "saturation_risk")[0].message
+
+    def test_an_unsaturated_value_emits_no_saturation_warning(self, calculator):
+        for patient in (ON_RAW_HIGH_EDGE, ON_HIGH_FLOOR, BELOW_MODERATE_FLOOR):
+            codes = [warning.code for warning in calculator.calculate(patient).warnings]
+            assert "saturation_risk" not in codes
+            assert "result_clamped" not in codes
+
+    def test_the_trigger_reads_the_reported_value_not_the_raw_float(self):
+        """A raw 94.9964 prints as 95.0, and the disclosure has to agree with the
+        number beside it."""
+        assert _saturation_disclosures(95.0)
+        assert not _saturation_disclosures(94.99)
 
 
 class TestEnvelopeShape:
@@ -359,6 +434,18 @@ class TestEnvelopeShape:
         dumped = calculator.calculate(ON_HIGH_FLOOR).model_dump_json()
         for sentinel in ("Not available", "Not applicable"):
             assert sentinel not in dumped
+
+    def test_no_assumption_is_recorded(self, calculator):
+        """The five defaulted categorical inputs produce no record.
+
+        They are the model's published reference categories — `cc_gt_85`, `good`,
+        `none`, `elective`, `isolated_non_cabg` — not selectors the calculator
+        picked between, and design §9.3 lists no disclosure for this calculator.
+        Pinned so that a later change in how defaulted inputs are disclosed is a
+        ruling rather than drift; `framingham_hard_chd` and `qrisk3` pin the same
+        fact for their own inputs.
+        """
+        assert calculator.calculate(MINIMAL_INPUT).assumptions == []
 
     def test_interpretation_states_the_band_and_the_value(self, calculator):
         measure = get_measure(calculator.calculate(ON_HIGH_FLOOR), KEY)

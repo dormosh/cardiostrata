@@ -102,8 +102,9 @@ ON_HIGH_FLOOR = _base_input({
 })  # raw 10.004465585412802 -> 10.0, `high`
 
 # Every risk factor on, at the top corner of the accepted input box: the linear
-# predictor is large enough that `0.977268040180206 ** exp(a)` underflows, so the
-# reported value is exactly 100.0.
+# predictor is 7.9211, so `0.977268040180206 ** exp(a)` is 3.09e-28 — not zero, no
+# underflow — and `1 -` that rounds to exactly 1.0 in binary64, so the reported
+# value is exactly 100.0.
 SATURATED_PATIENT = _base_input({
     "age": 84.0, "bmi": 60.0, "cholesterol_hdl_ratio": 15.0, "systolic_bp": 220,
     "systolic_bp_std": 30.0, "townsend_score": 15.0, "smoking_status": "heavy_smoker",
@@ -338,8 +339,17 @@ class TestMeasureDeclaration:
         and Task 29 does not reach non-ESC sources."""
         assert CVD_RISK_10Y.actions is None
 
-    def test_the_measure_cannot_return_null(self):
+    def test_the_measure_cannot_return_null(self, calculator):
+        """The declaration states no `null_reason`, and the call proves it.
+
+        Every predictor is required except `diabetes_status`, and the
+        proportional-hazards form is defined for all of them. The half of the claim
+        that can fail for a behavioural reason is the call, so both ends of the
+        model's range are asserted.
+        """
         assert CVD_RISK_10Y.null_reason is None
+        for patient in (LOWEST_CORNER, SATURATED_PATIENT):
+            assert get_measure(calculator.calculate(patient), KEY).value is not None
 
 
 class TestNoEscAnchor:
@@ -366,7 +376,9 @@ class TestClampIsInert:
     """The `[0, 100]` guard stays, and never bites.
 
     `1 - S ** exp(a)` with `0 < S < 1` and `exp(a) > 0` is confined to `(0, 100]` —
-    the top corner reaches 100.0 only because `math.pow` underflows to 0.0 —
+    the top corner reaches 100.0 because `math.pow` there is 3.09e-28 and
+    `1 - 3.09e-28` rounds to exactly 1.0 in binary64, not because the power
+    underflows —
     so `max(0.0, min(100.0, risk_pct))` can never change a number for an accepted
     input. The migration sweep counted 0 clamp bites over 576,000 grid rows;
     these pins keep both ends of the scale visible without re-running it.

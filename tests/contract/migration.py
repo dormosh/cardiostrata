@@ -1030,9 +1030,11 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "weight_of_procedure": "isolated_non_cabg",
             "surgery_on_thoracic_aorta": False,
         },
-        # The salvage patient `TestHighRiskPatient` pins: `high`, and the only
-        # sample whose value is at the top of the scale, so the invariants see a
-        # response with no proximity clause and a saturated-looking number.
+        # The salvage patient `TestHighRiskPatient` pins: `high` at 99.49%, the only
+        # sample at the top of the scale, so the invariants see a response with no
+        # proximity clause and design §9.4's `saturation_risk` warning beside it. The
+        # module has no clamp, so this is the value branch and `result_clamped` is
+        # unreachable for this calculator.
         {
             "age": 80, "gender": "male", "renal_dysfunction": "dialysis",
             "extracardiac_arteriopathy": True, "poor_mobility": True,

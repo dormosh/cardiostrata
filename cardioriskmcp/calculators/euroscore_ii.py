@@ -11,6 +11,13 @@ and the base bands the rounded value (design §6.3, §6.3.1). This is the corpus
 reference case for that convention, and the only calculator whose band assignment
 moves downward as a result.
 
+This module contains no clamp, so design §9.4 leaves only the value branch of the
+disclosure: a reported value at or above 95% is named by a `saturation_risk`
+warning. The logistic form asymptotes toward 100, so a value in that region says
+the linear predictor has left the fitted range, not that a limit was applied. The
+migration sweep's top reported value is 99.75% and the salvage patient in the
+migration guard's samples reports 99.49%.
+
 References:
     - Nashef et al. EuroSCORE II. Eur J Cardiothorac Surg 2012;41(4):737-744.
     - Praz F, et al. 2025 ESC/EACTS Guidelines for the management of valvular heart
@@ -30,7 +37,7 @@ from cardioriskmcp.core.base import (
     normalize_sex,
 )
 from cardioriskmcp.core.declaration import Band, BandLadder, MeasureSpec
-from cardioriskmcp.core.envelope import Guideline
+from cardioriskmcp.core.envelope import Guideline, Warning
 
 
 # =========================================================
@@ -270,6 +277,44 @@ IN_HOSPITAL_MORTALITY_PCT = MeasureSpec(
 )
 
 
+# Design §9.4's shared saturation threshold: a logistic estimate at or above this
+# value marks an input combination outside the range the model was fitted to, not a
+# measurable difference from a lower-risk patient.
+_SATURATION_WARNING_PCT = 95.0
+
+
+def _saturation_disclosures(reported_value: float) -> list[Warning]:
+    """The §9.4 disclosure for a saturated value, or none below the threshold.
+
+    Only the value branch exists here. §9.4 keys the disclosure on the number the
+    caller is shown rather than on the presence of a `min`/`max`, and this module
+    has no clamp: `exp(L) / (1 + exp(L))` is confined to `(0, 1)` for every linear
+    predictor, so there is no guard that could bite and no `result_clamped` to
+    emit. The message says the equation has run out of dynamic range, not that a
+    limit was applied — a reader who infers "the software capped my number" draws
+    the wrong conclusion from one who is told "the software cannot measure this
+    high".
+    """
+    if reported_value < _SATURATION_WARNING_PCT:
+        return []
+    return [
+        Warning(
+            code="saturation_risk",
+            message=(
+                f"{IN_HOSPITAL_MORTALITY_PCT.key}: predicted risk is at or above "
+                f"{_SATURATION_WARNING_PCT:g}%. No limit was applied to this "
+                "number: `exp(L) / (1 + exp(L))` is confined to (0, 1) and "
+                "asymptotes toward 100 as the log-odds sum grows, so a value this "
+                "high marks an input combination outside the range the model was "
+                "fitted to rather than a measurable difference from a patient at "
+                "90%. The published bands stop at 8%, so the figure carries no "
+                "discriminating power beyond `high`. Do not read it as a treatment "
+                "decision threshold."
+            ),
+        )
+    ]
+
+
 # =========================================================
 # EUROSCORE II CALCULATOR
 # =========================================================
@@ -330,7 +375,9 @@ class EuroscoreIICalculator(BaseCalculator[EuroscoreIIInput]):
         the same `max(1, int(age) - 59)` age term, the same log-odds sum and the
         same logistic function. What leaves is the `round(risk_percent, 2)` and the
         `_get_risk_level` branch, because the base rounds to the declared 2 dp
-        precision and bands the rounded value (design §10.1, §6.3.1).
+        precision and bands the rounded value (design §10.1, §6.3.1). The only
+        warning is the §9.4 saturation disclosure, read off the value the caller is
+        shown rather than off a clamp, because this module has no clamp.
         """
         c = _EUROSCORE_II_COEFFICIENTS
 
@@ -420,5 +467,10 @@ class EuroscoreIICalculator(BaseCalculator[EuroscoreIIInput]):
         predicted_mortality = math.exp(log_odds) / (1 + math.exp(log_odds))
         risk_percent = predicted_mortality * 100
 
-        return Computation(values={"in_hospital_mortality_pct": risk_percent})
+        return Computation(
+            values={"in_hospital_mortality_pct": risk_percent},
+            warnings=_saturation_disclosures(
+                round(risk_percent, IN_HOSPITAL_MORTALITY_PCT.precision)
+            ),
+        )
         

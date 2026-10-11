@@ -14,8 +14,9 @@ emits a `no_esc_anchor` warning (design §16 step 4).
 
 The module keeps its `max(0.0, min(100.0, risk_pct))` guard untouched, but the
 guard is inert for every input the model accepts: `1 - S ** exp(a)` with `0 < S < 1`
-and `exp(a) > 0` is confined to `(0, 100]` — the ceiling is reached only when
-`math.pow` underflows to 0.0 — so it can never change a number. Design
+and `exp(a) > 0` is confined to `(0, 100]`. The ceiling is reached at the top
+corner without any underflow — `math.pow` there is 3.09e-28, and `1 - 3.09e-28`
+rounds to exactly 1.0 in binary64 — so the guard can never change a number. Design
 §9.4 triggers the disclosure on the value rather than on the presence of a clamp,
 so a reported value at or above 95% is named by a `saturation_risk` warning, and
 `result_clamped` would appear only on the branch where the guard actually bites —

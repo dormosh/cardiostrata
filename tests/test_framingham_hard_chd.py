@@ -125,9 +125,10 @@ ON_HIGH_FLOOR = _valid_data({
     "systolic_bp": 200, "bp_medication": False,
 })  # raw 20.00504180336764 -> 20.01, `high`
 
-# The maximum-risk corner of the accepted input box: the linear predictor is large
-# enough that `0.9402 ** exp(L)` underflows, so the probability reaches exactly 1.0
-# and the reported value is 100.0.
+# The maximum-risk corner of the accepted input box: the linear predictor is
+# 6.4288, so `0.9402 ** exp(L)` is 2.58e-17 — not zero, no underflow — and `1 -`
+# that rounds to exactly 1.0 in binary64, so the probability reaches exactly 1.0 and
+# the reported value is 100.0.
 SATURATED_PATIENT = _valid_data({
     "age": 20, "smoker": True, "total_cholesterol": 500, "hdl_cholesterol": 1,
     "systolic_bp": 180, "bp_medication": True,
@@ -314,8 +315,16 @@ class TestMeasureDeclaration:
         source one to. Task 29 runs the action pass."""
         assert HARD_CHD_RISK_10Y.actions is None
 
-    def test_the_measure_cannot_return_null(self):
+    def test_the_measure_cannot_return_null(self, calculator):
+        """The declaration states no `null_reason`, and the call proves it.
+
+        Every input is required and the survival complement is defined for all of
+        them. The half of the claim that can fail for a behavioural reason is the
+        call, so both ends of the model's range are asserted.
+        """
         assert HARD_CHD_RISK_10Y.null_reason is None
+        for patient in (BELOW_MODERATE_FLOOR, SATURATED_PATIENT):
+            assert get_measure(calculator.calculate(patient), KEY).value is not None
 
 
 class TestNoEscAnchor:
