@@ -679,7 +679,9 @@ The comment and the condition disagree about whether values in (90, 92] are capp
 
 ### 19.2 `reveal2` / `reveal2_lite` negative scores
 
-Both can return negative points (`score -= 2` paths; `reveal2_lite` offsets by `+6`). Whether negative totals are inside the published REVEAL range must be checked against 2022 ESC/ERS §6.2.7 and the REVEAL publications. If outside, the input model rejects rather than the calculator clamping and warning.
+Only `reveal2` can return negative points: reachable raw sum is [-6, 11] before the `score -= 2` paths, giving totals down to **-6**, and its module docstring's "-6 to +23" overstates the top of that range (reachable maximum is 17). `reveal2_lite` **cannot** go negative — its six items contribute a raw sum in [-5, 8] and it offsets by `+6`, so its reachable range is **[1, 14]**. An earlier draft of this section said "both"; the Task 25 worker computed the item contributions and showed otherwise.
+
+Whether negative totals are inside the published REVEAL range must be checked against 2022 ESC/ERS §6.2.7 and the REVEAL publications. If outside, the input model rejects rather than the calculator clamping and warning. Until that check is done, both calculators emit a **standing** `guideline_gap` — the unverified published range is a property of the declaration, not of the call — and `reveal2` additionally reports its negative totals unclamped, pinned by a test at -6.
 
 ### 19.3 `score2` band source is uncited
 
