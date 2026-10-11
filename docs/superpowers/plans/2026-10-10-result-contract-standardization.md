@@ -425,7 +425,11 @@ Same cycle as **Standard Migration Steps**. Each task below lists only what diff
 
 **Files:** `hcm_risk_scd.py`, `lmna_risk_vta.py`, `pln_risk.py` and their tests.
 **Measures:** `scd_risk_5y` (ladder `[4.0, 6.0]`) · `vta_risk_5y` (`[5.0, 15.01]`) · `arrhythmic_event_risk_5y` (`[5.0, 15.01]`).
-**Specifics:** this task performs the action pass for the three calculators whose docstrings already carry the text. Attach `actions` at each band's lower bound — "ICD generally not indicated", "ICD may be considered", "ICD should be considered" — sourced to `ehad194`. Note `lmna_risk_vta` and `pln_risk` use `<= 15` today, so their high rung is `at_least=15.01`.
+**Specifics:** this task performs the action pass for the three calculators whose docstrings already carry the text. Attach **two** `actions` per measure, at the two **closed** floors only — hcm `4.0` / `6.0`; lmna and pln `5.0` / `15.01` — with "ICD may be considered" and "ICD should be considered", sourced to `ehad194`. Note `lmna_risk_vta` and `pln_risk` use `<= 15` today, so their high rung is `at_least=15.01`.
+
+**Why not three actions.** `select_actions` is cumulative (`value >= at_least`) — spec §7 defines actions as those whose threshold the value has crossed, an escalation ladder. Putting "ICD generally not indicated" at `0.0` would make every patient cross it, so a high-risk HCM patient would read "ICD generally not indicated; ICD may be considered; ICD should be considered" in one payload. The low rung's sentence is a property of the model's guidance, not a per-patient assertion: it stays in the calculator **description**.
+
+**Pin the empty-list distinction in a test:** `actions: []` means *this measure has an action ladder and this value crossed none of it*; `actions: null` means *no action ladder is published for this measure at all*. They must not collapse — "nothing is indicated for you" and "the guideline says nothing here" are different clinical statements.
 
 ### Task 23: SCORE2 family remainder
 
@@ -497,6 +501,7 @@ Same cycle as **Standard Migration Steps**. Each task below lists only what diff
 - [ ] **Step 2: Add a test** in `tests/test_contract_envelope.py` asserting that every calculator's `guideline` has at least one non-null source, and that any calculator with `episode: null` emits `no_esc_anchor`.
 
 - [ ] **Step 3: Apply the action pass** — for each banded calculator, search its episode for the score name; where a recommendation or prose chunk attaches a clinical action to a threshold, add the `Action` with its node id; where none does, leave `actions: None`.
+- [ ] **Step 3b: Verify the PLN ICD recommendation wording.** `pln_risk`'s docstring says "ICD should be considered with **stronger recommendation**" where `hcm_risk_scd` and `lmna_risk_vta` say "ICD should be considered". Task 22 used the plan's three texts verbatim pending this check. Search the episode for the PLN-specific recommendation and, if the source really does recommend more strongly for PLN, correct that calculator's action text to match the node. Inventing a distinction without a source is as bad as erasing one the module documents.
 
 - [ ] **Step 4: Update `docs/calculators.md`** with the confirmed node ids, and add the `tbl_ehab484-T5` citation for the SCORE2 band cut-offs (spec §19.3).
 

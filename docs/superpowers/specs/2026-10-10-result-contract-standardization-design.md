@@ -287,6 +287,10 @@ The base emits **one warning per distinct reason string**, naming every measure 
 
 ## 7. Actions as data
 
+**Known limitation — the action ladder is escalation-only.** `select_actions` returns the actions whose `at_least` the value has crossed, so a negative recommendation ("ICD generally not indicated") cannot be expressed as an `Action`: attached at `0.0` it is crossed by every patient, and a high-risk patient's payload would contradict itself. Where a guideline states a floor-band recommendation, it belongs in the calculator **description**, not in `actions`. Making actions band-scoped would be a core change; three cardiomyopathy calculators want it and it is recorded rather than done.
+
+**`actions: []` and `actions: null` are different facts and must not collapse.** `[]` means the measure has a published ladder and this value crossed none of it — "nothing is indicated for you". `null` means no ladder is published for the measure at all — "the guideline says nothing here". A consumer that cannot tell those apart is missing a distinction a clinician would act on.
+
 Clinical actions attach to **thresholds**, not to bands. The audit found a case where they do not coincide: `chk_072_07_856b54d0` supports apixaban thromboprophylaxis at **Khorana ≥ 2**, while `khorana.py` bands are `low`(0) / `intermediate`(1–2) / `high`(≥3). A score of 2 is `intermediate` with no action, and the guideline says treat.
 
 ```python
