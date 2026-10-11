@@ -54,6 +54,7 @@ MIGRATED_IDS: list[str] = [
     "dapt",
     "precise_dapt",
     "has_bled",
+    "spesi",
 ]
 
 
@@ -852,6 +853,43 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "elderly": False,
             "drug_usage": False,
             "alcohol_usage": False,
+        },
+    ],
+    "spesi": [
+        # The age-55 patient with no criteria met
+        # `tests/test_spesi.py::TestCalculate::test_young_patient_no_risk_factors`
+        # pins to 0.0 points / `low`: the open bottom rung, and the only total the
+        # published rule calls low.
+        {
+            "age": 55,
+            "cancer_history": False,
+            "chronic_cardiopulmonary_disease": False,
+            "heart_rate": 80,
+            "systolic_bp": 120,
+            "oxygen_saturation": 98.0,
+        },
+        # `test_age_threshold_81`'s patient: 1 point, exactly on the single floor,
+        # so the contract suite exercises the inclusive-rung rule on this
+        # calculator's only boundary and the `30d` horizon (design 5.3).
+        {
+            "age": 81,
+            "cancer_history": False,
+            "chronic_cardiopulmonary_disease": False,
+            "heart_rate": 80,
+            "systolic_bp": 120,
+            "oxygen_saturation": 98.0,
+        },
+        # `test_all_criteria_met_score_six`'s patient: the 6-point ceiling, `high`,
+        # with every criterion met. `spesi` cannot produce a null measure value -
+        # all six criteria are required and the total is a sum of weights - so no
+        # null-triggering sample is required.
+        {
+            "age": 85,
+            "cancer_history": True,
+            "chronic_cardiopulmonary_disease": True,
+            "heart_rate": 120,
+            "systolic_bp": 85,
+            "oxygen_saturation": 85.0,
         },
     ],
     "cha2ds2_va": [

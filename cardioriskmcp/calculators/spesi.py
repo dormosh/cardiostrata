@@ -1,10 +1,32 @@
-"""Simplified Pulmonary Embolism Severity Index (sPESI) calculator implementation."""
+"""Simplified Pulmonary Embolism Severity Index (sPESI) calculator implementation.
 
-from typing import Annotated, Literal
+Risk-stratifies patients with acute pulmonary embolism into low risk (score 0) and
+high risk (score >0). Six criteria, 1 point each: age >80, active cancer, chronic
+cardiopulmonary disease, heart rate >=110 bpm, systolic BP <100 mmHg and oxygen
+saturation <90%. Total 0-6.
 
-from pydantic import BeforeValidator, Field
+Guideline standing (2019 ESC PE, Table 18 `tbl_ehz405-T18`, Class IIa, Level B):
+use of clinical prediction rules integrating PE severity and comorbidity,
+preferably the PESI or sPESI, should be considered for risk assessment in the acute
+phase of PE. The repo docs cite T18 for both the categories and the class, and the
+design §16 pass (Task 29) confirms the node id.
 
-from cardioriskmcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType
+One measure, banded on the published split: `low`(0) / `high`(>0). Its horizon is
+`30d`, not `not_time_indexed`: sPESI is a 30-day mortality score, and design §5.3
+names `30d` as the guideline's own phrase for `rcri`, `pesi` and `spesi` and refuses
+to coerce it into `1m`, because one month is not 30 days. `actions` stays null: the
+outpatient-versus-admission wording that follows from a 0 is guideline prose the §16
+pass has not yet sourced to a node id, and design §7 admits an `Action` only with a
+source (Task 29).
+"""
+
+from typing import Literal
+
+from pydantic import Field
+
+from cardioriskmcp.core.base import BaseCalculator, CalculatorInput, Computation
+from cardioriskmcp.core.declaration import Band, BandLadder, MeasureSpec
+from cardioriskmcp.core.envelope import Guideline
 
 # sPESI point coefficients (each criterion adds 1 point)
 _SPESI_COEFFS = {
@@ -32,8 +54,39 @@ class SpesiInput(CalculatorInput):
     )
 
 
+# ── Measure declaration (design §6, §10.2) ───────────────────────────────────
+
+# Appendix A: `low`/None · `high`/1, precision 0, horizon `30d`. The floor is a
+# reachable value on the integer grid the total moves on (design §6.3), and it
+# reproduces the deleted `_get_risk_level` exactly - that function already returned
+# `low` only for a total of 0 - so no floor moves and no band changes hands.
+SPESI_POINTS = MeasureSpec(
+    key="spesi_points",
+    label="sPESI severity points",
+    unit="points",
+    direction="higher_is_worse",
+    horizon="30d",
+    outcome="all_cause_mortality",
+    precision=0,
+    bands=BandLadder(
+        bands=[
+            Band(slug="low", at_least=None),
+            Band(slug="high", at_least=1),
+        ]
+    ),
+)
+
+
 class SpesiCalculator(BaseCalculator[SpesiInput]):
     """Simplified Pulmonary Embolism Severity Index (sPESI) calculator for risk-stratifying acute PE."""
+
+    guideline = Guideline(
+        episode="ehz405",
+        bands="tbl_ehz405-T18",
+        recommendation="tbl_ehz405-T18 (Class IIa, Level B)",
+    )
+    measures = (SPESI_POINTS,)
+    headline = "spesi_points"
 
     @property
     def name(self) -> str:
@@ -48,14 +101,21 @@ class SpesiCalculator(BaseCalculator[SpesiInput]):
         )
 
     @property
-    def score_unit(self) -> ScoreType:
+    def score_unit(self) -> Literal["points", "percentage"]:
         return "points"
 
     def get_input_model(self) -> type[SpesiInput]:
         return SpesiInput
 
-    def _calculate_from_validated(self, validated_input: SpesiInput) -> CalculatorResult:
-        """Compute the sPESI score from validated input."""
+    def _compute(self, validated_input: SpesiInput) -> Computation:
+        """Compute the sPESI score from validated input.
+
+        The arithmetic is byte-for-byte what `_calculate_from_validated` did: the
+        same six criterion tests against `_SPESI_COEFFS`, including the strict
+        `age > 80` and `systolic_bp < 100` and the inclusive `heart_rate >= 110`.
+        What leaves is the result model and `_get_risk_level`, because the base
+        owns the band triple and the interpretation (design §10.1).
+        """
         score = 0.0
 
         # Age > 80: +1
@@ -82,18 +142,4 @@ class SpesiCalculator(BaseCalculator[SpesiInput]):
         if validated_input.oxygen_saturation < 90:
             score += _SPESI_COEFFS["oxygen_saturation_lt_90"]
 
-        # Determine risk level
-        risk_level = self._get_risk_level(score, validated_input=validated_input)
-
-        return CalculatorResult(
-            score=score,
-            score_type=self.score_unit,
-            risk_level=risk_level,
-        )
-
-    def _get_risk_level(self, score: float, *, validated_input: SpesiInput | None = None) -> str:
-        """Determine risk level based on sPESI score.
-
-        sPESI: 0 = low risk, >=1 = high risk.
-        """
-        return "low" if score == 0 else "high"
+        return Computation(values={"spesi_points": score})
