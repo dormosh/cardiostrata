@@ -508,6 +508,9 @@ ADR-0003 still holds: nothing is shared between calculator modules; the shared b
 ## 11. Server and discovery surface
 
 - `list_calculators` — `score_unit` → `unit`; adds the static list of measure keys per calculator, each with its label, unit and horizon. `headline` is **not** listed here: for the five selector-driven calculators it is resolved per call, and a discovery-time value would be a guess.
+
+**There is no per-calculator `unit`.** `score_unit` existed because the old envelope had exactly one `score` field. The envelope has `scores[]`, each carrying its own unit, so the concept is deleted rather than renamed: 8 of 33 calculators declare measures with heterogeneous units (percent+points, percent+years+ratio) and 6 have a callable headline, so no single string is true for them. A top-level list of distinct units was also rejected — it is a second, weaker representation of a fact that already has a precise one.
+
 - `get_calculator_schema` — returns `input` (as today) **and** `output`: the `RiskResult` JSON schema plus the full list of measure keys with their labels, units and horizons. This is what makes "consumers can expect the outputs" literally true: an agent discovers the shape at call time and self-corrects.
 - `calculate` — returns the envelope. `calculator_id` is echoed, so batch callers can join results to requests.
 - `CalculatorDescription.schema` → `input_schema`, removing the Pydantic shadowing `UserWarning` raised on every import.

@@ -468,7 +468,8 @@ Same cycle as **Standard Migration Steps**. Each task below lists only what diff
 **Interfaces:**
 - Produces: `CalculatorDescription.input_schema` (renamed from `schema`), plus `measure_keys: list[str]` and `output_schema: dict`; `describe_one` returns both schemas.
 
-- [ ] **Step 1: Write failing tests:** `get_calculator_schema("score2")["output"]["measure_keys"]` lists `cvd_risk_10y`; `list_calculators()` entries carry `unit` and no `score_unit`; `calculate()` response contains `calculator_id`; `CalculatorDescription` construction emits no `UserWarning` (assert with `pytest.warns(None)`-style filter or `warnings.catch_warnings`).
+- [ ] **Step 1: Rewrite the registry tests.** `list_calculators()` entries carry `id`, `description`, `measure_keys` and `measures: [{key, label, unit, horizon}]` — **`unit` appears per measure and nowhere else**; there is no per-calculator `unit` and no `score_unit` key. A single per-calculator unit would be false for the 8 calculators whose measures span percent/points/years/ratio, and `score_unit` existed only because the old envelope had one `score` field.
+- [ ] **Step 1b: Contract vs input failure labelling.** `BaseCalculator.calculate` wraps the assembly section so a `ValidationError` raised there becomes `ResultContractError` (defined in `core/envelope.py`, raised `from exc`). The registry branches on exception **type**, never on `exc.title` — that is a pydantic implementation detail and it would break silently on an upgrade, mislabelling input errors as contract errors with no test failing.
 
 - [ ] **Step 2: Verify failure.**
 
