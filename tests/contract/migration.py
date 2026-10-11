@@ -55,6 +55,9 @@ MIGRATED_IDS: list[str] = [
     "precise_dapt",
     "has_bled",
     "spesi",
+    "euroscore_ii",
+    "framingham_hard_chd",
+    "qrisk3",
 ]
 
 
@@ -1009,6 +1012,159 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "diabetes": False, "systolic_bp": 118, "non_hdl_c": 2.4, "egfr": 95,
             "hscrp": 0.6, "years_since_ascvd": 1, "cad": True, "cevd": False,
             "pad": False, "aaa": False, "region": "australia", "years": 5,
+        },
+    ],
+    "euroscore_ii": [
+        # The low-risk patient `tests/test_euroscore_ii.py::TestLowRiskPatient`
+        # pins to 0.8% / `low`: the open bottom rung, and the call that leaves the
+        # five defaulted categorical inputs (renal function, LV function, pulmonary
+        # hypertension, urgency, weight of procedure) at their reference values.
+        {
+            "age": 65, "gender": "female", "renal_dysfunction": "cc_gt_85",
+            "extracardiac_arteriopathy": False, "poor_mobility": False,
+            "previous_cardiac_surgery": False, "chronic_lung_disease": False,
+            "active_endocarditis": False, "critical_preoperative_state": False,
+            "iddm": False, "nyha_class": 2, "ccs_class_4": False,
+            "lv_function": "good", "recent_mi": False,
+            "pulmonary_hypertension": "none", "urgency_of_procedure": "elective",
+            "weight_of_procedure": "isolated_non_cabg",
+            "surgery_on_thoracic_aorta": False,
+        },
+        # The salvage patient `TestHighRiskPatient` pins: `high`, and the only
+        # sample whose value is at the top of the scale, so the invariants see a
+        # response with no proximity clause and a saturated-looking number.
+        {
+            "age": 80, "gender": "male", "renal_dysfunction": "dialysis",
+            "extracardiac_arteriopathy": True, "poor_mobility": True,
+            "previous_cardiac_surgery": True, "chronic_lung_disease": True,
+            "active_endocarditis": True, "critical_preoperative_state": True,
+            "iddm": True, "nyha_class": 4, "ccs_class_4": True,
+            "lv_function": "very_poor", "recent_mi": True,
+            "pulmonary_hypertension": "severe", "urgency_of_procedure": "salvage",
+            "weight_of_procedure": "three_or_more", "surgery_on_thoracic_aorta": True,
+        },
+        # The two patients sitting on the `high` floor, 8.0 (`moderate`) and 8.01
+        # (`high`), which `TestGridBoundary` pins. They put the contract suite's
+        # generated boundary probes and the inclusive-floor rule on this
+        # calculator's own ladder through real calls. `euroscore_ii` cannot produce
+        # a null measure value - every input is required or defaulted and the
+        # logistic function is defined for every linear predictor - so no
+        # null-triggering sample is required.
+        {
+            "age": 40, "gender": "male", "nyha_class": 1,
+            "renal_dysfunction": "cc_gt_85", "lv_function": "good",
+            "pulmonary_hypertension": "none", "urgency_of_procedure": "urgent",
+            "weight_of_procedure": "three_or_more", "ccs_class_4": True,
+            "iddm": False, "extracardiac_arteriopathy": True, "poor_mobility": False,
+            "previous_cardiac_surgery": False, "chronic_lung_disease": False,
+            "active_endocarditis": False, "critical_preoperative_state": False,
+            "recent_mi": True, "surgery_on_thoracic_aorta": True,
+        },
+        {
+            "age": 40, "gender": "male", "nyha_class": 1,
+            "renal_dysfunction": "cc_gt_85", "lv_function": "good",
+            "pulmonary_hypertension": "none", "urgency_of_procedure": "elective",
+            "weight_of_procedure": "two_major", "ccs_class_4": True, "iddm": False,
+            "extracardiac_arteriopathy": False, "poor_mobility": False,
+            "previous_cardiac_surgery": False, "chronic_lung_disease": True,
+            "active_endocarditis": False, "critical_preoperative_state": True,
+            "recent_mi": True, "surgery_on_thoracic_aorta": True,
+        },
+    ],
+    "framingham_hard_chd": [
+        # `tests/test_framingham_hard_chd.py::TestCalculate::test_male_low_risk`,
+        # whose value the pre-migration file pinned against a hand-run copy of the
+        # model and whose band it pinned to `low`: the open bottom rung.
+        {
+            "age": 42, "sex": "male", "smoker": False, "total_cholesterol": 150,
+            "hdl_cholesterol": 65, "systolic_bp": 110, "bp_medication": False,
+        },
+        # The maximum corner of the accepted input box: the reported value is 100.0,
+        # so this sample exercises design §9.4's `saturation_risk` branch (the
+        # module's [0, 1] guard is present but never bites) alongside the standing
+        # `no_esc_anchor` warning.
+        {
+            "age": 20, "sex": "male", "smoker": True, "total_cholesterol": 500,
+            "hdl_cholesterol": 1, "systolic_bp": 180, "bp_medication": True,
+        },
+        # The patient whose raw value is 19.9957: reported 20.0, so round-then-band
+        # puts it on the `high` rung the pre-migration code denied it. A band move
+        # the contract suite sees through the invariants rather than only through
+        # the boundary probes.
+        {
+            "age": 20, "sex": "male", "smoker": True, "total_cholesterol": 410,
+            "hdl_cholesterol": 55, "systolic_bp": 175, "bp_medication": False,
+        },
+        # A mid-range patient just above the `high` floor, so the invariants also
+        # cover a response with no proximity clause and a value nowhere near the
+        # saturated corner. `framingham_hard_chd` cannot produce a null measure
+        # value - every input is required and the survival complement is defined
+        # for all of them - so no null-triggering sample is required.
+        {
+            "age": 20, "sex": "male", "smoker": True, "total_cholesterol": 365,
+            "hdl_cholesterol": 30, "systolic_bp": 200, "bp_medication": False,
+        },
+    ],
+    "qrisk3": [
+        # The 60-year male baseline input every pre-migration `TestInputModel` case
+        # was built from and `TestCalculate::test_male_low_risk_baseline` starts
+        # from: 11.48% on the ladder [5.0, 10.0] is `high`, and this is the call
+        # with the standing `no_esc_anchor` warning and nothing else.
+        {
+            "age": 60, "sex": "male", "bmi": 25.0, "cholesterol_hdl_ratio": 4.5,
+            "systolic_bp": 140, "systolic_bp_std": 9.0, "townsend_score": 0.0,
+            "smoking_status": "non_smoker", "ethnicity": "white",
+            "atrial_fibrillation": False, "atypical_antipsychotic": False,
+            "corticosteroids": False, "chronic_kidney_disease": False,
+            "erectile_dysfunction": False, "family_history_cvd": False,
+            "migraine": False, "rheumatoid_arthritis": False,
+            "severe_mental_illness": False, "systemic_lupus_erythematosus": False,
+            "treated_hypertension": False,
+        },
+        # `TestCalculate::test_male_high_risk_all_factors`: every risk factor on at
+        # the top of the input box, 99.87%, so this sample exercises design §9.4's
+        # `saturation_risk` branch next to the `no_esc_anchor` warning.
+        {
+            "age": 70, "sex": "male", "bmi": 32.0, "cholesterol_hdl_ratio": 6.0,
+            "systolic_bp": 160, "systolic_bp_std": 12.0, "townsend_score": 5.0,
+            "smoking_status": "heavy_smoker", "ethnicity": "pakistani",
+            "diabetes_status": "type2", "atrial_fibrillation": True,
+            "atypical_antipsychotic": False, "corticosteroids": False,
+            "chronic_kidney_disease": True, "erectile_dysfunction": True,
+            "family_history_cvd": True, "migraine": False,
+            "rheumatoid_arthritis": True, "severe_mental_illness": True,
+            "systemic_lupus_erythematosus": False, "treated_hypertension": True,
+        },
+        # The patient whose raw value is 4.9961: reported 5.0, so round-then-band
+        # puts it on the `moderate` rung the pre-migration code denied it. A band
+        # move the contract suite sees through the invariants.
+        {
+            "age": 40.1, "sex": "male", "bmi": 30.0, "cholesterol_hdl_ratio": 7.0,
+            "systolic_bp": 170, "systolic_bp_std": 9.0, "townsend_score": 0.0,
+            "smoking_status": "non_smoker", "ethnicity": "white",
+            "atrial_fibrillation": False, "atypical_antipsychotic": False,
+            "corticosteroids": False, "chronic_kidney_disease": False,
+            "erectile_dysfunction": False, "family_history_cvd": False,
+            "migraine": False, "rheumatoid_arthritis": False,
+            "severe_mental_illness": False, "systemic_lupus_erythematosus": False,
+            "treated_hypertension": False,
+        },
+        # The bottom corner of the input box, 0.29%: a second sex is not available
+        # here without changing nine other fields, but this is the other end of the
+        # model's range and a `low` band with no proximity clause.
+        # `qrisk3` cannot produce a null measure value - every predictor is required
+        # except `diabetes_status`, whose default is a clinical category rather than
+        # a selector - so no null-triggering sample is required.
+        {
+            "age": 40.0, "sex": "male", "bmi": 15.0, "cholesterol_hdl_ratio": 1.0,
+            "systolic_bp": 80, "systolic_bp_std": 0.0, "townsend_score": -15.0,
+            "smoking_status": "non_smoker", "ethnicity": "chinese",
+            "atrial_fibrillation": False, "atypical_antipsychotic": False,
+            "corticosteroids": False, "chronic_kidney_disease": False,
+            "erectile_dysfunction": False, "family_history_cvd": False,
+            "migraine": False, "rheumatoid_arthritis": False,
+            "severe_mental_illness": False, "systemic_lupus_erythematosus": False,
+            "treated_hypertension": False,
         },
     ],
 }

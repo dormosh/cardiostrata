@@ -5,7 +5,27 @@ a patient's 10-year risk of developing cardiovascular disease. It is widely
 used in UK primary care to support decisions about risk reduction, including
 lifestyle advice and statin therapy.
 
+One measure is returned: `cvd_risk_10y`, the 10-year risk of cardiovascular disease
+in percent at 2 dp, banded `low` / `moderate` / `high` against the 5% and 10%
+thresholds the score is used with. QRISK3 has no ESC anchor — the audit records
+episode `—` and NICE as the recommending body — so `Guideline.episode` is null,
+`primary_publication` carries the BMJ 2017 development paper, and every result
+emits a `no_esc_anchor` warning (design §16 step 4).
+
+The module keeps its `max(0.0, min(100.0, risk_pct))` guard untouched, but the
+guard is inert for every input the model accepts: `1 - S ** exp(a)` with `0 < S < 1`
+and `exp(a) > 0` is confined to `(0, 100)`, so it can never change a number. Design
+§9.4 triggers the disclosure on the value rather than on the presence of a clamp,
+so a reported value at or above 95% is named by a `saturation_risk` warning, and
+`result_clamped` would appear only on the branch where the guard actually bites —
+which the migration sweep found in 0 of 576,000 grid rows.
+
 Based on the implementation provided by https://github.com/emilyherrett/qrisk_cprd_gold/
+
+Reference:
+    - Hippisley-Cox J, Coupland C, Brindle P. Development and validation of QRISK3
+      risk prediction algorithms to estimate future risk of cardiovascular disease:
+      prospective cohort study. BMJ 2017;357:j2099. PMID 28637794.
 """
 
 import math
@@ -13,7 +33,14 @@ from typing import Any, Annotated, Dict, Literal
 
 from pydantic import BeforeValidator, Field
 
-from cardioriskmcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
+from cardioriskmcp.core.base import (
+    BaseCalculator,
+    CalculatorInput,
+    Computation,
+    normalize_sex,
+)
+from cardioriskmcp.core.declaration import Band, BandLadder, MeasureSpec
+from cardioriskmcp.core.envelope import Guideline, Warning
 
 
 # =========================================================
@@ -376,6 +403,94 @@ class QRISK3Input(CalculatorInput):
 # QRISK3 CALCULATOR
 # =========================================================
 
+# Appendix A fixes the key (`cvd_risk_10y`), the horizon (`10y`), the 2 dp
+# precision and the ladder `low`/None - `moderate`/5.0 - `high`/10.0. Both floors
+# are inclusive, matching the deleted `_get_risk_level` (`>= 5.0`, `>= 10.0`), so
+# neither needed restating on the grid (design §6.3).
+CVD_RISK_10Y = MeasureSpec(
+    key="cvd_risk_10y",
+    label="10-year risk of cardiovascular disease",
+    unit="percent",
+    direction="higher_is_worse",
+    horizon="10y",
+    outcome="cardiovascular_disease",
+    precision=2,
+    bands=BandLadder(
+        bands=[
+            Band(slug="low", at_least=None),
+            Band(slug="moderate", at_least=5.0),
+            Band(slug="high", at_least=10.0),
+        ]
+    ),
+)
+
+
+# Design §9.4's shared saturation threshold.
+_SATURATION_WARNING_PCT = 95.0
+
+
+def _no_esc_anchor_warning() -> Warning:
+    """Say out loud that this score has no ESC anchor (design §16 step 4).
+
+    The 5% / 10% thresholds are NICE's treatment thresholds, not ESC-published
+    cut-offs, and no corpus node defines QRISK3 — so the envelope's only source is
+    the primary publication, and a caller reading `band_thresholds: [5.0, 10.0]`
+    is owed that fact.
+    """
+    return Warning(
+        code="no_esc_anchor",
+        message=(
+            "qrisk3 has no ESC guideline anchor: guideline.episode is null and "
+            "guideline.primary_publication carries Hippisley-Cox 2017 (BMJ "
+            "357:j2099). The 5% / 10% band thresholds are NICE treatment "
+            "thresholds for UK primary care, not ESC risk categories; the ESC "
+            "equivalent for this population is the SCORE2 family."
+        ),
+    )
+
+
+def _saturation_disclosures(reported_value: float, clamp_bit: bool) -> list[Warning]:
+    """The §9.4 disclosure for a saturated value, or none below the threshold.
+
+    Two branches, never both for the same key: `result_clamped` where the module's
+    `[0, 100]` guard changed the number, `saturation_risk` where it did not. The
+    trigger is the value the caller is shown, not the presence of a `min`/`max` in
+    the source. For this proportional-hazards form only the second branch is
+    reachable — `1 - S ** exp(a)` with `0 < S < 1` never leaves `(0, 100)` — and
+    `TestClampIsInert` pins both ends of that claim.
+    """
+    if reported_value < _SATURATION_WARNING_PCT:
+        return []
+    if clamp_bit:
+        return [
+            Warning(
+                code="result_clamped",
+                message=(
+                    f"{CVD_RISK_10Y.key}: the model returned a risk outside "
+                    "[0, 100] and the module's guard clamped it to the nearest bound. "
+                    "The reported value is the clamp, not a measurement: the "
+                    "proportional-hazards equation saturates at or above 95% for "
+                    "input combinations outside the range the model was fitted to. "
+                    "Do not read it as a treatment decision threshold."
+                ),
+            )
+        ]
+    return [
+        Warning(
+            code="saturation_risk",
+            message=(
+                f"{CVD_RISK_10Y.key}: predicted risk is at or above "
+                f"{_SATURATION_WARNING_PCT:g}%. The module's [0, 100] guard did not "
+                "change this number, but `1 - S ** exp(a)` saturates as the linear "
+                "predictor grows, so a value this high marks an input combination "
+                "outside the range the model was fitted to rather than a measurable "
+                "difference from a patient at 90%. Do not read it as a treatment "
+                "decision threshold."
+            ),
+        )
+    ]
+
+
 class QRISK3Calculator(BaseCalculator[QRISK3Input]):
     """QRISK3 cardiovascular disease risk calculator.
 
@@ -384,8 +499,23 @@ class QRISK3Calculator(BaseCalculator[QRISK3Input]):
     already with established cardiovascular disease or diabetes-related
     organ damage.
 
-    Returns risk as a percentage and probability.
+    The result is one measure, `cvd_risk_10y`, in percent.
     """
+
+    # Audit §3: episode `—`, definition ❓ QRISK3, bands ❓ NICE, recommendation
+    # ❓ no ESC anchor. Design §16 step 4 therefore leaves `episode`, `definition`,
+    # `bands` and `recommendation` null and puts the development paper in
+    # `primary_publication`; the `no_esc_anchor` warning says so on every result.
+    guideline = Guideline(
+        primary_publication=(
+            "Hippisley-Cox J, Coupland C, Brindle P. Development and validation of "
+            "QRISK3 risk prediction algorithms to estimate future risk of "
+            "cardiovascular disease: prospective cohort study. BMJ 2017;357:j2099. "
+            "PMID 28637794."
+        ),
+    )
+    measures = (CVD_RISK_10Y,)
+    headline = "cvd_risk_10y"
 
     @property
     def name(self) -> str:
@@ -396,35 +526,46 @@ class QRISK3Calculator(BaseCalculator[QRISK3Input]):
         return (
             "QRISK3 estimates 10-year cardiovascular disease risk per UK NICE guidelines. "
             "Valid for ages 40-84. Uses sex, age, BMI, cholesterol ratio, blood pressure, "
-            "smoking status, ethnicity, and clinical conditions. Returns risk as a percentage "
-            "and probability."
+            "smoking status, ethnicity, and clinical conditions. The result is one measure, "
+            "cvd_risk_10y, in percent, banded low (<5%) / moderate (5-10%) / high (>=10%)."
         )
 
     @property
-    def score_unit(self) -> ScoreType:
+    def score_unit(self) -> Literal["points", "percentage"]:
         return "percentage"
 
     def get_input_model(self) -> type[QRISK3Input]:
         return QRISK3Input
 
-    def _calculate_from_validated(
-        self, validated_input: QRISK3Input
-    ) -> CalculatorResult:
-        """Compute the QRISK3 risk from validated input."""
+    def _compute(self, validated_input: QRISK3Input) -> Computation:
+        """Compute the QRISK3 risk from validated input.
+
+        The arithmetic is untouched by the migration: the same fractional polynomial
+        transforms, the same centring, the same three groups of terms and the same
+        `100.0 * (1 - survivor_10 ** exp(a))`. What leaves is the
+        `round(risk_pct, 2)` and the `_get_risk_level` branch, because the base
+        rounds to the declared 2 dp precision and bands the rounded value (design
+        §10.1, §6.3.1). The guard's result is compared to the value before it so the
+        §9.4 disclosure can say whether the clamp bit.
+        """
         sex = validated_input.sex
         coeffs = _QRISK3_COEFFICIENTS[sex]
         survivor_10 = _FEMALE_SURVIVOR_10 if sex == "female" else _MALE_SURVIVOR_10
 
         a = self._compute_linear_predictor(validated_input, coeffs)
         risk_pct = 100.0 * (1 - math.pow(survivor_10, math.exp(a)))
-        risk_pct = max(0.0, min(100.0, risk_pct))
+        clamped_pct = max(0.0, min(100.0, risk_pct))
+        clamp_bit = clamped_pct != risk_pct
+        risk_pct = clamped_pct
 
-        risk_level = self._get_risk_level(risk_pct, validated_input=validated_input)
-
-        return CalculatorResult(
-            score=round(risk_pct, 2),
-            score_type=self.score_unit,
-            risk_level=risk_level,
+        return Computation(
+            values={"cvd_risk_10y": risk_pct},
+            warnings=[
+                _no_esc_anchor_warning(),
+                *_saturation_disclosures(
+                    round(risk_pct, CVD_RISK_10Y.precision), clamp_bit
+                ),
+            ],
         )
 
     @staticmethod
@@ -526,18 +667,6 @@ class QRISK3Calculator(BaseCalculator[QRISK3Input]):
         a += age_2_c * _interaction_sum(int_age2, booleans, smoking_key, continuous_vars)
 
         return a
-
-    def _get_risk_level(self, score: float, *, validated_input: QRISK3Input | None = None) -> str:
-        """Determine risk level based on QRISK3 risk percentage.
-
-        Uses NICE guideline thresholds for cardiovascular disease risk.
-        """
-        if score >= 10.0:
-            return "high"
-        elif score >= 5.0:
-            return "moderate"
-        else:
-            return "low"
 
 
 def _interaction_sum(

@@ -1,6 +1,22 @@
 """Framingham Risk Score (Hard Coronary Heart Disease) calculator implementation.
 
 Uses the direct log-linear regression formula with β coefficients.
+
+One measure is returned: `hard_chd_risk_10y`, the 10-year risk of a hard coronary
+heart disease event in percent at 2 dp, banded `low` / `moderate` / `high` against
+the 10% and 20% thresholds the score has always been read against. Those thresholds
+have no ESC corpus node — the audit records no ESC anchor for this score — so the
+`Guideline` carries `episode: null` plus the primary publication and every result
+emits a `no_esc_anchor` warning (design §16 step 4).
+
+The module keeps its `max(0.0, min(1.0, risk_probability))` guard untouched, but the
+guard is inert for every input the model accepts: `1 - S ** exp(L)` with `0 < S < 1`
+and `exp(L) > 0` is confined to `(0, 1]`, so it can never change a number. Design
+§9.4 triggers the disclosure on the value rather than on the presence of a clamp,
+so a reported value at or above 95% is named by a `saturation_risk` warning, and
+`result_clamped` would appear only on the branch where the guard actually bites —
+which the migration sweep found in 0 of 302,400 accepted inputs.
+
 Reference: D'Agostino et al. Circulation 2008;117:743-753
 """
 
@@ -9,7 +25,14 @@ from typing import Any, Dict, Literal, Annotated
 
 from pydantic import Field, BeforeValidator
 
-from cardioriskmcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
+from cardioriskmcp.core.base import (
+    BaseCalculator,
+    CalculatorInput,
+    Computation,
+    normalize_sex,
+)
+from cardioriskmcp.core.declaration import Band, BandLadder, MeasureSpec
+from cardioriskmcp.core.envelope import Guideline, Warning
 
 
 # =========================================================
@@ -93,12 +116,121 @@ class FraminghamHardCHDInput(CalculatorInput):
 # FRAMINGHAM HARD CHD CALCULATOR
 # =========================================================
 
+# Appendix A fixes the key (`hard_chd_risk_10y`), the horizon (`10y`), the 2 dp
+# precision and the ladder `low`/None - `moderate`/10.0 - `high`/20.0. Both floors
+# are inclusive, which is what the deleted `_get_risk_level` already did (`>= 10.0`,
+# `>= 20.0`), so no floor needed restating on the grid (design §6.3).
+HARD_CHD_RISK_10Y = MeasureSpec(
+    key="hard_chd_risk_10y",
+    label="10-year risk of hard coronary heart disease",
+    unit="percent",
+    direction="higher_is_worse",
+    horizon="10y",
+    outcome="hard_coronary_heart_disease",
+    precision=2,
+    bands=BandLadder(
+        bands=[
+            Band(slug="low", at_least=None),
+            Band(slug="moderate", at_least=10.0),
+            Band(slug="high", at_least=20.0),
+        ]
+    ),
+)
+
+
+# Design §9.4's shared saturation threshold: a survival-complement estimate at or
+# above this value marks an input combination outside the range the model was
+# fitted to, not a measurable difference from a lower-risk patient.
+_SATURATION_WARNING_PCT = 95.0
+
+
+def _no_esc_anchor_warning() -> Warning:
+    """Say out loud that this score has no ESC anchor (design §16 step 4).
+
+    `guideline.episode` is null, so the only source the envelope carries is the
+    publication. The warning names where the band ladder comes from instead, since
+    a caller reading `band_thresholds: [10.0, 20.0]` is owed the fact that no ESC
+    corpus table states them.
+    """
+    return Warning(
+        code="no_esc_anchor",
+        message=(
+            "framingham_hard_chd has no ESC guideline anchor: guideline.episode is "
+            "null and guideline.primary_publication carries D'Agostino 2008. The "
+            "10% / 20% band thresholds are the NCEP ATP III 10-year categories, not "
+            "ESC-published cut-offs, and the score is superseded in Europe by the "
+            "SCORE2 family."
+        ),
+    )
+
+
+def _saturation_disclosures(reported_value: float, clamp_bit: bool) -> list[Warning]:
+    """The §9.4 disclosure for a saturated value, or none below the threshold.
+
+    Two branches, never both for the same key: `result_clamped` where the module's
+    `[0, 1]` guard changed the number, `saturation_risk` where it did not. The
+    trigger is the value the caller is shown, not the presence of a `min`/`max` in
+    the source — the concern is a saturated equation being reported as a plain
+    measurement. For this model only the second branch is reachable: `1 - S ** exp(L)`
+    with `0 < S < 1` never leaves `(0, 1]`, which the migration sweep confirms over
+    every accepted input, and `TestClampIsInert` pins it.
+    """
+    if reported_value < _SATURATION_WARNING_PCT:
+        return []
+    if clamp_bit:
+        return [
+            Warning(
+                code="result_clamped",
+                message=(
+                    f"{HARD_CHD_RISK_10Y.key}: the model returned a probability "
+                    "outside [0, 1] and the module's guard clamped it to the nearest "
+                    "bound. The reported value is the clamp, not a measurement: the "
+                    "log-linear equation saturates at or above 95% for input "
+                    "combinations outside the range the model was fitted to. Do not "
+                    "read it as a treatment decision threshold."
+                ),
+            )
+        ]
+    return [
+        Warning(
+            code="saturation_risk",
+            message=(
+                f"{HARD_CHD_RISK_10Y.key}: predicted risk is at or above "
+                f"{_SATURATION_WARNING_PCT:g}%. The module's [0, 1] guard did not "
+                "change this number, but `1 - S ** exp(L)` saturates as the linear "
+                "predictor grows, so a value this high marks an input combination "
+                "outside the range the model was fitted to rather than a measurable "
+                "difference from a patient at 90%. Do not read it as a treatment "
+                "decision threshold."
+            ),
+        )
+    ]
+
+
 class FraminghamHardCHDCalculator(BaseCalculator[FraminghamHardCHDInput]):
     """Framingham Risk Score for hard coronary heart disease.
 
     Uses the direct log-linear regression formula with β coefficients
-    to estimate 10-year risk of hard coronary heart disease events.
+    to estimate 10-year risk of hard coronary heart disease events, returned
+    as one measure banded against the 10% and 20% thresholds.
     """
+
+    # No ESC corpus episode defines this score or its cut-offs (audit §3: episode
+    # `—`, definition/band/recommendation all ❓). Design §16 step 4 therefore puts
+    # the primary publication here and leaves `episode`, `definition`, `bands` and
+    # `recommendation` null; every result carries a `no_esc_anchor` warning saying
+    # so. The 10% / 20% thresholds are the NCEP ATP III categories the deleted
+    # `_get_risk_level` docstring cites, and they are named in that warning rather
+    # than cited to a node that does not exist.
+    guideline = Guideline(
+        primary_publication=(
+            "D'Agostino RB Sr, Vasan RS, Pencina MJ, et al. General cardiovascular "
+            "risk profile for use in primary care: the Framingham Heart Study. "
+            "Circulation 2008;117:743-753."
+        ),
+    )
+    measures = (HARD_CHD_RISK_10Y,)
+    headline = "hard_chd_risk_10y"
 
     @property
     def name(self) -> str:
@@ -108,20 +240,29 @@ class FraminghamHardCHDCalculator(BaseCalculator[FraminghamHardCHDInput]):
     def description(self) -> str:
         return (
             "Framingham Risk Score calculates the 10-year risk of hard coronary heart disease "
-            "using a log-linear regression model. Validated for ages 20-79."
+            "using a log-linear regression model. Validated for ages 20-79. The result is one "
+            "measure, hard_chd_risk_10y, banded low (<10%) / moderate (10-20%) / high (>=20%)."
         )
 
     @property
-    def score_unit(self) -> ScoreType:
+    def score_unit(self) -> Literal["points", "percentage"]:
         return "percentage"
 
     def get_input_model(self) -> type[FraminghamHardCHDInput]:
         return FraminghamHardCHDInput
 
-    def _calculate_from_validated(
-        self, validated_input: FraminghamHardCHDInput
-    ) -> CalculatorResult:
-        """Compute the Framingham Hard CHD 10-year risk from validated input."""
+    def _compute(self, validated_input: FraminghamHardCHDInput) -> Computation:
+        """Compute the Framingham Hard CHD 10-year risk from validated input.
+
+        The arithmetic is untouched by the migration: the same coefficient table,
+        the same age-capped `ln(Age) x Smoker` interaction, the same male-only
+        `ln(Age)^2` term, the same `1 - baseline_survival ** exp(L)` and the same
+        `max(0.0, min(1.0, risk_probability))` guard. What leaves is the
+        `round(risk_percent, 2)` and the `_get_risk_level` branch, because the base
+        rounds to the declared 2 dp precision and bands the rounded value (design
+        §10.1, §6.3.1). The guard's result is compared to the value before it so the
+        §9.4 disclosure can say whether the clamp bit.
+        """
         sex = validated_input.sex
         c = _FRAMINGHAM_COEFFICIENTS[sex]
 
@@ -165,29 +306,17 @@ class FraminghamHardCHDCalculator(BaseCalculator[FraminghamHardCHDInput]):
         risk_probability = 1.0 - baseline_survival ** math.exp(L)
 
         # Clamp to [0, 1] to guard against numerical edge cases
-        risk_probability = max(0.0, min(1.0, risk_probability))
+        clamped_probability = max(0.0, min(1.0, risk_probability))
+        clamp_bit = clamped_probability != risk_probability
+        risk_probability = clamped_probability
         risk_percent = risk_probability * 100.0
 
-        # Determine risk level
-        risk_level = self._get_risk_level(risk_percent, validated_input=validated_input)
-
-        return CalculatorResult(
-            score=round(risk_percent, 2),
-            score_type=self.score_unit,
-            risk_level=risk_level,
+        return Computation(
+            values={"hard_chd_risk_10y": risk_percent},
+            warnings=[
+                _no_esc_anchor_warning(),
+                *_saturation_disclosures(
+                    round(risk_percent, HARD_CHD_RISK_10Y.precision), clamp_bit
+                ),
+            ],
         )
-
-    def _get_risk_level(self, score: float, *, validated_input: FraminghamHardCHDInput | None = None) -> str:
-        """Determine risk level based on Framingham 10-year hard CHD risk percentage inaccordance with the NCEP ATP III guidelines.
-
-        Thresholds:
-            - Low: < 10%
-            - Moderate: 10-20%
-            - High: >= 20%
-        """
-        if score >= 20.0:
-            return "high"
-        elif score >= 10.0:
-            return "moderate"
-        else:
-            return "low"

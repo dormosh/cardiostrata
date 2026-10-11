@@ -1,216 +1,397 @@
-from pydantic import ValidationError
+"""Tests for EuroSCORE II, migrated to the standard result envelope.
+
+Every expected number carries over verbatim from the pre-migration file (design
+§17.1): `result.score == 0.8` becomes `assert_value(result, KEY, 0.8)`, and
+`result.risk_level == "low"` becomes `assert_band(result, KEY, "low", [4.0, 8.01])`,
+which pins the ladder that produced the band as well as the band.
+
+The grid-boundary tests come first because this calculator is the corpus's
+reference case for design §6.3: the guideline says high is **>8%**, the measure is
+reported at 2 dp, so the `high` rung is declared `at_least=8.01` and a value of
+exactly 8.0 stays `moderate`. It is also the one calculator whose band assignment
+moves DOWNWARD under round-then-band (design §6.3.1): the deleted
+`_get_risk_level` compared the unrounded value to `> 8`, so a raw 8.0037 printed
+`8.0` and claimed `high` — a payload contradicting its own threshold list.
+`TestGridBoundary` pins both directions on real patients found in the input space,
+and the migration commit body records the sweep count.
+
+`gender` stays the input field name: the rename to `sex` is Task 28.
+"""
+
 import pytest
-from cardioriskmcp.calculators.euroscore_ii import EuroscoreIICalculator, EuroscoreIIInput
+from pydantic import ValidationError
+
+from cardioriskmcp.calculators.euroscore_ii import (
+    IN_HOSPITAL_MORTALITY_PCT,
+    EuroscoreIICalculator,
+    EuroscoreIIInput,
+)
+from cardioriskmcp.core.envelope import RiskResult
+from cardioriskmcp.core.resolution import resolve_band
+from tests.helpers.envelope import (
+    assert_band,
+    assert_headline,
+    assert_value,
+    get_measure,
+)
+
+KEY = "in_hospital_mortality_pct"
+THRESHOLDS = [4.0, 8.01]
 
 
-def test_euroscore_ii_calculation():
-    """Test case 1: Low risk patient."""
-    calculator = EuroscoreIICalculator()
+# ── Patients sitting on the two ladder edges ────────────────────────────────
+# Found by scanning the input space for the four grid points around the floors;
+# the raw (unrounded) value is recorded in each comment because the difference
+# between the old band and the new one is decided by it.
 
-    input_data = {
-        "age": 65,
-        "gender": "female",
-        "renal_dysfunction": "cc_gt_85",
-        "extracardiac_arteriopathy": False,
-        "poor_mobility": False,
-        "previous_cardiac_surgery": False,
-        "chronic_lung_disease": False,
-        "active_endocarditis": False,
-        "critical_preoperative_state": False,
-        "iddm": False,
-        "nyha_class": 2,
-        "ccs_class_4": False,
-        "lv_function": "good",
-        "recent_mi": False,
-        "pulmonary_hypertension": "none",
-        "urgency_of_procedure": "elective",
-        "weight_of_procedure": "isolated_non_cabg",
-        "surgery_on_thoracic_aorta": False,
-    }
+# raw 8.003717848849288 -> reported 8.0. Pre-migration this patient printed 8.0
+# with `risk_level: "high"`, because the old comparison was against the unrounded
+# value. Under round-then-band it is `moderate`: the correction design §6.3.1.
+ON_RAW_HIGH_EDGE = {
+    "age": 40, "gender": "male", "nyha_class": 1, "renal_dysfunction": "cc_gt_85",
+    "lv_function": "good", "pulmonary_hypertension": "none",
+    "urgency_of_procedure": "urgent", "weight_of_procedure": "three_or_more",
+    "ccs_class_4": True, "iddm": False, "extracardiac_arteriopathy": True,
+    "poor_mobility": False, "previous_cardiac_surgery": False,
+    "chronic_lung_disease": False, "active_endocarditis": False,
+    "critical_preoperative_state": False, "recent_mi": True,
+    "surgery_on_thoracic_aorta": True,
+}
 
-    result = calculator.calculate(input_data)
+# raw 8.013839144865743 -> reported 8.01, the first reachable grid point that is
+# high under the guideline's ">8%".
+ON_HIGH_FLOOR = {
+    "age": 40, "gender": "male", "nyha_class": 1, "renal_dysfunction": "cc_gt_85",
+    "lv_function": "good", "pulmonary_hypertension": "none",
+    "urgency_of_procedure": "elective", "weight_of_procedure": "two_major",
+    "ccs_class_4": True, "iddm": False, "extracardiac_arteriopathy": False,
+    "poor_mobility": False, "previous_cardiac_surgery": False,
+    "chronic_lung_disease": True, "active_endocarditis": False,
+    "critical_preoperative_state": True, "recent_mi": True,
+    "surgery_on_thoracic_aorta": True,
+}
 
-    # Expected risk_percent is ~0.80 (no renal factor with cc_gt_85 default)
-    assert result.score == 0.8
-    assert result.risk_level == "low"
+# raw 3.997556671966497 -> reported 4.0, so the `moderate` floor is reached even
+# though the unrounded value was below it. The opposite move to the one above.
+ON_RAW_MODERATE_EDGE = {
+    "age": 40, "gender": "male", "nyha_class": 1, "renal_dysfunction": "cc_gt_85",
+    "lv_function": "good", "pulmonary_hypertension": "none",
+    "urgency_of_procedure": "urgent", "weight_of_procedure": "two_major",
+    "ccs_class_4": False, "iddm": True, "extracardiac_arteriopathy": False,
+    "poor_mobility": True, "previous_cardiac_surgery": False,
+    "chronic_lung_disease": False, "active_endocarditis": False,
+    "critical_preoperative_state": False, "recent_mi": False,
+    "surgery_on_thoracic_aorta": True,
+}
 
-
-def test_euroscore_ii_high_risk():
-    """Test case 2: High risk patient with many risk factors."""
-    calculator = EuroscoreIICalculator()
-
-    input_data = {
-        "age": 80,
-        "gender": "male",
-        "renal_dysfunction": "dialysis",
-        "extracardiac_arteriopathy": True,
-        "poor_mobility": True,
-        "previous_cardiac_surgery": True,
-        "chronic_lung_disease": True,
-        "active_endocarditis": True,
-        "critical_preoperative_state": True,
-        "iddm": True,
-        "nyha_class": 4,
-        "ccs_class_4": True,
-        "lv_function": "very_poor",
-        "recent_mi": True,
-        "pulmonary_hypertension": "severe",
-        "urgency_of_procedure": "salvage",
-        "weight_of_procedure": "three_or_more",
-        "surgery_on_thoracic_aorta": True,
-    }
-
-    result = calculator.calculate(input_data)
-    assert result.score > 10.0
-    assert result.risk_level == "high"
+# raw 3.99401017871981 -> reported 3.99, the grid point below the `moderate` floor.
+BELOW_MODERATE_FLOOR = {
+    "age": 40, "gender": "male", "nyha_class": 1, "renal_dysfunction": "cc_gt_85",
+    "lv_function": "good", "pulmonary_hypertension": "none",
+    "urgency_of_procedure": "elective", "weight_of_procedure": "two_major",
+    "ccs_class_4": True, "iddm": False, "extracardiac_arteriopathy": True,
+    "poor_mobility": False, "previous_cardiac_surgery": False,
+    "chronic_lung_disease": False, "active_endocarditis": False,
+    "critical_preoperative_state": False, "recent_mi": True,
+    "surgery_on_thoracic_aorta": True,
+}
 
 
-def test_euroscore_ii_validation_errors():
-    """Test case 3: Input validation rejects invalid values."""
-    calculator = EuroscoreIICalculator()
-
-    # Invalid age
-    with pytest.raises(ValidationError):
-        calculator.calculate({"age": -1, "gender": "male"})
-
-    # Invalid gender
-    with pytest.raises(ValidationError):
-        calculator.calculate({"age": 50, "gender": "unknown"})
-
-    # Invalid nyha_class
-    with pytest.raises(ValidationError):
-        calculator.calculate({"age": 50, "gender": "male", "nyha_class": 5})
+@pytest.fixture
+def calculator():
+    return EuroscoreIICalculator()
 
 
-def test_euroscore_ii_moderate_risk():
-    """Test case 4: Moderate risk patient."""
-    calculator = EuroscoreIICalculator()
+class TestGridBoundary:
+    """The precision-grid convention of design §6.3, on this calculator's own ladder.
 
-    input_data = {
-        "age": 72,
-        "gender": "male",
-        "renal_dysfunction": "cc_gt_85",
-        "extracardiac_arteriopathy": True,
-        "poor_mobility": False,
-        "previous_cardiac_surgery": False,
-        "chronic_lung_disease": True,
-        "active_endocarditis": False,
-        "critical_preoperative_state": False,
-        "iddm": True,
-        "nyha_class": 2,
-        "ccs_class_4": False,
-        "lv_function": "moderate",
-        "recent_mi": False,
-        "pulmonary_hypertension": "none",
-        "urgency_of_procedure": "elective",
-        "weight_of_procedure": "two_major",
-        "surgery_on_thoracic_aorta": False,
-    }
+    `8.0 -> moderate` and `8.01 -> high` are the pair the plan names; the other two
+    pins are the same rule at the `moderate` floor.
+    """
 
-    result = calculator.calculate(input_data)
-    assert 5.0 <= result.score < 10.0
-    assert result.risk_level == "moderate"
+    def test_a_value_of_exactly_8_0_is_moderate(self, calculator):
+        result = calculator.calculate(ON_RAW_HIGH_EDGE)
+        assert_value(result, KEY, 8.0)
+        assert_band(result, KEY, "moderate", THRESHOLDS)
 
+    def test_a_value_of_8_01_is_high(self, calculator):
+        result = calculator.calculate(ON_HIGH_FLOOR)
+        assert_value(result, KEY, 8.01)
+        assert_band(result, KEY, "high", THRESHOLDS)
 
-def test_euroscore_ii_age_under_60():
-    """Test that patients under 60 have zero age factor."""
-    calculator = EuroscoreIICalculator()
+    def test_a_value_of_exactly_4_0_is_moderate(self, calculator):
+        result = calculator.calculate(ON_RAW_MODERATE_EDGE)
+        assert_value(result, KEY, 4.0)
+        assert_band(result, KEY, "moderate", THRESHOLDS)
 
-    input_data = {
-        "age": 40,
-        "gender": "male",
-        "nyha_class": 1,
-        "ccs_class_4": False,
-        "iddm": False,
-        "extracardiac_arteriopathy": False,
-        "poor_mobility": False,
-        "previous_cardiac_surgery": False,
-        "chronic_lung_disease": False,
-        "active_endocarditis": False,
-        "critical_preoperative_state": False,
-        "recent_mi": False,
-        "surgery_on_thoracic_aorta": False,
-    }
+    def test_a_value_of_3_99_is_low(self, calculator):
+        result = calculator.calculate(BELOW_MODERATE_FLOOR)
+        assert_value(result, KEY, 3.99)
+        assert_band(result, KEY, "low", THRESHOLDS)
 
-    result = calculator.calculate(input_data)
-    # Very low risk since only age=40, male, nyha=1 (all reference values)
-    assert result.risk_level == "low"
+    def test_the_declared_ladder_bands_the_grid_points_around_both_floors(self):
+        """The same rule read off the declaration, without a patient in the way."""
+        ladder = IN_HOSPITAL_MORTALITY_PCT.bands
+        expected = {
+            3.99: "low", 4.0: "moderate", 4.01: "moderate",
+            8.0: "moderate", 8.01: "high", 8.02: "high",
+        }
+        for value, band in expected.items():
+            assert resolve_band(value, ladder)[0] == band
+
+    def test_the_high_floor_is_the_grid_point_above_the_guideline_bound(self):
+        """`>8%` on a 2 dp grid is `at_least=8.01`, never `8.0` (design §6.3)."""
+        floors = {band.slug: band.at_least for band in IN_HOSPITAL_MORTALITY_PCT.bands.bands}
+        assert floors == {"low": None, "moderate": 4.0, "high": 8.01}
+        assert IN_HOSPITAL_MORTALITY_PCT.precision == 2
 
 
-def test_euroscore_ii_string_normalization():
-    """Test that string fields are properly normalized."""
-    calculator = EuroscoreIICalculator()
+class TestLowRiskPatient:
+    """The pre-migration `test_euroscore_ii_calculation`, number and band verbatim."""
 
-    # Test with hyphenated and mixed-case values
-    input_data = {
-        "age": 65,
-        "gender": "Male",
-        "nyha_class": 2,
-        "ccs_class_4": False,
-        "iddm": False,
-        "extracardiac_arteriopathy": False,
-        "poor_mobility": False,
-        "previous_cardiac_surgery": False,
-        "chronic_lung_disease": False,
-        "active_endocarditis": False,
-        "critical_preoperative_state": False,
-        "recent_mi": False,
-        "surgery_on_thoracic_aorta": False,
-        "renal_dysfunction": "CC-GT-85",
-        "lv_function": "Good",
-        "pulmonary_hypertension": "None",
-        "urgency_of_procedure": "Elective",
-        "weight_of_procedure": "Isolated-Non-CABG",
-    }
+    def test_low_risk_patient(self, calculator):
+        input_data = {
+            "age": 65,
+            "gender": "female",
+            "renal_dysfunction": "cc_gt_85",
+            "extracardiac_arteriopathy": False,
+            "poor_mobility": False,
+            "previous_cardiac_surgery": False,
+            "chronic_lung_disease": False,
+            "active_endocarditis": False,
+            "critical_preoperative_state": False,
+            "iddm": False,
+            "nyha_class": 2,
+            "ccs_class_4": False,
+            "lv_function": "good",
+            "recent_mi": False,
+            "pulmonary_hypertension": "none",
+            "urgency_of_procedure": "elective",
+            "weight_of_procedure": "isolated_non_cabg",
+            "surgery_on_thoracic_aorta": False,
+        }
+        result = calculator.calculate(input_data)
+        # Expected risk_percent is ~0.80 (no renal factor with cc_gt_85 default)
+        assert_value(result, KEY, 0.8)
+        assert_band(result, KEY, "low", THRESHOLDS)
+        assert_headline(result, KEY)
 
-    result = calculator.calculate(input_data)
-    assert result.score > 0
-    assert result.risk_level == "low"
+
+class TestHighRiskPatient:
+    def test_high_risk_patient_with_many_risk_factors(self, calculator):
+        input_data = {
+            "age": 80,
+            "gender": "male",
+            "renal_dysfunction": "dialysis",
+            "extracardiac_arteriopathy": True,
+            "poor_mobility": True,
+            "previous_cardiac_surgery": True,
+            "chronic_lung_disease": True,
+            "active_endocarditis": True,
+            "critical_preoperative_state": True,
+            "iddm": True,
+            "nyha_class": 4,
+            "ccs_class_4": True,
+            "lv_function": "very_poor",
+            "recent_mi": True,
+            "pulmonary_hypertension": "severe",
+            "urgency_of_procedure": "salvage",
+            "weight_of_procedure": "three_or_more",
+            "surgery_on_thoracic_aorta": True,
+        }
+        result = calculator.calculate(input_data)
+        assert get_measure(result, KEY).value > 10.0
+        assert_band(result, KEY, "high", THRESHOLDS)
 
 
-def test_euroscore_ii_cc_gt_85_no_factor():
-    """Test that cc_gt_85 (normal renal function) adds no renal factor."""
-    calculator = EuroscoreIICalculator()
+class TestModerateRiskPatient:
+    def test_moderate_risk_patient(self, calculator):
+        input_data = {
+            "age": 72,
+            "gender": "male",
+            "renal_dysfunction": "cc_gt_85",
+            "extracardiac_arteriopathy": True,
+            "poor_mobility": False,
+            "previous_cardiac_surgery": False,
+            "chronic_lung_disease": True,
+            "active_endocarditis": False,
+            "critical_preoperative_state": False,
+            "iddm": True,
+            "nyha_class": 2,
+            "ccs_class_4": False,
+            "lv_function": "moderate",
+            "recent_mi": False,
+            "pulmonary_hypertension": "none",
+            "urgency_of_procedure": "elective",
+            "weight_of_procedure": "two_major",
+            "surgery_on_thoracic_aorta": False,
+        }
+        result = calculator.calculate(input_data)
+        assert 5.0 <= get_measure(result, KEY).value < 10.0
+        assert_band(result, KEY, "moderate", THRESHOLDS)
 
-    # Patient with cc_gt_85 (normal renal, no factor)
-    input_normal = {
-        "age": 50,
-        "gender": "male",
-        "nyha_class": 1,
-        "ccs_class_4": False,
-        "iddm": False,
-        "extracardiac_arteriopathy": False,
-        "poor_mobility": False,
-        "previous_cardiac_surgery": False,
-        "chronic_lung_disease": False,
-        "active_endocarditis": False,
-        "critical_preoperative_state": False,
-        "recent_mi": False,
-        "surgery_on_thoracic_aorta": False,
-        "renal_dysfunction": "cc_gt_85",
-    }
 
-    result_normal = calculator.calculate(input_normal)
+class TestAgeAndRenalTerms:
+    def test_patient_under_60_is_low(self, calculator):
+        """The pre-migration `test_euroscore_ii_age_under_60`."""
+        input_data = {
+            "age": 40,
+            "gender": "male",
+            "nyha_class": 1,
+            "ccs_class_4": False,
+            "iddm": False,
+            "extracardiac_arteriopathy": False,
+            "poor_mobility": False,
+            "previous_cardiac_surgery": False,
+            "chronic_lung_disease": False,
+            "active_endocarditis": False,
+            "critical_preoperative_state": False,
+            "recent_mi": False,
+            "surgery_on_thoracic_aorta": False,
+        }
+        result = calculator.calculate(input_data)
+        # Very low risk since only age=40, male, nyha=1 (all reference values)
+        assert_band(result, KEY, "low", THRESHOLDS)
 
-    # Patient with cc_51_85 (mild impairment, has factor 0.303553)
-    input_mild = {
-        "age": 50,
-        "gender": "male",
-        "nyha_class": 1,
-        "ccs_class_4": False,
-        "iddm": False,
-        "extracardiac_arteriopathy": False,
-        "poor_mobility": False,
-        "previous_cardiac_surgery": False,
-        "chronic_lung_disease": False,
-        "active_endocarditis": False,
-        "critical_preoperative_state": False,
-        "recent_mi": False,
-        "surgery_on_thoracic_aorta": False,
-        "renal_dysfunction": "cc_51_85",
-    }
+    def test_cc_51_85_scores_more_than_cc_gt_85(self, calculator):
+        """The pre-migration `test_euroscore_ii_cc_gt_85_no_factor`.
 
-    result_mild = calculator.calculate(input_mild)
+        cc_gt_85 is the reference category and adds no renal factor, so the mild
+        patient must come out higher. The comparison is on the reported value.
+        """
+        base = {
+            "age": 50,
+            "gender": "male",
+            "nyha_class": 1,
+            "ccs_class_4": False,
+            "iddm": False,
+            "extracardiac_arteriopathy": False,
+            "poor_mobility": False,
+            "previous_cardiac_surgery": False,
+            "chronic_lung_disease": False,
+            "active_endocarditis": False,
+            "critical_preoperative_state": False,
+            "recent_mi": False,
+            "surgery_on_thoracic_aorta": False,
+        }
+        result_normal = calculator.calculate({**base, "renal_dysfunction": "cc_gt_85"})
+        result_mild = calculator.calculate({**base, "renal_dysfunction": "cc_51_85"})
+        assert get_measure(result_mild, KEY).value > get_measure(result_normal, KEY).value
 
-    # cc_51_85 should produce higher risk than cc_gt_85
-    assert result_mild.score > result_normal.score
+
+class TestStringNormalization:
+    def test_hyphenated_and_mixed_case_values_are_accepted(self, calculator):
+        input_data = {
+            "age": 65,
+            "gender": "Male",
+            "nyha_class": 2,
+            "ccs_class_4": False,
+            "iddm": False,
+            "extracardiac_arteriopathy": False,
+            "poor_mobility": False,
+            "previous_cardiac_surgery": False,
+            "chronic_lung_disease": False,
+            "active_endocarditis": False,
+            "critical_preoperative_state": False,
+            "recent_mi": False,
+            "surgery_on_thoracic_aorta": False,
+            "renal_dysfunction": "CC-GT-85",
+            "lv_function": "Good",
+            "pulmonary_hypertension": "None",
+            "urgency_of_procedure": "Elective",
+            "weight_of_procedure": "Isolated-Non-CABG",
+        }
+        result = calculator.calculate(input_data)
+        assert get_measure(result, KEY).value > 0
+        assert_band(result, KEY, "low", THRESHOLDS)
+
+
+class TestValidationErrors:
+    def test_invalid_inputs_raise_validation_error(self, calculator):
+        """The pre-migration `test_euroscore_ii_validation_errors`, unchanged."""
+        with pytest.raises(ValidationError):
+            calculator.calculate({"age": -1, "gender": "male"})
+        with pytest.raises(ValidationError):
+            calculator.calculate({"age": 50, "gender": "unknown"})
+        with pytest.raises(ValidationError):
+            calculator.calculate({"age": 50, "gender": "male", "nyha_class": 5})
+
+
+class TestMeasureDeclaration:
+    def test_measure_identity_matches_appendix_a(self):
+        spec = IN_HOSPITAL_MORTALITY_PCT
+        assert spec.key == KEY
+        assert spec.unit == "percent"
+        assert spec.direction == "higher_is_worse"
+        assert spec.horizon == "in_hospital"
+        assert spec.precision == 2
+
+    def test_one_measure_is_declared_and_it_is_the_headline(self, calculator):
+        assert len(calculator.measures) == 1
+        assert calculator.headline == KEY
+
+    def test_the_measure_declares_no_actions(self):
+        """Design §7: no action is attached without a source node, and Task 29 runs
+        that pass. The <4% surgical-risk threshold in `ehaf194-ILT4` is a band floor
+        here, not a declared action."""
+        assert IN_HOSPITAL_MORTALITY_PCT.actions is None
+
+    def test_the_measure_cannot_return_null(self):
+        """Every input is either required or defaulted, and the logistic function is
+        defined for every linear predictor, so no call can produce a null value."""
+        assert IN_HOSPITAL_MORTALITY_PCT.null_reason is None
+
+
+class TestEnvelopeShape:
+    def test_result_is_a_risk_result_with_one_measure(self, calculator):
+        result = calculator.calculate(ON_HIGH_FLOOR)
+        assert isinstance(result, RiskResult)
+        assert result.calculator_id == "euroscore_ii"
+        assert len(result.scores) == 1
+        assert result.headline == KEY
+
+    def test_audit_is_null(self, calculator):
+        """Design §18 decision 12: the per-item coefficient breakdown is a separate
+        enhancement, so this calculator ships no audit payload."""
+        assert calculator.calculate(ON_HIGH_FLOOR).audit is None
+
+    def test_no_sentinel_band_string_survives(self, calculator):
+        dumped = calculator.calculate(ON_HIGH_FLOOR).model_dump_json()
+        for sentinel in ("Not available", "Not applicable"):
+            assert sentinel not in dumped
+
+    def test_interpretation_states_the_band_and_the_value(self, calculator):
+        measure = get_measure(calculator.calculate(ON_HIGH_FLOOR), KEY)
+        assert measure.interpretation.startswith(
+            f"{measure.label}: 8.01% — high."
+        )
+
+    def test_guideline_is_anchored_to_the_2025_vhd_episode(self, calculator):
+        """Audit §3 records `ehab395` / `ehaf194` for this score; the 2025 VHD
+        episode is the current edition and carries the <4% surgical-risk threshold
+        in Table ILT4 (docs/calculators.md). No corpus node defines EuroSCORE II's
+        coefficients, so `definition` stays null and `primary_publication` carries
+        the Nashef 2012 paper this module's coefficient table cites. Task 29 runs
+        the design §16 procedure and records the confirmation."""
+        guideline = calculator.calculate(ON_HIGH_FLOOR).guideline
+        assert guideline.episode == "ehaf194"
+        assert guideline.bands == "ehaf194-ILT4"
+        assert "Class I, Level B" in guideline.recommendation
+        assert guideline.definition is None
+        assert "Nashef" in guideline.primary_publication
+
+
+class TestCalculatorMetadata:
+    def test_name(self, calculator):
+        assert calculator.name == "euroscore_ii"
+
+    def test_score_unit(self, calculator):
+        assert calculator.score_unit == "percentage"
+
+    def test_input_model(self, calculator):
+        assert calculator.get_input_model() == EuroscoreIIInput
+
+    def test_schema_lists_the_input_fields(self, calculator):
+        properties = calculator.get_input_schema()["properties"]
+        assert "gender" in properties
+        assert "urgency_of_procedure" in properties

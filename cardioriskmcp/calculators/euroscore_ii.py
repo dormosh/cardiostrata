@@ -1,6 +1,21 @@
 """EuroSCORE II risk calculator implementation.
 
 EuroSCORE II predicts the risk of in-hospital mortality after major cardiac surgery.
+
+One measure is returned: `in_hospital_mortality_pct`, the in-hospital mortality risk
+in percent at 2 dp. The deleted `_get_risk_level` compared the **unrounded** value
+against `> 8`, so a raw 8.004% printed `8.0` and reported `high` — a payload whose
+own `band_thresholds` said the opposite. The published rule is high **>8%**, the
+measure is reported on a 2 dp grid, so the `high` rung is declared `at_least=8.01`
+and the base bands the rounded value (design §6.3, §6.3.1). This is the corpus's
+reference case for that convention, and the only calculator whose band assignment
+moves downward as a result.
+
+References:
+    - Nashef et al. EuroSCORE II. Eur J Cardiothorac Surg 2012;41(4):737-744.
+    - Praz F, et al. 2025 ESC/EACTS Guidelines for the management of valvular heart
+      disease. Eur Heart J - Valvular and Structural Heart Disease 2025;1(1):xwag001
+      (Table ILT4: the <4% EuroSCORE II threshold for low surgical risk).
 """
 
 import math
@@ -8,7 +23,14 @@ from typing import Any, Dict, Literal, Annotated
 
 from pydantic import Field, BeforeValidator
 
-from cardioriskmcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
+from cardioriskmcp.core.base import (
+    BaseCalculator,
+    CalculatorInput,
+    Computation,
+    normalize_sex,
+)
+from cardioriskmcp.core.declaration import Band, BandLadder, MeasureSpec
+from cardioriskmcp.core.envelope import Guideline
 
 
 # =========================================================
@@ -223,14 +245,63 @@ class EuroscoreIIInput(CalculatorInput):
 
 
 # =========================================================
+# MEASURE DECLARATION (design §6.1, §10.2; plan Appendix A)
+# =========================================================
+
+# Appendix A fixes the key (`in_hospital_mortality_pct`), the horizon
+# (`in_hospital`), the 2 dp precision and the ladder `low`/None - `moderate`/4.0 -
+# `high`/8.01. The 8.01 floor is the guideline's strict `>8%` stated on the 2 dp
+# grid the measure is reported on (design §6.3); it is not a typo for 8.0.
+IN_HOSPITAL_MORTALITY_PCT = MeasureSpec(
+    key="in_hospital_mortality_pct",
+    label="Risk of in-hospital mortality after major cardiac surgery",
+    unit="percent",
+    direction="higher_is_worse",
+    horizon="in_hospital",
+    outcome="in_hospital_mortality",
+    precision=2,
+    bands=BandLadder(
+        bands=[
+            Band(slug="low", at_least=None),
+            Band(slug="moderate", at_least=4.0),
+            Band(slug="high", at_least=8.01),
+        ]
+    ),
+)
+
+
+# =========================================================
 # EUROSCORE II CALCULATOR
 # =========================================================
 
 class EuroscoreIICalculator(BaseCalculator[EuroscoreIIInput]):
     """EuroSCORE II risk calculator.
 
-    Predicts risk of in-hospital mortality after major cardiac surgery.
+    Predicts risk of in-hospital mortality after major cardiac surgery and returns
+    it as one measure, `in_hospital_mortality_pct`, banded `low` / `moderate` /
+    `high` against the 4% and 8% thresholds the 2025 ESC/EACTS VHD guideline uses
+    to define low surgical risk.
     """
+
+    # Audit §3 records the episode as `ehab395` / `ehaf194`: the score is endorsed
+    # in the 2021 VHD guideline (Sec 3.3.1) and in the 2025 edition (Sec 5.2), whose
+    # Table ILT4 carries the <4% threshold that sets the `low`/`moderate` boundary
+    # and carries the Class I, Level B recommendation. `ehaf194` is the current
+    # edition, so it is the episode; the node ids are the ones docs/calculators.md
+    # already cites and Task 29 confirms them against the corpus. No corpus node
+    # defines the model itself, so `definition` stays null and the primary
+    # publication is the Nashef 2012 paper the coefficient table comes from.
+    guideline = Guideline(
+        episode="ehaf194",
+        bands="ehaf194-ILT4",
+        recommendation="ehaf194-ILT4 (Class I, Level B)",
+        primary_publication=(
+            "Nashef SAM, Royston P, Shahri N, et al. EuroSCORE II. "
+            "Eur J Cardiothorac Surg 2012;41(4):737-744."
+        ),
+    )
+    measures = (IN_HOSPITAL_MORTALITY_PCT,)
+    headline = "in_hospital_mortality_pct"
 
     @property
     def name(self) -> str:
@@ -240,20 +311,27 @@ class EuroscoreIICalculator(BaseCalculator[EuroscoreIIInput]):
     def description(self) -> str:
         return (
             "EuroSCORE II predicts the risk of in-hospital mortality after major "
-            "cardiac surgery based on various clinical and surgical factors."
+            "cardiac surgery based on various clinical and surgical factors. The "
+            "result is one measure, in_hospital_mortality_pct, banded low (<4%) / "
+            "moderate (4-8%) / high (>8%)."
         )
 
     @property
-    def score_unit(self) -> ScoreType:
+    def score_unit(self) -> Literal["points", "percentage"]:
         return "percentage"
 
     def get_input_model(self) -> type[EuroscoreIIInput]:
         return EuroscoreIIInput
 
-    def _calculate_from_validated(
-        self, validated_input: EuroscoreIIInput
-    ) -> CalculatorResult:
-        """Compute the EuroSCORE II risk from validated input."""
+    def _compute(self, validated_input: EuroscoreIIInput) -> Computation:
+        """Compute the EuroSCORE II risk from validated input.
+
+        The arithmetic is untouched by the migration: the same coefficient table,
+        the same `max(1, int(age) - 59)` age term, the same log-odds sum and the
+        same logistic function. What leaves is the `round(risk_percent, 2)` and the
+        `_get_risk_level` branch, because the base rounds to the declared 2 dp
+        precision and bands the rounded value (design §10.1, §6.3.1).
+        """
         c = _EUROSCORE_II_COEFFICIENTS
 
         # Age: coefficient applied per year above 60
@@ -342,29 +420,5 @@ class EuroscoreIICalculator(BaseCalculator[EuroscoreIIInput]):
         predicted_mortality = math.exp(log_odds) / (1 + math.exp(log_odds))
         risk_percent = predicted_mortality * 100
 
-        # Determine risk level
-        risk_level = self._get_risk_level(risk_percent, validated_input=validated_input)
-
-        return CalculatorResult(
-            score=round(risk_percent, 2),
-            score_type=self.score_unit,
-            risk_level=risk_level,
-        )
-
-    def _get_risk_level(self, score: float, *, validated_input: EuroscoreIIInput | None = None) -> str:
-        """Determine risk level based on the ESC guidelines for the management of valvular heart disease (2025 ESC/EACTS Guidelines, Praz et al. 2025).
-        Praz, Fabien, et al. "2025 ESC/EACTS Guidelines for the management of valvular heart disease: Developed by the task force for the management of valvular heart disease of the European Society of Cardiology (ESC) and the European Association for Cardio-Thoracic Surgery (EACTS)." European Heart Journal-Valvular and Structural Heart Disease 1.1 (2025): xwag001.
-
-        Returns a risk category of "low", "moderate", or "high" based on the predicted mortality percentage:
-        
-        """
-        # Determine risk category
-        if score > 8:
-            level = "high"
-        elif score >= 4.0:
-            level = "moderate"
-        else:
-            level = "low"
-
-        return level
+        return Computation(values={"in_hospital_mortality_pct": risk_percent})
         
