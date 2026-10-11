@@ -340,7 +340,7 @@ class TestNoEscAnchor:
 
 
 class TestClampIsInert:
-    """The `[0, 1]` guard stays, and stays unreachable.
+    """The `[0, 1]` guard stays, and never bites.
 
     `1 - S ** exp(L)` with `0 < S < 1` and `exp(L) > 0` is confined to `(0, 1]`, so
     `max(0.0, min(1.0, p))` can never change a number for an accepted input. The

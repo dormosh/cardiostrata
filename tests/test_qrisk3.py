@@ -363,9 +363,10 @@ class TestNoEscAnchor:
 
 
 class TestClampIsInert:
-    """The `[0, 100]` guard stays, and stays unreachable.
+    """The `[0, 100]` guard stays, and never bites.
 
-    `1 - S ** exp(a)` with `0 < S < 1` and `exp(a) > 0` is confined to `(0, 100)`,
+    `1 - S ** exp(a)` with `0 < S < 1` and `exp(a) > 0` is confined to `(0, 100]` —
+    the top corner reaches 100.0 only because `math.pow` underflows to 0.0 —
     so `max(0.0, min(100.0, risk_pct))` can never change a number for an accepted
     input. The migration sweep counted 0 clamp bites over 576,000 grid rows;
     these pins keep both ends of the scale visible without re-running it.
