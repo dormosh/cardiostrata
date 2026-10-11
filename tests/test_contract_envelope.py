@@ -23,22 +23,18 @@ migration task writes them by hand.
 
 The harness loads each calculator module by path instead of going through
 `CalculatorRegistry`, which instantiates all 33 calculators and cannot work while the
-unmigrated ones are abstract. Path loading also avoids the `calculators` package
-`__init__`, whose 33 unmigrated imports would make this file uncollectable until Task
-30. Task 30 replaces this with registry discovery.
+unmigrated ones are abstract. That loader lives in
+`tests/contract/migration.py:load_calculator` and is called for every migrated id by
+`tests/conftest.py` before collection starts, so a test module sorting before this
+one can import its own calculator too. Task 30 replaces both with registry discovery.
 """
 
-import importlib.util
-import inspect
 import math
 import re
-import sys
-from pathlib import Path
 from typing import Any, NamedTuple
 
 import pytest
 
-import cardioriskmcp
 from cardioriskmcp.core.base import BaseCalculator
 from cardioriskmcp.core.declaration import (
     BandLadder,
@@ -49,7 +45,12 @@ from cardioriskmcp.core.declaration import (
 from cardioriskmcp.core.envelope import HORIZON_PATTERN, AssumptionKind, Measure, RiskResult
 from cardioriskmcp.core.resolution import resolve_band
 from cardioriskmcp.core.warning_codes import WARNING_CODES
-from tests.contract.migration import MIGRATED_IDS, SAMPLE_INPUTS
+from tests.contract.migration import (
+    MIGRATED_IDS,
+    PRELOADED_IDS,
+    SAMPLE_INPUTS,
+    load_calculator,
+)
 
 # The two strings the contract replaces with a null band triple plus a warning
 # (design §6.6); neither may appear anywhere in an emitted result.
@@ -89,48 +90,6 @@ class Case(NamedTuple):
         return {spec.key: spec for spec in self.calculator.measures_for(self.validated)}
 
 
-def calculator_for(calc_id: str) -> BaseCalculator:
-    """Instantiate the calculator class declared by `cardioriskmcp/calculators/<id>.py`.
-
-    MIGRATION-ONLY DEVICE, deleted by Task 30 when this file re-parametrizes over the
-    registry.
-
-    The module is loaded by path, never by `importlib.import_module`: importing
-    `cardioriskmcp.calculators.<id>` executes the package `__init__`, which re-exports
-    all 33 calculators, and until Task 30 the unmigrated ones still name the deleted
-    `CalculatorResult`. That would make this whole file an ImportError as soon as
-    `MIGRATED_IDS` gains its first entry. Path loading bypasses the package `__init__`
-    for the duration of the migration, which is what lets the harness cover one
-    migrated calculator while the rest of the corpus is red.
-
-    Known failure mode: a module loaded by path cannot use a relative import, because
-    it has no resolved parent package. All 33 calculator modules import from
-    `cardioriskmcp.core.*` absolutely (plan Global Constraints), so this is safe today;
-    if a calculator ever switches to a relative import, the failure surfaces here as an
-    `ImportError: attempted relative import with no known parent package`, and the fix
-    is the absolute import, not this helper.
-    """
-    module_name = f"cardioriskmcp.calculators.{calc_id}"
-    module = sys.modules.get(module_name)
-    if module is None:
-        path = Path(cardioriskmcp.__file__).parent / "calculators" / f"{calc_id}.py"
-        if not path.exists():
-            raise LookupError(f"no calculator module at {path}")
-        spec = importlib.util.spec_from_file_location(module_name, path)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[module_name] = module
-        spec.loader.exec_module(module)
-    for _, member in inspect.getmembers(module, inspect.isclass):
-        if member.__module__ != module.__name__:
-            continue
-        if member is BaseCalculator or not issubclass(member, BaseCalculator):
-            continue
-        if inspect.isabstract(member):
-            continue
-        return member()
-    raise LookupError(f"no concrete BaseCalculator subclass in cardioriskmcp.calculators.{calc_id}")
-
-
 # `(id, index, sample)` triples, not assembled cases: the result is built inside the
 # fixture so one migrated calculator whose assembly crashes fails its own cases
 # rather than becoming a collection error for the whole file, which would hide every
@@ -148,7 +107,7 @@ _CASE_PARAMS = [
 )
 def case(request) -> Case:
     calc_id, _, sample = request.param
-    calculator = calculator_for(calc_id)
+    calculator = load_calculator(calc_id)
     validated = calculator.get_input_model().model_validate(sample)
     return Case(calculator, sample, validated, calculator.calculate(sample))
 
@@ -172,6 +131,21 @@ def test_every_migrated_id_declares_at_least_one_sample_input():
     assert set(MIGRATED_IDS) == set(SAMPLE_INPUTS)
     for calc_id, samples in SAMPLE_INPUTS.items():
         assert samples, f"{calc_id} is migrated but has no sample input"
+
+
+def test_conftest_preloads_every_migrated_id():
+    """The path-loading device must run at conftest time, not merely at harness time.
+
+    `PRELOADED_IDS` is filled only by `preload_migrated()`, which `tests/conftest.py`
+    calls before collection. A migrated calculator whose test file sorts before this
+    one (`test_cha2ds2_va.py`, `test_cha2ds2_vasc.py`) imports its module during
+    collection, and without that preload the import runs `calculators/__init__.py`,
+    hits the first unmigrated sibling and leaves the file a collection error — so the
+    migration gate's error count stops tracking the work. Asserting the preload set
+    rather than `sys.modules` keeps the check about the ordering, which is the part
+    that can rot silently.
+    """
+    assert set(MIGRATED_IDS) == PRELOADED_IDS
 
 
 # ---------------------------------------------------------------------------
@@ -492,7 +466,7 @@ def _edges() -> list[Edge]:
     edges: list[Edge] = []
     seen: set[str] = set()
     for calc_id in MIGRATED_IDS:
-        calculator = calculator_for(calc_id)
+        calculator = load_calculator(calc_id)
         for sample in SAMPLE_INPUTS.get(calc_id, []):
             validated = calculator.get_input_model().model_validate(sample)
             for spec in calculator.measures_for(validated):

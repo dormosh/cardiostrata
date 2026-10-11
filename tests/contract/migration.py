@@ -17,9 +17,22 @@ contract suite over the full registry.
   path is covered by the contract suite and not only by that calculator's own file.
 
 Every invariant runs over every sample.
+
+`load_calculator` and `preload_migrated` are the path-loading device, and they live
+here rather than in the harness module because `tests/conftest.py` has to call them
+before pytest imports any test module. Task 30 Step 1 deletes them along with that
+call.
 """
 
+import importlib.util
+import inspect
+import sys
+from pathlib import Path
 from typing import Any
+
+import cardioriskmcp
+
+from cardioriskmcp.core.base import BaseCalculator
 
 MIGRATED_IDS: list[str] = [
     "score2",
@@ -36,7 +49,82 @@ MIGRATED_IDS: list[str] = [
     "lqts_diagnostic_score",
     "khorana",
     "smart2",
+    "cha2ds2_va",
 ]
+
+
+# ── The path-loading device (MIGRATION-ONLY; Task 30 Step 1 deletes it) ──────
+
+# Filled by `preload_migrated()` alone — never by `load_calculator` — so the
+# contract suite can assert the device ran at conftest time and not merely that
+# the modules ended up importable.
+PRELOADED_IDS: set[str] = set()
+
+
+def load_calculator(calc_id: str) -> BaseCalculator:
+    """Instantiate the calculator class declared by `cardioriskmcp/calculators/<id>.py`.
+
+    MIGRATION-ONLY DEVICE: `tests/conftest.py` calls `preload_migrated()`, which
+    uses this, and Task 30 Step 1 deletes both in favour of registry discovery.
+
+    The module is loaded by path, never by `importlib.import_module`: importing
+    `cardioriskmcp.calculators.<id>` executes the package `__init__`, which re-exports
+    all 33 calculators, and until Task 30 the unmigrated ones still name the deleted
+    `CalculatorResult`. That would make any test module importing a migrated
+    calculator an ImportError as soon as `MIGRATED_IDS` gains its first entry. Path
+    loading bypasses the package `__init__` for the duration of the migration, which
+    is what lets the suite cover one migrated calculator while the rest of the corpus
+    is red.
+
+    Known failure mode: a module loaded by path cannot use a relative import, because
+    it has no resolved parent package. All 33 calculator modules import from
+    `cardioriskmcp.core.*` absolutely (plan Global Constraints), so this is safe today;
+    if a calculator ever switches to a relative import, the failure surfaces here as an
+    `ImportError: attempted relative import with no known parent package`, and the fix
+    is the absolute import, not this helper.
+    """
+    module_name = f"cardioriskmcp.calculators.{calc_id}"
+    module = sys.modules.get(module_name)
+    if module is None:
+        path = Path(cardioriskmcp.__file__).parent / "calculators" / f"{calc_id}.py"
+        if not path.exists():
+            raise LookupError(f"no calculator module at {path}")
+        spec = importlib.util.spec_from_file_location(module_name, path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[module_name] = module
+        spec.loader.exec_module(module)
+    for _, member in inspect.getmembers(module, inspect.isclass):
+        if member.__module__ != module.__name__:
+            continue
+        if member is BaseCalculator or not issubclass(member, BaseCalculator):
+            continue
+        if inspect.isabstract(member):
+            continue
+        return member()
+    raise LookupError(f"no concrete BaseCalculator subclass in cardioriskmcp.calculators.{calc_id}")
+
+
+def preload_migrated() -> None:
+    """Path-load every migrated calculator before pytest imports a test module.
+
+    MIGRATION-ONLY DEVICE. `tests/conftest.py` calls it; Task 30 Step 1 deletes both.
+
+    Why it has to run at conftest time: pytest collects test modules in alphabetical
+    order, and a test module that imports its calculator directly
+    (`from cardioriskmcp.calculators.cha2ds2_va import ...`) would otherwise run the
+    package `__init__` and die on the first unmigrated sibling. Registering the
+    submodule in `sys.modules` first is what makes that import short-circuit. Twelve
+    migrations never exposed this because their test files sort after
+    `test_contract_envelope.py`, whose harness happened to load them; `cha2ds2_va`
+    and `cha2ds2_vasc` sort before it, and without this preload their test files stay
+    collection errors after migration — which does not just leave two red files, it
+    silently stops the plan's central gate ("the error count drops by exactly one")
+    from being measurable.
+    """
+    for calc_id in MIGRATED_IDS:
+        load_calculator(calc_id)
+        PRELOADED_IDS.add(calc_id)
+
 
 SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
     "score2": [
@@ -632,6 +720,43 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "family_member_with_definite_lqts": False,
             "unexplained_scd_first_degree_under_30": False,
             "pathogenic_mutation": True,
+        },
+    ],
+    "cha2ds2_va": [
+        # The age-70, no-other-findings patient
+        # `tests/test_cha2ds2_va.py::TestCalculate::test_one_risk_factor_age_70`
+        # pins to 1 point / `moderate`: the value sits exactly on the
+        # `moderate` floor, so the contract suite sees the inclusive-rung rule
+        # on this calculator's integer grid. `cha2ds2_va` cannot produce a null
+        # measure value - all six items are required and the total is a sum of
+        # item weights - so no null-triggering sample is required.
+        {
+            "congestive_heart_failure": False,
+            "hypertension": False,
+            "age": 70,
+            "diabetes": False,
+            "stroke_tia_thromboembolism": False,
+            "vascular_disease": False,
+        },
+        # The zero-point patient `test_zero_risk_factors` pins: the open
+        # `low` rung, and the only sample of the six where no rung floor is hit.
+        {
+            "congestive_heart_failure": False,
+            "hypertension": False,
+            "age": 50,
+            "diabetes": False,
+            "stroke_tia_thromboembolism": False,
+            "vascular_disease": False,
+        },
+        # The maximum `test_all_risk_factors` pins: 8 points, `high`, so the
+        # invariants cover the top of this model's range as well as its floor.
+        {
+            "congestive_heart_failure": True,
+            "hypertension": True,
+            "age": 80,
+            "diabetes": True,
+            "stroke_tia_thromboembolism": True,
+            "vascular_disease": True,
         },
     ],
     "smart2": [
