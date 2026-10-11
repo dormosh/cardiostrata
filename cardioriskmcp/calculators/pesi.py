@@ -1,10 +1,53 @@
-"""Pulmonary Embolism Severity Index (PESI) calculator implementation."""
+"""Pulmonary Embolism Severity Index (PESI) calculator implementation.
+
+Risk-stratifies patients with **confirmed** acute pulmonary embolism into five
+published classes from ten clinical variables. Higher points mean greater 30-day
+mortality risk.
+
+Source of the items, the weights and the five classes:
+    2019 ESC Guidelines for the diagnosis and management of acute pulmonary
+    embolism, Table 18 - risk assessment of patients with confirmed pulmonary
+    embolism (corpus node `tbl_ehz405-T18`, recorded as the band source by
+    `docs/audit/result-contract-2026-10.md` §3; the design §16 pass confirms the
+    node id).
+
+Guideline standing (2019 PE, Table 18 `tbl_ehz405-T18`, Class IIa, Level B):
+    "Use of clinical prediction rules integrating PE severity and comorbidity,
+    preferably the PESI or sPESI, should be considered for risk assessment in
+    the acute phase of PE."
+
+One measure, banded on the published five-class ladder. Its horizon is `30d`,
+not `not_time_indexed`: PESI is a 30-day mortality score and design §5.3 names
+`30d` as the guideline's own phrase for `rcri`, `pesi` and `spesi`, refusing to
+coerce it into `1m` because one month is not 30 days.
+
+The classes carry two names in the literature: the Roman numerals the guideline
+prints ("Class IV (High Risk)") and the severity words the score is sorted by
+(`very_low` … `very_high`). The envelope's band slug is the severity word, and
+the published class string is not thrown away — audit defect 9 was that
+`_get_risk_class` computed "Class IV (High Risk)" and `_PESI_RISK_LEVEL_MAP`
+reduced it to `high`, so the label the guideline prints never reached the
+caller. It now travels in `PesiAudit.published_class`, keyed off the band slug
+by `PESI_PUBLISHED_CLASS` so the two names cannot drift apart.
+
+`actions` stays null: the early-discharge versus admission wording that follows
+from a class is guideline prose the §16 pass has not yet sourced to a node id,
+and design §7 admits an `Action` only with a source (Task 29).
+"""
 
 from typing import Annotated, Literal
 
-from pydantic import BeforeValidator, Field
+from pydantic import BaseModel, BeforeValidator, Field
 
-from cardioriskmcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
+from cardioriskmcp.core.base import (
+    BaseCalculator,
+    CalculatorInput,
+    Computation,
+    normalize_sex,
+)
+from cardioriskmcp.core.declaration import Band, BandLadder, MeasureSpec
+from cardioriskmcp.core.envelope import Guideline
+from cardioriskmcp.core.resolution import resolve_band
 
 # PESI point coefficients
 _PESI_COEFFS = {
@@ -18,22 +61,6 @@ _PESI_COEFFS = {
     "temperature_lt_36": 20,
     "altered_mental_status": 60,
     "oxygen_saturation_lt_90": 20,
-}
-
-# PESI risk class thresholds and labels
-_PESI_RISK_CLASSES = [
-    (65, "Class I (Very Low Risk)"),
-    (85, "Class II (Low Risk)"),
-    (105, "Class III (Moderate Risk)"),
-    (125, "Class IV (High Risk)"),
-]
-
-_PESI_RISK_LEVEL_MAP = {
-    "Class I (Very Low Risk)": "very_low",
-    "Class II (Low Risk)": "low",
-    "Class III (Moderate Risk)": "moderate",
-    "Class IV (High Risk)": "high",
-    "Class V (Very High Risk)": "very_high",
 }
 
 
@@ -62,8 +89,72 @@ class PesiInput(CalculatorInput):
     )
 
 
+# ── Measure declaration (design §6, §10.2) ───────────────────────────────────
+
+# Appendix A: `very_low`/None · `low`/66 · `moderate`/86 · `high`/106 ·
+# `very_high`/126, precision 0, horizon `30d`. The published classes are
+# "<=65 / 66-85 / 86-105 / 106-125 / >125", so each floor is the first integer
+# of its class on the integer grid the total actually moves on (age is an
+# integer and every coefficient is an integer) — design §6.3's exact
+# transcription of a strict upper bound, and the same restatement `reveal2`
+# uses for its "<=6" row. It reproduces the deleted `_get_risk_class`
+# (`score <= 65`, `<= 85`, `<= 105`, `<= 125`, else Class V) rung for rung.
+PESI_LADDER = BandLadder(
+    bands=[
+        Band(slug="very_low", at_least=None),
+        Band(slug="low", at_least=66),
+        Band(slug="moderate", at_least=86),
+        Band(slug="high", at_least=106),
+        Band(slug="very_high", at_least=126),
+    ]
+)
+
+PESI_POINTS = MeasureSpec(
+    key="pesi_points",
+    label="PESI severity points",
+    unit="points",
+    direction="higher_is_worse",
+    horizon="30d",
+    outcome="all_cause_mortality",
+    precision=0,
+    bands=PESI_LADDER,
+)
+
+# The class label Table 18 prints for each rung, keyed by the band slug the
+# ladder resolves so the published name cannot be re-derived wrongly. This
+# replaces `_PESI_RISK_LEVEL_MAP`, which mapped the class string *down* to a
+# slug and then discarded the string (audit defect 9).
+PESI_PUBLISHED_CLASS: dict[str, str] = {
+    "very_low": "Class I (Very Low Risk)",
+    "low": "Class II (Low Risk)",
+    "moderate": "Class III (Moderate Risk)",
+    "high": "Class IV (High Risk)",
+    "very_high": "Class V (Very High Risk)",
+}
+
+
+class PesiAudit(BaseModel):
+    """The published class name the band slug resolves to (ADR-0002).
+
+    `published_class` is not a second band: the envelope carries one band per
+    measure, and `band` already holds the severity word. What the audit carries
+    is the guideline's own wording for that rung, which no measure field can
+    express and which the pre-migration module computed and threw away.
+    """
+
+    published_class: str
+
+
 class PesiCalculator(BaseCalculator[PesiInput]):
     """Pulmonary Embolism Severity Index (PESI) calculator for risk-stratifying acute PE."""
+
+    guideline = Guideline(
+        episode="ehz405",
+        bands="tbl_ehz405-T18",
+        recommendation="tbl_ehz405-T18 (Class IIa, Level B)",
+    )
+    measures = (PESI_POINTS,)
+    headline = "pesi_points"
 
     @property
     def name(self) -> str:
@@ -78,14 +169,22 @@ class PesiCalculator(BaseCalculator[PesiInput]):
         )
 
     @property
-    def score_unit(self) -> ScoreType:
+    def score_unit(self) -> Literal["points", "percentage"]:
         return "points"
 
     def get_input_model(self) -> type[PesiInput]:
         return PesiInput
 
-    def _calculate_from_validated(self, validated_input: PesiInput) -> CalculatorResult:
-        """Compute the PESI score from validated input."""
+    def _compute(self, validated_input: PesiInput) -> Computation:
+        """Compute the PESI score from validated input.
+
+        The arithmetic is byte-for-byte what `_calculate_from_validated` did:
+        age as the base, then the same ten coefficient tests in the same order,
+        including the inclusive `>= 110` / `>= 30` and the strict `< 100` /
+        `< 36.0` / `< 90` comparisons. What leaves is `_get_risk_class`,
+        `_PESI_RISK_LEVEL_MAP` and the result model, because the base owns the
+        band triple (design §10.1).
+        """
         score = float(validated_input.age)
 
         # Sex: male adds 10 points
@@ -128,24 +227,15 @@ class PesiCalculator(BaseCalculator[PesiInput]):
         if validated_input.oxygen_saturation < 90:
             score += _PESI_COEFFS["oxygen_saturation_lt_90"]
 
-        risk_class = self._get_risk_class(score)
-        risk_level = _PESI_RISK_LEVEL_MAP[risk_class]
+        # The published class name hangs off the class the total falls in, so the
+        # class has to be resolved to look it up. It is resolved by the core
+        # resolver against the same ladder the base bands `pesi_points` with, so
+        # the module keeps one definition of the boundaries and still has no band
+        # function of its own (design §6.2) — the `geneva` prevalence lookup uses
+        # the same device.
+        slug, _, _ = resolve_band(score, PESI_LADDER)
 
-        return CalculatorResult(
-            score=score,
-            score_type=self.score_unit,
-            risk_level=risk_level,
+        return Computation(
+            values={"pesi_points": score},
+            audit=PesiAudit(published_class=PESI_PUBLISHED_CLASS[slug]),
         )
-
-    def _get_risk_level(self, score: float, *, validated_input: PesiInput | None = None) -> str:
-        """Determine risk level based on PESI score via risk class mapping."""
-        risk_class = self._get_risk_class(score)
-        return _PESI_RISK_LEVEL_MAP[risk_class]
-
-    @staticmethod
-    def _get_risk_class(score: float) -> str:
-        """Determine PESI risk class based on score."""
-        for threshold, class_name in _PESI_RISK_CLASSES:
-            if score <= threshold:
-                return class_name
-        return "Class V (Very High Risk)"

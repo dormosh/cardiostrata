@@ -63,6 +63,8 @@ MIGRATED_IDS: list[str] = [
     "pln_risk",
     "score2_op",
     "score2_diabetes",
+    "pesi",
+    "duke_treadmill",
 ]
 
 
@@ -1388,5 +1390,94 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "sbp": 62, "total_cholesterol": 5.15, "hdl_cholesterol": 1.3,
             "hba1c": 20, "egfr": 10, "age_diabetes_diagnosis": 60, "region": "low",
         },
+    ],
+    "pesi": [
+        # `tests/test_pesi.py::TestCalculate::test_young_male_no_risk_factors_class_i`,
+        # pinned pre-migration at 40 points / `very_low`: the open bottom rung, and
+        # the call whose audit carries "Class I (Very Low Risk)" - the label the
+        # pre-migration module computed and discarded (audit defect 9).
+        {
+            "age": 30, "sex": "male", "cancer_history": False,
+            "heart_failure_history": False, "chronic_lung_disease": False,
+            "heart_rate": 75, "systolic_bp": 120, "respiratory_rate": 16,
+            "temperature": 37.0, "altered_mental_status": False,
+            "oxygen_saturation": 98.0,
+        },
+        # `test_class_ii_low_risk`: 85 points, one grid step under the 86 floor, so
+        # the contract suite sees the proximity clause beside the `low` band.
+        {
+            "age": 55, "sex": "female", "cancer_history": True,
+            "heart_failure_history": False, "chronic_lung_disease": False,
+            "heart_rate": 90, "systolic_bp": 120, "respiratory_rate": 18,
+            "temperature": 37.0, "altered_mental_status": False,
+            "oxygen_saturation": 95.0,
+        },
+        # `test_class_iii_moderate_risk`: 95 points, mid-rung, no proximity clause.
+        {
+            "age": 55, "sex": "female", "cancer_history": True,
+            "heart_failure_history": True, "chronic_lung_disease": False,
+            "heart_rate": 90, "systolic_bp": 120, "respiratory_rate": 18,
+            "temperature": 37.0, "altered_mental_status": False,
+            "oxygen_saturation": 95.0,
+        },
+        # `test_class_iv_high_risk`: 125 points, one grid step under the 126 floor -
+        # the published "106-125" upper bound expressed as the strict `>125` of the
+        # rung above (design 6.3).
+        {
+            "age": 55, "sex": "female", "cancer_history": True,
+            "heart_failure_history": True, "chronic_lung_disease": True,
+            "heart_rate": 120, "systolic_bp": 120, "respiratory_rate": 18,
+            "temperature": 37.0, "altered_mental_status": False,
+            "oxygen_saturation": 95.0,
+        },
+        # `test_female_all_risk_factors_class_v`: the 300-point ceiling, `very_high`,
+        # so the invariants cover the top of the ladder as well as its floor.
+        {
+            "age": 80, "sex": "female", "cancer_history": True,
+            "heart_failure_history": True, "chronic_lung_disease": True,
+            "heart_rate": 120, "systolic_bp": 85, "respiratory_rate": 35,
+            "temperature": 35.5, "altered_mental_status": True,
+            "oxygen_saturation": 85.0,
+        },
+        # A total of exactly 66, the first floor: the inclusive-rung rule reached
+        # through a real call rather than only through the generated boundary probes.
+        # `pesi` cannot produce a null measure value - age and all ten criteria are
+        # required and the total is a sum of integer weights - so no null-triggering
+        # sample is required.
+        {
+            "age": 66, "sex": "female", "cancer_history": False,
+            "heart_failure_history": False, "chronic_lung_disease": False,
+            "heart_rate": 80, "systolic_bp": 120, "respiratory_rate": 16,
+            "temperature": 37.0, "altered_mental_status": False,
+            "oxygen_saturation": 98.0,
+        },
+    ],
+    "duke_treadmill": [
+        # `tests/test_duke_treadmill.py::TestCalculate::test_low_risk_score`, pinned
+        # pre-migration at 10.0 / `low`: the top rung of an inverted ladder, so this
+        # is the sample where ascending value and descending severity disagree.
+        {"exercise_time": 10.0, "max_st_depression": 0.0, "angina_index": 0},
+        # `test_moderate_risk_score`: -5.0 inside the only band with two closed
+        # edges, far enough from both that no proximity clause fires.
+        {"exercise_time": 5.0, "max_st_depression": 2.0, "angina_index": 0},
+        # `test_high_risk_score`: -21.0, the open bottom rung, the value the 2024
+        # CCS recommendation names (`tbl_ehae177-ILT14`, "Duke Treadmill Score < -10").
+        {"exercise_time": 2.0, "max_st_depression": 3.0, "angina_index": 2},
+        # `test_boundary_moderate_high`: exactly -10.0, the first floor, so the
+        # inclusive-rung rule is exercised through a call and not only through the
+        # generated probes.
+        {"exercise_time": 0.0, "max_st_depression": 2.0, "angina_index": 0},
+        # `test_boundary_low_moderate`: exactly 5.0, the second floor.
+        {"exercise_time": 5.0, "max_st_depression": 0.0, "angina_index": 0},
+        # `test_score_just_below_boundary`: the raw value is -10.000000000000002 and
+        # the reported value is -10.0, so this is the sample where the base's
+        # round-then-band is visible (design 6.3.1) - and it stays `moderate`, which
+        # is what the pre-migration module already did.
+        {"exercise_time": 1.0, "max_st_depression": 2.2, "angina_index": 0},
+        # -11.0, one grid step under the -10.0 floor: the proximity clause on a
+        # ladder whose rungs run `high`, `moderate`, `low`. `duke_treadmill` cannot
+        # produce a null measure value - all three inputs are required and the
+        # expression is a sum of products - so no null-triggering sample is required.
+        {"exercise_time": 0.0, "max_st_depression": 2.2, "angina_index": 0},
     ],
 }
