@@ -50,6 +50,7 @@ MIGRATED_IDS: list[str] = [
     "khorana",
     "smart2",
     "cha2ds2_va",
+    "cha2ds2_vasc",
 ]
 
 
@@ -757,6 +758,49 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "diabetes": True,
             "stroke_tia_thromboembolism": True,
             "vascular_disease": True,
+        },
+    ],
+    "cha2ds2_vasc": [
+        # The male age-70 patient
+        # `tests/test_cha2ds2_vasc.py::TestCalculate::test_male_one_risk_factor_age_70`
+        # pins to 1 point / `moderate` on the male ladder [1, 2]: the value sits
+        # exactly on that ladder's first floor, and the base records the
+        # `ladder_selected` assumption for the `sex` bucket.
+        {
+            "congestive_heart_failure": False,
+            "hypertension": False,
+            "age": 70,
+            "diabetes": False,
+            "stroke_tia_thromboembolism": False,
+            "vascular_disease": False,
+            "sex": "male",
+        },
+        # The other `ByInput(field="sex")` bucket, pinned by `test_female_score_2`:
+        # the same total of 2 is `moderate` on the female ladder [2, 3] where the
+        # male sample above is `high`, so the invariants see both ladders rather
+        # than only the one a sample happens to hit.
+        {
+            "congestive_heart_failure": True,
+            "hypertension": False,
+            "age": 55,
+            "diabetes": False,
+            "stroke_tia_thromboembolism": False,
+            "vascular_disease": False,
+            "sex": "female",
+        },
+        # The maximum `test_female_age_80_all_risk_factors` pins: 9 points,
+        # `high`, so the contract suite covers the top of the female ladder too.
+        # `cha2ds2_vasc` cannot produce a null measure value - all seven items are
+        # required and the total is a sum of item weights - so no null-triggering
+        # sample is required.
+        {
+            "congestive_heart_failure": True,
+            "hypertension": True,
+            "age": 80,
+            "diabetes": True,
+            "stroke_tia_thromboembolism": True,
+            "vascular_disease": True,
+            "sex": "female",
         },
     ],
     "smart2": [

@@ -1,10 +1,36 @@
-"""CHA2DS2-VASc score calculator implementation."""
+"""CHA2DS2-VASc score calculator implementation.
+
+Stroke risk score for non-valvular atrial fibrillation: seven items, 0-9 points
+- congestive heart failure 1, hypertension 1, age 65-74 1 / >=75 2, diabetes 1,
+prior stroke, TIA or thromboembolism 2, vascular disease 1, and the sex
+criterion (female) 1.
+
+Guideline standing (2020 AF, Table 29 `ehaa612-T29`, Class I, Level A): for
+stroke risk assessment, a risk-factor-based approach is recommended, using the
+CHA2DS2-VASc clinical stroke risk score. The 2024 AF update (episode `ehae176`)
+supersedes it with the sex-neutral CHA2DS2-VA, which is the sibling calculator
+`cha2ds2_va`; the sex criterion is what the two differ by, and it is what makes
+this calculator's band ladder depend on the caller's `sex`.
+
+The band ladder is therefore declared `ByInput(field="sex")` (design §6.4):
+male `low`(0) / `moderate`(1) / `high`(>=2), female `low`(<=1) / `moderate`(2) /
+`high`(>=3). A total of 2 is `high` for a man and `moderate` for a woman, so
+`band_thresholds` is not decoration - it is how a consumer tells the two apart -
+and the base records which bucket resolved it as a `ladder_selected` assumption.
+"""
 
 from typing import Annotated, Literal
 
-from pydantic import Field, BeforeValidator
+from pydantic import BeforeValidator, Field
 
-from cardioriskmcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
+from cardioriskmcp.core.base import (
+    BaseCalculator,
+    CalculatorInput,
+    Computation,
+    normalize_sex,
+)
+from cardioriskmcp.core.declaration import Band, BandLadder, ByInput, MeasureSpec
+from cardioriskmcp.core.envelope import Guideline
 
 
 class Cha2ds2VascInput(CalculatorInput):
@@ -34,8 +60,69 @@ class Cha2ds2VascInput(CalculatorInput):
     )
 
 
+# ── Measure declaration (design §6.4, §10.2) ─────────────────────────────────
+
+def _sex_bucket(sex: str) -> str:
+    """The ladder this patient's sex selects.
+
+    `sex` is required and already normalized to 'male'/'female' by the input
+    model, so the bucket is the field value itself; an unnormalized value cannot
+    reach here.
+    """
+    return sex
+
+
+# Appendix A: ByInput `sex` - male `low`/None · `moderate`/1 · `high`/2; female
+# `low`/None · `moderate`/2 · `high`/3. Both ladders sit on the integer grid this
+# measure's precision 0 rounds to (design §6.3), and both reproduce the deleted
+# `_get_risk_level` exactly: for a man `score == 0` low, `score == 1` moderate,
+# otherwise high; for a woman `score <= 1` low, `score == 2` moderate, otherwise
+# high. No floor moves and no band changes hands (design §6.3.1).
+#
+# `actions` stays null: the anticoagulation wording in the guideline tables is
+# repo prose here, and design §7 admits an `Action` only once the §16 pass has
+# sourced it to a node id (Task 29).
+STROKE_RISK_POINTS = MeasureSpec(
+    key="stroke_risk_points",
+    label="CHA2DS2-VASc stroke risk points",
+    unit="points",
+    direction="higher_is_worse",
+    horizon="not_time_indexed",
+    outcome="stroke_or_systemic_embolism",
+    precision=0,
+    bands=ByInput(
+        field="sex",
+        bucket=_sex_bucket,
+        ladders={
+            "male": BandLadder(
+                bands=[
+                    Band(slug="low", at_least=None),
+                    Band(slug="moderate", at_least=1),
+                    Band(slug="high", at_least=2),
+                ]
+            ),
+            "female": BandLadder(
+                bands=[
+                    Band(slug="low", at_least=None),
+                    Band(slug="moderate", at_least=2),
+                    Band(slug="high", at_least=3),
+                ]
+            ),
+        },
+    ),
+)
+
+
 class Cha2ds2VascCalculator(BaseCalculator[Cha2ds2VascInput]):
     """CHA2DS2-VASc stroke risk calculator for non-valvular atrial fibrillation."""
+
+    guideline = Guideline(
+        episode="ehaa612",
+        bands="ehaa612-T29",
+        recommendation="ehaa612-T29 (Class I, Level A)",
+    )
+    measures = (STROKE_RISK_POINTS,)
+    headline = "stroke_risk_points"
 
     @property
     def name(self) -> str:
@@ -46,18 +133,28 @@ class Cha2ds2VascCalculator(BaseCalculator[Cha2ds2VascInput]):
         return (
             "CHA2DS2-VASc score calculates stroke risk in patients with "
             "non-valvular atrial fibrillation. Score ranges from 0 to 9. "
-            "Higher scores indicate higher stroke risk."
+            "Higher scores indicate higher stroke risk. The risk categories "
+            "are sex-specific: for men low 0, moderate 1, high >=2; for women "
+            "low <=1, moderate 2, high >=3. The 2024 ESC AF guidelines "
+            "supersede this score with the sex-neutral CHA2DS2-VA."
         )
 
     @property
-    def score_unit(self) -> ScoreType:
+    def score_unit(self) -> Literal["points", "percentage"]:
         return "points"
 
     def get_input_model(self) -> type[Cha2ds2VascInput]:
         return Cha2ds2VascInput
 
-    def _calculate_from_validated(self, validated_input: Cha2ds2VascInput) -> CalculatorResult:
-        """Compute the CHA2DS2-VASc score from validated input."""
+    def _compute(self, validated_input: Cha2ds2VascInput) -> Computation:
+        """Compute the CHA2DS2-VASc score from validated input.
+
+        The arithmetic is byte-for-byte what `_calculate_from_validated` did: the
+        same seven item tests, the same age branch and the same sex point. What
+        leaves is the result model and the sex-branched `_get_risk_level`, whose
+        two branches become the two declared ladders behind `ByInput` (design
+        §6.4, §10.1).
+        """
         score = 0.0
 
         # C: Congestive heart failure (1 point)
@@ -94,30 +191,4 @@ class Cha2ds2VascCalculator(BaseCalculator[Cha2ds2VascInput]):
         if validated_input.sex == "female":
             score += 1
 
-        # Determine risk level and recommendation
-        risk_level = self._get_risk_level(score, validated_input=validated_input)
-
-        return CalculatorResult(
-            score=score,
-            score_type=self.score_unit,
-            risk_level=risk_level,
-        )
-
-    def _get_risk_level(self, score: float, *, validated_input: Cha2ds2VascInput | None = None) -> str:
-        """Determine risk level based on score and sex."""
-        assert validated_input is not None
-        sex = validated_input.sex
-        if sex == "male":
-            if score == 0:
-                return "low"
-            elif score == 1:
-                return "moderate"
-            else:
-                return "high"
-        else:  # female
-            if score <= 1:
-                return "low"
-            elif score == 2:
-                return "moderate"
-            else:
-                return "high"
+        return Computation(values={"stroke_risk_points": score})
