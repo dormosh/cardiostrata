@@ -30,6 +30,16 @@ WARNING_CODES: frozenset[str] = frozenset(
         "sub_criteria_disagreed",
         "clinician_override",
         "guideline_gap",
+        # A graded tool was scored without the variables its source singles out as
+        # the strongest predictors, so the number rests on a thinner variable set
+        # than the guideline intends (`pah_risk_3strata`: WHO-FC, 6MWD and
+        # BNP/NT-proBNP).
+        "key_variables_not_graded",
+        # A cut-off is weaker than its neighbours in the same table because of where
+        # it came from, not because the input is out of range (`pah_risk_4strata`:
+        # the NT-proBNP 650 ng/L split was derived inside the COMPERA database, while
+        # the 6MWD and BNP cut-offs were adopted from REVEAL).
+        "cut_off_provenance",
         "value_not_available",
         # A predictor sits outside the range where the published model shape is
         # trustworthy (LIFE-HF LVEF/NT-proBNP turnover, eGFR below the derivation

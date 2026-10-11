@@ -4,16 +4,26 @@ Thresholds are those of the 2022 ESC/ERS Guidelines for pulmonary hypertension,
 Table 16 (corpus node `tbl_ehac237-T16`). Mean-score bands and the 1/2/3 point
 methodology follow the Swedish PAH Registry (SPAHR) adaptation, as used by the
 2022 ESC/ERS baseline risk calculator (pahriskcalculatoreu.com).
+
+Every expected number carries over verbatim from the pre-envelope assertions
+(design §17.1): the mean, the total, the variable count, the per-variable grades,
+the sub-stratum and the mortality range are the same values, reached through
+`assert_value` / `assert_band` and the audit payload instead of result-model
+fields. The mortality range stays a string because Table 16 prints a range per
+stratum, not a number; the `estimated_1y_mortality_pct` measure is null and says
+so (design §5.4).
 """
 
 import pytest
 from pydantic import ValidationError
 
 from cardioriskmcp.calculators.pah_risk_3strata import (
+    ESTIMATED_1Y_MORTALITY_PCT,
+    MEAN_STRATUM_GRADE,
     MIN_GRADED_VARIABLES,
+    PahRisk3StrataAudit,
     PahRisk3StrataCalculator,
     PahRisk3StrataInput,
-    PahRisk3StrataResult,
     PericardialEffusion,
     StratumGrade,
     VARIABLE_KEYS,
@@ -35,8 +45,51 @@ from cardioriskmcp.calculators.pah_risk_3strata import (
     _grade_tapse_over_spap,
     _grade_ve_vco2_slope,
     _grade_who_fc,
+    _mean_lt,
     _round_half_up_2dp,
 )
+from cardioriskmcp.core.envelope import RiskResult
+from cardioriskmcp.core.resolution import resolve_band
+from tests.helpers.envelope import (
+    assert_band,
+    assert_headline,
+    assert_no_band,
+    assert_value,
+    assert_warning,
+    get_measure,
+)
+
+# The two measure keys this calculator declares (design §13).
+MEAN_KEY = "mean_stratum_grade"
+MORTALITY_KEY = "estimated_1y_mortality_pct"
+
+# Table 16's mean-score bands, stated on this measure's 2 dp grid (design §6.3):
+# 1.0 to <1.5 low, 1.5 to <2.5 intermediate, 2.5 to 3.0 high.
+MEAN_THRESHOLDS = [1.5, 2.5]
+
+# The reason the mortality measure states when it returns no value. Spelled here
+# rather than read from the declaration, so the prose a caller is handed is under
+# test and not merely echoed.
+_MORTALITY_NULL_REASON = (
+    "the 2022 ESC/ERS three-strata table publishes an observed 1-year "
+    "mortality range per stratum, not a point estimate"
+)
+
+
+def published_stratum(total: int, n: int) -> str:
+    """Table 16's bands as the guideline states them, on the exact mean.
+
+    The oracle the declaration is checked against, using the module's exact
+    integer comparison so no float rounding can hide a boundary. It is written
+    from the published prose (1.0 to <1.5 / 1.5 to <2.5 / 2.5 to 3.0), not
+    imported from the calculator: the deleted `_risk_level_from_mean` used to hold
+    this in the module, and design §6.2 keeps band logic out of it.
+    """
+    if _mean_lt(total, n, 3, 2):
+        return "low"
+    if _mean_lt(total, n, 5, 2):
+        return "intermediate"
+    return "high"
 
 
 # ── Input validation tests ───────────────────────────────────────────────────
@@ -431,7 +484,7 @@ class TestCompositeAgreement:
             "six_minute_walk_distance_m": 300,
             "rap_mmhg": 16,
         })
-        assert result.variable_grades["haemodynamics"] == 3
+        assert result.audit.variable_grades["haemodynamics"] == 3
 
     def test_clinician_grade_overrides_composite_derivation(self):
         """An explicit composite row grade replaces the derived mean, with a note."""
@@ -444,8 +497,9 @@ class TestCompositeAgreement:
             "echo_pericardial_effusion": "none",
             "echocardiography_grade": "high",
         })
-        assert result.variable_grades["echocardiography"] == 3
-        assert any("overrides the grade" in w for w in result.warnings)
+        assert result.audit.variable_grades["echocardiography"] == 3
+        records = assert_warning(result, "clinician_override")
+        assert any("overrides the grade" in w.message for w in records)
 
     def test_composite_override_does_not_raise(self):
         """Overriding a composite row is allowed: its derived grade is a convention."""
@@ -456,7 +510,7 @@ class TestCompositeAgreement:
             "rap_mmhg": 16,
             "haemodynamics_grade": "low",
         })
-        assert result.variable_grades["haemodynamics"] == 1
+        assert result.audit.variable_grades["haemodynamics"] == 1
 
     def test_composite_disagreement_produces_warning(self):
         """Disagreeing sub-criteria are reported, not hidden."""
@@ -468,7 +522,8 @@ class TestCompositeAgreement:
             "echo_tapse_over_spap_mm_mmhg": 0.30,
             "echo_pericardial_effusion": "none",
         })
-        assert any("sub-criteria disagreed" in w and "echocardiography" in w for w in result.warnings)
+        records = assert_warning(result, "sub_criteria_disagreed")
+        assert any("echocardiography" in w.message for w in records)
 
     def test_composite_agreement_produces_no_warning(self):
         """Agreeing sub-criteria are silent."""
@@ -479,7 +534,7 @@ class TestCompositeAgreement:
             "rap_mmhg": 10,
             "cardiac_index_l_min_m2": 2.2,
         })
-        assert not any("disagreed" in w for w in result.warnings)
+        assert not [w for w in result.warnings if w.code == "sub_criteria_disagreed"]
 
 
 class TestCpetPeakVo2SingleCriterion:
@@ -498,8 +553,9 @@ class TestCpetPeakVo2SingleCriterion:
             "peak_vo2_pct_predicted": 30,      # high - must not be averaged in
             "ve_vco2_slope": 30,               # low
         })
-        assert result.variable_grades["cpet"] == 1
-        assert any("peak_vo2_pct_predicted was ignored" in w for w in result.warnings)
+        assert result.audit.variable_grades["cpet"] == 1
+        records = assert_warning(result, "predictor_ignored")
+        assert any("peak_vo2_pct_predicted was ignored" in w.message for w in records)
 
     def test_percent_predicted_used_when_absolute_absent(self, calculator):
         result = calculator.calculate({
@@ -508,7 +564,7 @@ class TestCpetPeakVo2SingleCriterion:
             "peak_vo2_pct_predicted": 30,
             "ve_vco2_slope": 30,
         })
-        assert result.variable_grades["cpet"] == 2  # high + low -> mean 2
+        assert result.audit.variable_grades["cpet"] == 2  # high + low -> mean 2
 
     def test_peak_vo2_not_double_weighted_against_slope(self, calculator):
         """CPET averages peak VO2 and the slope only - two criteria, not three."""
@@ -521,7 +577,7 @@ class TestCpetPeakVo2SingleCriterion:
         })
         # low + high -> mean 2.0; had percent predicted counted too it would still
         # be 2.0, so the discriminating case is the one above.
-        assert result.variable_grades["cpet"] == 2
+        assert result.audit.variable_grades["cpet"] == 2
 
     def test_concordant_peak_vo2_values_produce_no_warning(self, calculator):
         result = calculator.calculate({
@@ -531,14 +587,14 @@ class TestCpetPeakVo2SingleCriterion:
             "peak_vo2_pct_predicted": 70,
             "ve_vco2_slope": 30,
         })
-        assert result.variable_grades["cpet"] == 1
-        assert not any("peak_vo2_pct_predicted was ignored" in w for w in result.warnings)
+        assert result.audit.variable_grades["cpet"] == 1
+        assert not [w for w in result.warnings if "ignored" in w.message]
 
 
 # ── Aggregation and band tests ───────────────────────────────────────────────
 
 class TestAggregationAndBands:
-    """Mean score, band assignment and result extras."""
+    """Mean score, band assignment and audit extras."""
 
     @pytest.fixture
     def calculator(self):
@@ -550,11 +606,11 @@ class TestAggregationAndBands:
             "six_minute_walk_distance_m": 380,
             "bnp_ng_l": 600,
         })
-        assert result.total_points == 6
-        assert result.variables_used == 3
-        assert result.score == 2.0
-        assert result.risk_level == "intermediate"
-        assert result.estimated_one_year_mortality_pct == "5-20"
+        assert result.audit.total_points == 6
+        assert result.audit.variables_used == 3
+        assert_value(result, MEAN_KEY, 2.0)
+        assert_band(result, MEAN_KEY, "intermediate", MEAN_THRESHOLDS)
+        assert result.audit.mortality_pct_range == "5-20"
 
     def test_all_low_three_variables(self, calculator):
         result = calculator.calculate({
@@ -562,9 +618,9 @@ class TestAggregationAndBands:
             "six_minute_walk_distance_m": 500,
             "nt_probnp_ng_l": 200,
         })
-        assert result.score == 1.0
-        assert result.risk_level == "low"
-        assert result.estimated_one_year_mortality_pct == "<5"
+        assert_value(result, MEAN_KEY, 1.0)
+        assert_band(result, MEAN_KEY, "low", MEAN_THRESHOLDS)
+        assert result.audit.mortality_pct_range == "<5"
 
     def test_all_high_three_variables(self, calculator):
         result = calculator.calculate({
@@ -572,9 +628,9 @@ class TestAggregationAndBands:
             "six_minute_walk_distance_m": 100,
             "bnp_ng_l": 1200,
         })
-        assert result.score == 3.0
-        assert result.risk_level == "high"
-        assert result.estimated_one_year_mortality_pct == ">20"
+        assert_value(result, MEAN_KEY, 3.0)
+        assert_band(result, MEAN_KEY, "high", MEAN_THRESHOLDS)
+        assert result.audit.mortality_pct_range == ">20"
 
     def test_mean_1_33_is_low(self, calculator):
         result = calculator.calculate({
@@ -582,9 +638,9 @@ class TestAggregationAndBands:
             "syncope_grade": "low",
             "progression_of_symptoms_grade": "intermediate",
         })
-        assert result.total_points == 4
-        assert result.score == 1.33
-        assert result.risk_level == "low"
+        assert result.audit.total_points == 4
+        assert_value(result, MEAN_KEY, 1.33)
+        assert_band(result, MEAN_KEY, "low", MEAN_THRESHOLDS)
 
     def test_mean_1_67_is_intermediate(self, calculator):
         result = calculator.calculate({
@@ -592,8 +648,8 @@ class TestAggregationAndBands:
             "syncope_grade": "intermediate",
             "progression_of_symptoms_grade": "intermediate",
         })
-        assert result.score == 1.67
-        assert result.risk_level == "intermediate"
+        assert_value(result, MEAN_KEY, 1.67)
+        assert_band(result, MEAN_KEY, "intermediate", MEAN_THRESHOLDS)
 
     def test_mean_2_33_is_intermediate(self, calculator):
         result = calculator.calculate({
@@ -601,8 +657,8 @@ class TestAggregationAndBands:
             "syncope_grade": "intermediate",
             "progression_of_symptoms_grade": "high",
         })
-        assert result.score == 2.33
-        assert result.risk_level == "intermediate"
+        assert_value(result, MEAN_KEY, 2.33)
+        assert_band(result, MEAN_KEY, "intermediate", MEAN_THRESHOLDS)
 
     def test_mean_2_67_is_high(self, calculator):
         result = calculator.calculate({
@@ -610,8 +666,8 @@ class TestAggregationAndBands:
             "syncope_grade": "high",
             "progression_of_symptoms_grade": "high",
         })
-        assert result.score == 2.67
-        assert result.risk_level == "high"
+        assert_value(result, MEAN_KEY, 2.67)
+        assert_band(result, MEAN_KEY, "high", MEAN_THRESHOLDS)
 
     def test_mean_1_25_is_low(self, calculator):
         """5 points over 4 variables stays below the 1.5 band edge."""
@@ -621,13 +677,17 @@ class TestAggregationAndBands:
             "progression_of_symptoms_grade": "intermediate",
             "who_functional_class": 1,
         })
-        assert result.total_points == 5
-        assert result.variables_used == 4
-        assert result.score == 1.25
-        assert result.risk_level == "low"
+        assert result.audit.total_points == 5
+        assert result.audit.variables_used == 4
+        assert_value(result, MEAN_KEY, 1.25)
+        assert_band(result, MEAN_KEY, "low", MEAN_THRESHOLDS)
 
     def test_exact_mean_1_5_from_six_variables(self, calculator):
-        """9 points over 6 variables = 1.5 exactly -> intermediate."""
+        """9 points over 6 variables = 1.5 exactly -> intermediate.
+
+        Review Focus 2: a value exactly on a rung's lower bound takes that rung,
+        because `at_least` is inclusive (design §6.3).
+        """
         result = calculator.calculate({
             "signs_of_right_hf_grade": "intermediate",
             "syncope_grade": "intermediate",
@@ -636,10 +696,10 @@ class TestAggregationAndBands:
             "six_minute_walk_distance_m": 500,
             "bnp_ng_l": 60,
         })
-        assert result.total_points == 9
-        assert result.variables_used == 6
-        assert result.score == 1.5
-        assert result.risk_level == "intermediate"
+        assert result.audit.total_points == 9
+        assert result.audit.variables_used == 6
+        assert_value(result, MEAN_KEY, 1.5)
+        assert_band(result, MEAN_KEY, "intermediate", MEAN_THRESHOLDS)
 
     def test_exact_mean_2_5_is_high(self, calculator):
         """15 points over 6 variables = 2.5 exactly -> high."""
@@ -651,9 +711,9 @@ class TestAggregationAndBands:
             "six_minute_walk_distance_m": 300,
             "bnp_ng_l": 60,
         })
-        assert result.total_points == 15
-        assert result.score == 2.5
-        assert result.risk_level == "high"
+        assert result.audit.total_points == 15
+        assert_value(result, MEAN_KEY, 2.5)
+        assert_band(result, MEAN_KEY, "high", MEAN_THRESHOLDS)
 
     def test_all_ten_variables_graded(self, calculator):
         result = calculator.calculate({
@@ -676,10 +736,10 @@ class TestAggregationAndBands:
             "cath_svi_ml_m2": 34,
             "svo2_pct": 63,
         })
-        assert result.variables_used == 10
-        assert result.total_points == 19
-        assert result.score == 1.9
-        assert result.risk_level == "intermediate"
+        assert result.audit.variables_used == 10
+        assert result.audit.total_points == 19
+        assert_value(result, MEAN_KEY, 1.9)
+        assert_band(result, MEAN_KEY, "intermediate", MEAN_THRESHOLDS)
 
     def test_variable_grades_keys_are_canonical(self, calculator):
         result = calculator.calculate({
@@ -687,23 +747,31 @@ class TestAggregationAndBands:
             "six_minute_walk_distance_m": 380,
             "bnp_ng_l": 600,
         })
-        assert set(result.variable_grades) == {
+        assert set(result.audit.variable_grades) == {
             "who_functional_class", "six_minute_walk_distance", "biomarkers"
         }
 
-    def test_result_is_calculator_result_subclass(self, calculator):
+    def test_audit_is_the_grading_breakdown(self, calculator):
+        """The five extras are the audit payload now (ADR-0002)."""
         result = calculator.calculate({
             "who_functional_class": 3,
             "six_minute_walk_distance_m": 380,
             "bnp_ng_l": 600,
         })
-        assert isinstance(result, PahRisk3StrataResult)
-        dumped = result.model_dump()
-        assert dumped["score_type"] == "points"
+        assert isinstance(result.audit, PahRisk3StrataAudit)
+        dumped = result.audit.model_dump()
         assert dumped["variables_used"] == 3
+        assert dumped["total_points"] == 6
+        assert dumped["mortality_pct_range"] == "5-20"
+        assert dumped["intermediate_substratum"] == "intermediate_high"
 
     def test_rounding_is_half_up_two_decimals(self, calculator):
-        """9/8 = 1.125 -> 1.13 (half-up, not banker's rounding)."""
+        """9/8 = 1.125 -> 1.13 (half-up, not banker's rounding).
+
+        This is why `_compute` hands the base an already-rounded mean: the base's
+        `round()` is ties-to-even and would report 1.12, changing a published
+        value for a reachable 8-variable patient.
+        """
         assert _round_half_up_2dp(9, 8) == 1.13
         assert _round_half_up_2dp(2, 3) == 0.67
 
@@ -714,8 +782,8 @@ class TestAggregationAndBands:
             "syncope_grade": "low",
             "progression_of_symptoms_grade": "low",
         })
-        assert any("strongest prognostic predictors" in w for w in result.warnings)
-        assert result.risk_level == "low"
+        assert_warning(result, "key_variables_not_graded")
+        assert_band(result, MEAN_KEY, "low", MEAN_THRESHOLDS)
 
     def test_cardiac_index_gap_warning(self, calculator):
         """CI between 2.4 and 2.5 is flagged and treated as intermediate."""
@@ -724,8 +792,9 @@ class TestAggregationAndBands:
             "six_minute_walk_distance_m": 300,
             "cardiac_index_l_min_m2": 2.45,
         })
-        assert any("gap between the guideline" in w for w in result.warnings)
-        assert result.variable_grades["haemodynamics"] == 2
+        records = assert_warning(result, "guideline_gap")
+        assert any("gap between the guideline" in w.message for w in records)
+        assert result.audit.variable_grades["haemodynamics"] == 2
 
 
 # ── Sub-stratum tests ────────────────────────────────────────────────────────
@@ -745,9 +814,9 @@ class TestIntermediateSubstratum:
             "progression_of_symptoms_grade": "intermediate",
             "who_functional_class": 3,
         })
-        assert result.score == 1.75
-        assert result.risk_level == "intermediate"
-        assert result.intermediate_substratum == "intermediate_low"
+        assert_value(result, MEAN_KEY, 1.75)
+        assert_band(result, MEAN_KEY, "intermediate", MEAN_THRESHOLDS)
+        assert result.audit.intermediate_substratum == "intermediate_low"
 
     def test_intermediate_high_2_0_to_2_49(self, calculator):
         """8 points over 4 variables = 2.0 -> high-intermediate (SPAHR 2.0-2.49)."""
@@ -757,9 +826,9 @@ class TestIntermediateSubstratum:
             "progression_of_symptoms_grade": "intermediate",
             "who_functional_class": 3,
         })
-        assert result.score == 2.0
-        assert result.risk_level == "intermediate"
-        assert result.intermediate_substratum == "intermediate_high"
+        assert_value(result, MEAN_KEY, 2.0)
+        assert_band(result, MEAN_KEY, "intermediate", MEAN_THRESHOLDS)
+        assert result.audit.intermediate_substratum == "intermediate_high"
 
     def test_low_risk_has_no_substratum(self, calculator):
         result = calculator.calculate({
@@ -767,7 +836,7 @@ class TestIntermediateSubstratum:
             "six_minute_walk_distance_m": 500,
             "bnp_ng_l": 20,
         })
-        assert result.intermediate_substratum is None
+        assert result.audit.intermediate_substratum is None
 
     def test_high_risk_has_no_substratum(self, calculator):
         result = calculator.calculate({
@@ -775,43 +844,103 @@ class TestIntermediateSubstratum:
             "six_minute_walk_distance_m": 100,
             "bnp_ng_l": 1200,
         })
-        assert result.intermediate_substratum is None
+        assert result.audit.intermediate_substratum is None
 
 
-# ── Risk level classification tests ──────────────────────────────────────────
+# ── Band ladder tests ────────────────────────────────────────────────────────
 
-class TestGetRiskLevel:
-    """Tests for risk level classification from a mean score."""
+class TestMeanBandLadder:
+    """The declared ladder replaces both deleted band functions.
+
+    `pah_risk_3strata` used to carry `_get_risk_level(score)` and
+    `_risk_level_from_mean(total, n)` (audit defect 8). Both are gone, so the same
+    boundaries are pinned against the declaration through the core resolver, and
+    the exact-mean/rounded-mean equivalence is pinned over the whole reachable
+    domain rather than asserted in a docstring.
+    """
 
     @pytest.fixture
-    def calc(self):
+    def calculator(self):
         return PahRisk3StrataCalculator()
 
-    def test_low_at_1_0(self, calc):
-        assert calc._get_risk_level(1.0) == "low"
+    @pytest.mark.parametrize("score,expected", [
+        (1.0, "low"),
+        (1.49, "low"),
+        (1.5, "intermediate"),
+        (2.49, "intermediate"),
+        (2.5, "high"),
+        (3.0, "high"),
+    ])
+    def test_ladder_boundaries(self, score, expected):
+        assert resolve_band(score, MEAN_STRATUM_GRADE.bands)[0] == expected
 
-    def test_low_just_below_1_5(self, calc):
-        assert calc._get_risk_level(1.49) == "low"
+    def test_ladder_is_stated_on_the_measures_own_grid(self):
+        """Every floor is a reachable value of a 2 dp mean (Appendix A legend)."""
+        assert MEAN_STRATUM_GRADE.precision == 2
+        floors = [
+            band.at_least for band in MEAN_STRATUM_GRADE.bands.bands if band.at_least is not None
+        ]
+        assert floors == [1.5, 2.5]
+        for floor in floors:
+            assert round(floor, MEAN_STRATUM_GRADE.precision) == floor
 
-    def test_intermediate_at_1_5(self, calc):
-        assert calc._get_risk_level(1.5) == "intermediate"
+    def test_every_reachable_mean_bands_as_table_16_states(self, calculator):
+        """For every reachable mean of 3-10 integer grades, the envelope agrees.
 
-    def test_intermediate_just_below_2_5(self, calc):
-        assert calc._get_risk_level(2.49) == "intermediate"
-
-    def test_high_at_2_5(self, calc):
-        assert calc._get_risk_level(2.5) == "high"
-
-    def test_high_at_3_0(self, calc):
-        assert calc._get_risk_level(3.0) == "high"
-
-    def test_exact_and_rounded_classification_agree(self, calc):
-        """For every reachable mean of 3-10 integer grades, both paths agree."""
+        The same domain the deleted `_risk_level_from_mean` was checked over: n
+        from 3 to 10 graded variables, total from n to 3n. The expected stratum
+        comes from the published bands on the exact fraction; the reported band
+        comes from a real call, so value and band are the ones a caller sees.
+        """
+        checked = 0
         for n in range(3, 11):
             for total in range(n, 3 * n + 1):
-                exact = PahRisk3StrataCalculator._risk_level_from_mean(total, n)
-                rounded = calc._get_risk_level(_round_half_up_2dp(total, n))
-                assert exact == rounded, (total, n, exact, rounded)
+                expected = published_stratum(total, n)
+                result = calculator.calculate(_graded_input(n, total))
+                assert_value(result, MEAN_KEY, _round_half_up_2dp(total, n))
+                assert_band(result, MEAN_KEY, expected, MEAN_THRESHOLDS)
+                checked += 1
+        assert checked == 112
+
+
+# The nine Table 16 variables that can be graded without a measurement, in a
+# fixed order, plus 6MWD as the tenth.
+_GRADE_ONLY_FIELDS = (
+    "signs_of_right_hf_grade",
+    "progression_of_symptoms_grade",
+    "syncope_grade",
+    "who_functional_class_grade",
+    "cpet_grade",
+    "biomarkers_grade",
+    "echocardiography_grade",
+    "cmri_grade",
+    "haemodynamics_grade",
+)
+_GRADE_WORD = {1: "low", 2: "intermediate", 3: "high"}
+_WALK_BY_POINTS = {1: 500, 2: 380, 3: 100}
+
+
+def _graded_input(n: int, total: int) -> dict:
+    """An input grading exactly `n` Table 16 variables with a total of `total`.
+
+    Every (n, total) pair with n in 3..10 and total in n..3n is reachable: start
+    all graded variables at low (1 point each) and raise them one step at a time.
+    """
+    points = [1] * n
+    remaining = total - n
+    for index in range(n):
+        raise_by = min(2, remaining)
+        points[index] += raise_by
+        remaining -= raise_by
+        if remaining == 0:
+            break
+    params: dict = {}
+    for index, value in enumerate(points):
+        if n == 10 and index == 9:
+            params["six_minute_walk_distance_m"] = _WALK_BY_POINTS[value]
+        else:
+            params[_GRADE_ONLY_FIELDS[index]] = _GRADE_WORD[value]
+    return params
 
 
 # ── Parity with the reference ESC/ERS baseline calculator ────────────────────
@@ -849,5 +978,133 @@ class TestReferenceParity:
     ])
     def test_parity_cases(self, calculator, params, expected_score, expected_level):
         result = calculator.calculate(params)
-        assert result.score == expected_score
-        assert result.risk_level == expected_level
+        assert_value(result, MEAN_KEY, expected_score)
+        assert_band(result, MEAN_KEY, expected_level, MEAN_THRESHOLDS)
+
+
+# ── Result envelope ──────────────────────────────────────────────────────────
+
+class TestMeasureDeclarations:
+    """What the base assembles from, pinned as data rather than as behaviour."""
+
+    @pytest.fixture
+    def calculator(self):
+        return PahRisk3StrataCalculator()
+
+    def test_both_measures_are_declared(self, calculator):
+        assert calculator.measures == (MEAN_STRATUM_GRADE, ESTIMATED_1Y_MORTALITY_PCT)
+        assert calculator.headline == MEAN_KEY
+
+    def test_mean_measure_identity(self):
+        assert MEAN_STRATUM_GRADE.unit == "points"
+        assert MEAN_STRATUM_GRADE.direction == "higher_is_worse"
+        assert MEAN_STRATUM_GRADE.horizon == "1y"
+        assert MEAN_STRATUM_GRADE.outcome == "all_cause_mortality"
+        assert MEAN_STRATUM_GRADE.precision == 2
+
+    def test_mortality_measure_is_not_applicable_and_explains_its_null(self):
+        """Design §5.4: a measure that cannot produce a number states why."""
+        assert ESTIMATED_1Y_MORTALITY_PCT.unit == "percent"
+        assert ESTIMATED_1Y_MORTALITY_PCT.precision == 1
+        assert ESTIMATED_1Y_MORTALITY_PCT.null_reason == _MORTALITY_NULL_REASON
+
+    def test_no_measure_declares_actions(self):
+        """Design §7: no source node attaches an action to a Table 16 threshold."""
+        for measure in PahRisk3StrataCalculator.measures:
+            assert measure.actions is None
+
+    def test_guideline_is_anchored_to_table_16(self, calculator):
+        guideline = calculator.guideline
+        assert guideline.episode == "ehac237"
+        assert guideline.definition == "tbl_ehac237-T16"
+        assert guideline.bands == "tbl_ehac237-T16"
+        # Sec 6.2.7 recommends the model in prose; no class is assigned.
+        assert guideline.recommendation is None
+
+
+class TestEnvelopeShape:
+    """The shape every migrated calculator must produce (design §17.2)."""
+
+    MINIMUM = {
+        "who_functional_class": 3,
+        "six_minute_walk_distance_m": 380,
+        "bnp_ng_l": 600.0,
+    }
+
+    @pytest.fixture
+    def calculator(self):
+        return PahRisk3StrataCalculator()
+
+    def test_result_is_a_risk_result(self, calculator):
+        result = calculator.calculate(self.MINIMUM)
+        assert isinstance(result, RiskResult)
+        assert result.calculator_id == "pah_risk_3strata"
+        assert set(result.model_dump().keys()) == {
+            "calculator_id", "guideline", "headline", "scores",
+            "audit", "assumptions", "warnings",
+        }
+
+    def test_headline_is_the_mean_grade_whatever_the_variables(self, calculator):
+        for params in (
+            self.MINIMUM,
+            {"who_functional_class": 4, "six_minute_walk_distance_m": 100, "bnp_ng_l": 1200},
+            {"signs_of_right_hf_grade": "low", "syncope_grade": "low",
+             "progression_of_symptoms_grade": "low"},
+        ):
+            assert_headline(calculator.calculate(params), MEAN_KEY)
+
+    def test_both_measures_are_present_and_unique(self, calculator):
+        """Compared as a set: `scores[]` position carries no meaning (design §5.1)."""
+        keys = [measure.key for measure in calculator.calculate(self.MINIMUM).scores]
+        assert len(keys) == len(set(keys)) == 2
+        assert set(keys) == {MEAN_KEY, MORTALITY_KEY}
+
+    def test_mean_measure_carries_its_own_unit_horizon_and_outcome(self, calculator):
+        measure = get_measure(calculator.calculate(self.MINIMUM), MEAN_KEY)
+        assert measure.label == MEAN_STRATUM_GRADE.label
+        assert measure.unit == "points"
+        assert measure.direction == "higher_is_worse"
+        assert measure.horizon == "1y"
+        assert measure.outcome == "all_cause_mortality"
+
+    def test_mortality_measure_is_always_null_with_its_reason(self, calculator):
+        """Table 16 publishes a range per stratum, so there is no value to report.
+
+        The band triple is null with the value, and the interpretation names the
+        reason (design §8.2). The published range is not lost: it is in the audit
+        payload, which is where the guideline copy belongs.
+        """
+        result = calculator.calculate(self.MINIMUM)
+        measure = get_measure(result, MORTALITY_KEY)
+        assert_value(result, MORTALITY_KEY, None)
+        assert_no_band(result, MORTALITY_KEY)
+        assert measure.interpretation == (
+            f"{measure.label}: not available — {_MORTALITY_NULL_REASON}."
+        )
+        assert result.audit.mortality_pct_range == "5-20"
+
+    def test_mean_measure_is_banded_on_every_stratum(self, calculator):
+        for params, expected_band in [
+            ({"who_functional_class": 1, "six_minute_walk_distance_m": 500,
+              "nt_probnp_ng_l": 200}, "low"),
+            (self.MINIMUM, "intermediate"),
+            ({"who_functional_class": 4, "six_minute_walk_distance_m": 100,
+              "bnp_ng_l": 1200}, "high"),
+        ]:
+            assert_band(calculator.calculate(params), MEAN_KEY, expected_band, MEAN_THRESHOLDS)
+
+    def test_no_standing_warning_because_no_measure_is_unbanded_by_gap(self, calculator):
+        """`NOT_APPLICABLE` is silent; only `NoBandsPublished` earns §6.6's warning."""
+        result = calculator.calculate({
+            "who_functional_class": 3,
+            "six_minute_walk_distance_m": 300,
+            "rap_mmhg": 16,
+        })
+        assert not [w for w in result.warnings if w.code == "no_published_risk_categories"]
+
+    def test_a_null_measure_does_not_move_the_headline(self, calculator):
+        """The null mortality measure never becomes the headline (design §5.1)."""
+        result = calculator.calculate(self.MINIMUM)
+        assert get_measure(result, MORTALITY_KEY).value is None
+        assert_headline(result, MEAN_KEY)
+        assert get_measure(result, MEAN_KEY).value is not None

@@ -30,6 +30,8 @@ MIGRATED_IDS: list[str] = [
     "score2_hf",
     "smart2_hf",
     "life_preserved",
+    "pah_risk_3strata",
+    "pah_risk_4strata",
 ]
 
 SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
@@ -386,6 +388,89 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "ntprobnp": 2120, "bmi": 26, "heart_rate": 75,
             "hemoglobin_mmol_l": 7.8, "egfr": 35, "years": 10,
             "therapies": ["sglt2_inhibitor"],
+        },
+    ],
+    "pah_risk_3strata": [
+        # The minimum viable input set every pre-migration test shared, pinned by
+        # `tests/test_pah_risk_3strata.py::TestAggregationAndBands::
+        # test_three_key_variables_all_intermediate` and by the first
+        # `TestReferenceParity` case: 6 points over 3 variables, mean 2.0,
+        # `intermediate`, Table 16 range "5-20". `estimated_1y_mortality_pct` is
+        # null on every call, so this sample covers the null path.
+        {
+            "who_functional_class": 3,
+            "six_minute_walk_distance_m": 380,
+            "bnp_ng_l": 600.0,
+        },
+        # All 10 Table 16 variables graded, the case `test_all_ten_variables_graded`
+        # pins to 19 points / mean 1.9 / `intermediate`. It exercises the four
+        # composite rows (CPET, echocardiography, cMRI, haemodynamics) with their
+        # sub-criteria in agreement, so the response carries no warnings at all
+        # next to a fully graded mean.
+        {
+            "signs_of_right_hf_grade": "intermediate",
+            "progression_of_symptoms_grade": "intermediate",
+            "syncope_grade": "low",
+            "who_functional_class": 3,
+            "six_minute_walk_distance_m": 320,
+            "peak_vo2_ml_kg_min": 12,
+            "ve_vco2_slope": 40,
+            "nt_probnp_ng_l": 800,
+            "echo_ra_area_cm2": 22,
+            "echo_tapse_over_spap_mm_mmhg": 0.25,
+            "echo_pericardial_effusion": "minimal",
+            "cmri_rvef_pct": 45,
+            "cmri_svi_ml_m2": 33,
+            "cmri_rvesvi_ml_m2": 48,
+            "rap_mmhg": 10,
+            "cardiac_index_l_min_m2": 2.2,
+            "cath_svi_ml_m2": 34,
+            "svo2_pct": 63,
+        },
+        # The `high` rung, pinned by `test_all_high_three_variables`: 9 points over
+        # 3 variables, mean 3.0, range ">20", and no SPAHR sub-stratum.
+        {
+            "who_functional_class": 4,
+            "six_minute_walk_distance_m": 100,
+            "bnp_ng_l": 1200,
+        },
+    ],
+    "pah_risk_4strata": [
+        # The first row of the reachable-means table every pre-migration test pins
+        # (`TestAggregationAndBands::test_reachable_means`, grades 3/2/3): total 8,
+        # unrounded mean 2.67, rounded stratum 3, `intermediate_high`, Table 18
+        # range "9-19". `estimated_1y_mortality_pct` is null on every call, so this
+        # sample covers the null path too.
+        {
+            "who_functional_class": 3,
+            "six_minute_walk_distance_m": 380,
+            "bnp_ng_l": 400.0,
+        },
+        # The ceiling-rule discriminating case `test_ceiling_rule_would_disagree`:
+        # grades 3/2/2, total 7, mean 2.33 -> stratum 2 -> `intermediate_low`,
+        # range "2-7". That stratum's published mortality range overlaps low's
+        # 0-3, so the contract suite sees the `guideline_gap` disclosure.
+        {
+            "who_functional_class": 3,
+            "six_minute_walk_distance_m": 440,
+            "bnp_ng_l": 50.0,
+        },
+        # The NT-proBNP boundary case `test_near_data_derived_cutoff_warns` pins:
+        # 630 ng/L sits within one 50 ng/L step of the COMPERA-derived 650 ng/L
+        # cut-off, so the `cut_off_provenance` warning is covered by the invariants
+        # as well as by this calculator's own file.
+        {
+            "who_functional_class": 3,
+            "six_minute_walk_distance_m": 380,
+            "nt_probnp_ng_l": 630.0,
+        },
+        # The `high` rung, pinned by `test_all_high`: grades 4/4/4, total 12, mean
+        # 4.00, stratum 4, range ">20" - the open-ended range whose lack of a point
+        # estimate is what the null mortality measure states.
+        {
+            "who_functional_class": 4,
+            "six_minute_walk_distance_m": 120,
+            "bnp_ng_l": 1200,
         },
     ],
 }

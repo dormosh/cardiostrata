@@ -18,6 +18,13 @@ There is no public web calculator for the four-strata tool
 verification here is (a) the reachable-score table derived from Table 18's own
 arithmetic, (b) the exhaustive rounding-equivalence test, and (c) the
 hand-computed cases in TestPublishedExamples.
+
+Every expected number carries over verbatim from the pre-envelope assertions
+(design §17.1). The stratum is the `mean_stratum_grade` measure value, the
+unrounded mean and the grading breakdown are audit fields, and the observed
+mortality range stays a string in the audit payload because Sec 6.2.7 prints a
+range per stratum and the `estimated_1y_mortality_pct` measure has no number to
+report (design §5.4).
 """
 
 import pytest
@@ -25,14 +32,17 @@ from pydantic import ValidationError
 
 from cardioriskmcp.calculators.pah_risk_4strata import (
     MORTALITY_BY_LEVEL,
+    MORTALITY_RANGE_PCT,
+    NT_PROBNP_DATA_DERIVED_CUTOFF_NG_L,
     REQUIRED_VARIABLE_COUNT,
     VARIABLE_KEYS,
     WHO_FUNCTIONAL_CLASS_POINTS,
-    NT_PROBNP_DATA_DERIVED_CUTOFF_NG_L,
     Band,
+    ESTIMATED_1Y_MORTALITY_PCT,
+    MEAN_STRATUM_GRADE,
+    PahRisk4StrataAudit,
     PahRisk4StrataCalculator,
     PahRisk4StrataInput,
-    PahRisk4StrataResult,
     _BNP_BANDS,
     _NT_PROBNP_BANDS,
     _SIX_MINUTE_WALK_BANDS,
@@ -41,11 +51,37 @@ from cardioriskmcp.calculators.pah_risk_4strata import (
     _grade_nt_probnp,
     _grade_six_minute_walk,
     _grade_who_fc,
-    _mean_lt,
+    _overlapping_mortality_levels,
     _round_half_up_2dp,
     _round_half_up_int,
 )
+from cardioriskmcp.core.envelope import RiskResult
+from cardioriskmcp.core.resolution import resolve_band
+from tests.helpers.envelope import (
+    assert_band,
+    assert_headline,
+    assert_no_band,
+    assert_value,
+    assert_warning,
+    get_measure,
+)
 
+# The two measure keys this calculator declares (design §13).
+MEAN_KEY = "mean_stratum_grade"
+MORTALITY_KEY = "estimated_1y_mortality_pct"
+
+# The stratum ladder, stated on the integer grid of the value it bands: the
+# guideline's mean ranges 1.5-2.49 / 2.5-3.49 / >=3.5 round to the floors 2 / 3 /
+# 4 (design §6.3, Appendix A legend).
+MEAN_THRESHOLDS = [2.0, 3.0, 4.0]
+
+# The reason the mortality measure states when it returns no value. Spelled here
+# rather than read from the declaration, so the prose a caller is handed is under
+# test and not merely echoed.
+_MORTALITY_NULL_REASON = (
+    "COMPERA 2.0 and the 2022 ESC/ERS guidelines publish an observed 1-year "
+    "mortality range per stratum, not a point estimate"
+)
 
 # The stratum each rounded score denotes, exactly as COMPERA 2.0 states it
 # ("1=low risk, 2=intermediate-low risk, 3=intermediate-high risk and 4=high
@@ -127,16 +163,23 @@ class TestBandTables:
         assert [band.points for band in bands] == sorted(band.points for band in bands)
         assert bands[0].points == 1
 
-    @pytest.mark.parametrize("total,n,num,den,expected", [
-        (4, 3, 3, 2, True),     # 1.333 < 1.5
-        (5, 3, 3, 2, False),    # 1.667 is not < 1.5
-        (7, 3, 5, 2, True),     # 2.333 < 2.5
-        (8, 3, 5, 2, False),    # 2.667 is not < 2.5
-        (10, 3, 7, 2, True),    # 3.333 < 3.5
-        (11, 3, 7, 2, False),   # 3.667 is not < 3.5
+    @pytest.mark.parametrize("total,expected", [
+        (4, "low"),                 # 1.333 < 1.5
+        (5, "intermediate_low"),    # 1.667 is intermediate-low
+        (7, "intermediate_low"),    # 2.333 < 2.5
+        (8, "intermediate_high"),   # 2.667 is intermediate-high
+        (10, "intermediate_high"),  # 3.333 < 3.5
+        (11, "high"),               # 3.667 >= 3.5
     ])
-    def test_mean_lt(self, total, n, num, den, expected):
-        assert _mean_lt(total, n, num, den) is expected
+    def test_exact_totals_band_as_the_published_mean_ranges_do(self, total, expected):
+        """The six totals the deleted `_mean_lt` was pinned with, unchanged.
+
+        They used to be checked against the exact fraction; the stratum is now
+        resolved from the rounded integer through the declared ladder, and each
+        total still lands in the stratum its published range states.
+        """
+        score = _round_half_up_int(total, 3)
+        assert resolve_band(float(score), MEAN_STRATUM_GRADE.bands)[0] == expected
 
 
 # ── Input validation tests ───────────────────────────────────────────────────
@@ -346,7 +389,7 @@ class TestVariableGrading:
 # ── Aggregation, rounding and bands ──────────────────────────────────────────
 
 class TestAggregationAndBands:
-    """Mean score, rounded score, band assignment and result extras.
+    """Stratum value, band assignment and audit extras.
 
     With three required variables graded 1-4 each, total is in [3, 12] and only
     ten means are reachable. This table is the specification of Table 18's own
@@ -371,12 +414,12 @@ class TestAggregationAndBands:
     ])
     def test_reachable_means(self, calculator, grades, total, mean, score, risk_level):
         result = calculator.calculate(_params(*grades))
-        assert result.total_points == total
-        assert result.variables_used == REQUIRED_VARIABLE_COUNT
-        assert result.mean_score == mean
-        assert result.score == float(score)
-        assert result.risk_level == risk_level
-        assert result.estimated_one_year_mortality_pct == MORTALITY_BY_LEVEL[risk_level]
+        assert result.audit.total_points == total
+        assert result.audit.variables_used == REQUIRED_VARIABLE_COUNT
+        assert result.audit.mean_score == mean
+        assert_value(result, MEAN_KEY, float(score))
+        assert_band(result, MEAN_KEY, risk_level, MEAN_THRESHOLDS)
+        assert result.audit.mortality_pct_range == MORTALITY_BY_LEVEL[risk_level]
 
     def test_all_low_uses_nt_probnp(self, calculator):
         result = calculator.calculate({
@@ -384,11 +427,11 @@ class TestAggregationAndBands:
             "six_minute_walk_distance_m": 500,
             "nt_probnp_ng_l": 200,
         })
-        assert result.total_points == 3
-        assert result.mean_score == 1.0
-        assert result.score == 1.0
-        assert result.risk_level == "low"
-        assert result.estimated_one_year_mortality_pct == "0-3"
+        assert result.audit.total_points == 3
+        assert result.audit.mean_score == 1.0
+        assert_value(result, MEAN_KEY, 1.0)
+        assert_band(result, MEAN_KEY, "low", MEAN_THRESHOLDS)
+        assert result.audit.mortality_pct_range == "0-3"
 
     def test_all_high(self, calculator):
         result = calculator.calculate({
@@ -396,10 +439,10 @@ class TestAggregationAndBands:
             "six_minute_walk_distance_m": 120,
             "bnp_ng_l": 1200,
         })
-        assert result.total_points == 12
-        assert result.score == 4.0
-        assert result.risk_level == "high"
-        assert result.estimated_one_year_mortality_pct == ">20"
+        assert result.audit.total_points == 12
+        assert_value(result, MEAN_KEY, 4.0)
+        assert_band(result, MEAN_KEY, "high", MEAN_THRESHOLDS)
+        assert result.audit.mortality_pct_range == ">20"
 
     def test_variable_grades_reported_per_variable(self, calculator):
         result = calculator.calculate({
@@ -407,37 +450,54 @@ class TestAggregationAndBands:
             "six_minute_walk_distance_m": 380,
             "nt_probnp_ng_l": 800,
         })
-        assert result.variable_grades == {
+        assert result.audit.variable_grades == {
             "who_functional_class": 3,
             "six_minute_walk_distance": 2,
             "biomarkers": 3,
         }
 
-    def test_result_type(self, calculator):
+    def test_audit_is_the_grading_breakdown(self, calculator):
+        """The extras are the audit payload now (ADR-0002)."""
         result = calculator.calculate(_params(3, 2, 3))
-        assert isinstance(result, PahRisk4StrataResult)
+        assert isinstance(result.audit, PahRisk4StrataAudit)
+        assert result.audit.model_dump() == {
+            "total_points": 8,
+            "variables_used": 3,
+            "mean_score": 2.67,
+            "variable_grades": {
+                "who_functional_class": 3,
+                "six_minute_walk_distance": 2,
+                "biomarkers": 3,
+            },
+            "mortality_pct_range": "9-19",
+        }
 
     def test_score_is_integer_valued(self, calculator):
-        """`score` is the rounded stratum, never a fractional mean."""
+        """`mean_stratum_grade` is the rounded stratum, never a fractional mean."""
         for who_fc_grade in (1, 3, 4):
             for walk_grade in (1, 2, 3, 4):
                 for bnp_grade in (1, 2, 3, 4):
                     result = calculator.calculate(_params(who_fc_grade, walk_grade, bnp_grade))
-                    assert result.score == int(result.score)
-                    assert 1 <= result.score <= 4
-                    assert result.risk_level == EXPECTED_LEVEL_BY_SCORE[int(result.score)]
+                    value = get_measure(result, MEAN_KEY).value
+                    assert value == int(value)
+                    assert 1 <= value <= 4
+                    assert_band(
+                        result, MEAN_KEY,
+                        EXPECTED_LEVEL_BY_SCORE[int(value)], MEAN_THRESHOLDS,
+                    )
 
 
 # ── Rounding rule ────────────────────────────────────────────────────────────
 
 class TestRoundingEquivalence:
-    """Nearest-integer rounding and the published mean bands must agree.
+    """Nearest-integer rounding and the published strata must agree.
 
     Table 18's footnote ("rounding to the next integer") reads like a ceiling,
     but the bands published by COMPERA 2.0 and the FPHR validation require
     rounding to the nearest integer. This test enumerates every combination of
-    three grades (4^3 = 64) and checks that the rounded-integer path, the exact
-    mean-band path and the float-band path produce the same stratum.
+    three grades (4^3 = 64) and checks the whole path: the value the envelope
+    reports is the nearest-integer mean, and the band it carries is the stratum
+    the source publishes for that integer.
     """
 
     @pytest.fixture
@@ -449,11 +509,13 @@ class TestRoundingEquivalence:
         for grade_a in (1, 2, 3, 4):
             for grade_b in (1, 2, 3, 4):
                 for grade_c in (1, 2, 3, 4):
-                    total = grade_a + grade_b + grade_c
-                    rounded = EXPECTED_LEVEL_BY_SCORE[_round_half_up_int(total, 3)]
-                    exact = PahRisk4StrataCalculator._risk_level_from_mean(total, 3)
-                    from_float = calculator._get_risk_level(_round_half_up_2dp(total, 3))
-                    assert rounded == exact == from_float, (total, rounded, exact, from_float)
+                    result = calculator.calculate(_params(grade_a, grade_b, grade_c))
+                    expected_score = _round_half_up_int(result.audit.total_points, 3)
+                    assert_value(result, MEAN_KEY, float(expected_score))
+                    assert_band(
+                        result, MEAN_KEY,
+                        EXPECTED_LEVEL_BY_SCORE[expected_score], MEAN_THRESHOLDS,
+                    )
                     checked += 1
         assert checked == 64
 
@@ -469,10 +531,10 @@ class TestRoundingEquivalence:
             "six_minute_walk_distance_m": 440,
             "bnp_ng_l": 50.0,
         })
-        assert result.total_points == 7
-        assert result.mean_score == 2.33
-        assert result.score == 2.0
-        assert result.risk_level == "intermediate_low"
+        assert result.audit.total_points == 7
+        assert result.audit.mean_score == 2.33
+        assert_value(result, MEAN_KEY, 2.0)
+        assert_band(result, MEAN_KEY, "intermediate_low", MEAN_THRESHOLDS)
 
     def test_round_half_up_int_ties_go_up(self):
         """Half-integers are unreachable with n=3 but the helper is defined."""
@@ -481,16 +543,19 @@ class TestRoundingEquivalence:
         assert _round_half_up_int(7, 2) == 4
 
 
-# ── Risk level classification ────────────────────────────────────────────────
+# ── Stratum ladder ───────────────────────────────────────────────────────────
 
-class TestGetRiskLevel:
-    """Tests for stratum classification from a mean score."""
+class TestStratumLadder:
+    """The declared ladder replaces both deleted band functions.
 
-    @pytest.fixture
-    def calc(self):
-        return PahRisk4StrataCalculator()
+    `pah_risk_4strata` used to carry `_get_risk_level(score)` and
+    `_risk_level_from_mean(total, n)` (audit defect 8). Both are gone, and the
+    ladder is stated on the grid of the value it bands: the measure value is the
+    mean rounded to the nearest integer at precision 0, so the floors are 2 / 3 /
+    4, not the guideline's 1.5 / 2.5 / 3.5 mean-band edges (design §6.3).
+    """
 
-    @pytest.mark.parametrize("score,expected", [
+    @pytest.mark.parametrize("mean,expected", [
         (1.0, "low"),
         (1.49, "low"),
         (1.5, "intermediate_low"),
@@ -502,8 +567,25 @@ class TestGetRiskLevel:
         (3.5, "high"),
         (4.0, "high"),
     ])
-    def test_bands(self, calc, score, expected):
-        assert calc._get_risk_level(score) == expected
+    def test_every_published_mean_range_rounds_to_one_rung(self, mean, expected):
+        """The ten rows the deleted `_get_risk_level` was pinned with, unchanged.
+
+        Each published mean range rounds to exactly one integer, and that integer
+        takes exactly one rung: 1.5-2.49 -> 2 -> intermediate_low, 2.5-3.49 -> 3 ->
+        intermediate_high, >=3.5 -> 4 -> high, <1.5 -> 1 -> low. Same stratum,
+        floors a caller can actually reach.
+        """
+        score = _round_half_up_int(round(mean * 100), 100)
+        assert resolve_band(float(score), MEAN_STRATUM_GRADE.bands)[0] == expected
+
+    def test_ladder_is_stated_on_the_measures_own_grid(self):
+        """Every floor is a reachable value of a precision-0 measure."""
+        assert MEAN_STRATUM_GRADE.precision == 0
+        floors = [band.at_least for band in MEAN_STRATUM_GRADE.bands.bands]
+        assert floors == [None, 2, 3, 4]
+        for floor in floors:
+            if floor is not None:
+                assert round(floor, MEAN_STRATUM_GRADE.precision) == floor
 
 
 # ── Hand-computed cases a reviewer can check against Table 18 ───────────────
@@ -539,9 +621,9 @@ class TestPublishedExamples:
     ])
     def test_examples(self, calculator, params, expected_grades, expected_score, expected_level):
         result = calculator.calculate(params)
-        assert result.variable_grades == expected_grades
-        assert result.score == float(expected_score)
-        assert result.risk_level == expected_level
+        assert result.audit.variable_grades == expected_grades
+        assert_value(result, MEAN_KEY, float(expected_score))
+        assert_band(result, MEAN_KEY, expected_level, MEAN_THRESHOLDS)
 
 
 # ── Warnings ─────────────────────────────────────────────────────────────────
@@ -559,11 +641,13 @@ class TestBoundaryWarning:
             "six_minute_walk_distance_m": 380,
             "nt_probnp_ng_l": NT_PROBNP_DATA_DERIVED_CUTOFF_NG_L - 20,
         })
-        assert len(result.warnings) == 1
-        assert "650 ng/L" in result.warnings[0]
-        assert "COMPERA" in result.warnings[0]
+        records = assert_warning(result, "cut_off_provenance")
+        assert len(records) == 1
+        assert "650 ng/L" in records[0].message
+        assert "COMPERA" in records[0].message
 
     def test_away_from_data_derived_cutoff_is_silent(self, calculator):
+        """1500 ng/L is far from 650, and `intermediate_high` has no range overlap."""
         result = calculator.calculate({
             "who_functional_class": 3,
             "six_minute_walk_distance_m": 380,
@@ -579,3 +663,156 @@ class TestBoundaryWarning:
             "bnp_ng_l": 200.0,
         })
         assert result.warnings == []
+
+
+class TestMortalityRangeOverlap:
+    """Sec 6.2.7 prints overlapping mortality ranges for two of the strata.
+
+    "The observed 1-year mortality rates in the four risk strata were 0-3%, 2-7%,
+    9-19%, and >20%, respectively." The first two intervals overlap, so the range
+    attached to a low or intermediate-low patient cannot tell those strata apart.
+    That is a gap in the source, and the envelope discloses it (design §9.2).
+    """
+
+    @pytest.fixture
+    def calculator(self):
+        return PahRisk4StrataCalculator()
+
+    def test_only_low_and_intermediate_low_ranges_overlap(self):
+        assert set(_overlapping_mortality_levels("low")) == {"intermediate_low"}
+        assert set(_overlapping_mortality_levels("intermediate_low")) == {"low"}
+        assert _overlapping_mortality_levels("intermediate_high") == []
+        assert _overlapping_mortality_levels("high") == []
+
+    def test_the_range_table_matches_the_printed_strings(self):
+        """The bounds and the prose cannot drift apart."""
+        assert MORTALITY_RANGE_PCT == {
+            "low": (0.0, 3.0),
+            "intermediate_low": (2.0, 7.0),
+            "intermediate_high": (9.0, 19.0),
+            "high": (20.0, None),
+        }
+        assert set(MORTALITY_RANGE_PCT) == set(MORTALITY_BY_LEVEL)
+
+    def test_intermediate_low_discloses_the_overlap(self, calculator):
+        result = calculator.calculate(_params(3, 2, 2))  # total 7 -> stratum 2
+        assert_band(result, MEAN_KEY, "intermediate_low", MEAN_THRESHOLDS)
+        records = assert_warning(result, "guideline_gap")
+        assert len(records) == 1
+        assert "0-3%" in records[0].message
+        assert "2-7%" in records[0].message
+
+    def test_high_and_intermediate_high_are_silent_about_the_overlap(self, calculator):
+        for grades in ((4, 4, 4), (3, 2, 3)):
+            result = calculator.calculate(_params(*grades))
+            assert not [w for w in result.warnings if w.code == "guideline_gap"]
+
+
+# ── Result envelope ──────────────────────────────────────────────────────────
+
+class TestMeasureDeclarations:
+    """What the base assembles from, pinned as data rather than as behaviour."""
+
+    @pytest.fixture
+    def calculator(self):
+        return PahRisk4StrataCalculator()
+
+    def test_both_measures_are_declared(self, calculator):
+        assert calculator.measures == (MEAN_STRATUM_GRADE, ESTIMATED_1Y_MORTALITY_PCT)
+        assert calculator.headline == MEAN_KEY
+
+    def test_mean_measure_identity(self):
+        assert MEAN_STRATUM_GRADE.unit == "points"
+        assert MEAN_STRATUM_GRADE.direction == "higher_is_worse"
+        assert MEAN_STRATUM_GRADE.horizon == "1y"
+        assert MEAN_STRATUM_GRADE.outcome == "all_cause_mortality"
+        assert MEAN_STRATUM_GRADE.precision == 0
+
+    def test_mortality_measure_is_not_applicable_and_explains_its_null(self):
+        """Design §5.4: a measure that cannot produce a number states why."""
+        assert ESTIMATED_1Y_MORTALITY_PCT.unit == "percent"
+        assert ESTIMATED_1Y_MORTALITY_PCT.precision == 1
+        assert ESTIMATED_1Y_MORTALITY_PCT.null_reason == _MORTALITY_NULL_REASON
+
+    def test_no_measure_declares_actions(self):
+        """Design §7: no source node attaches an action to a Table 18 threshold."""
+        for measure in PahRisk4StrataCalculator.measures:
+            assert measure.actions is None
+
+    def test_guideline_is_anchored_to_table_18(self, calculator):
+        guideline = calculator.guideline
+        assert guideline.episode == "ehac237"
+        assert guideline.definition == "tbl_ehac237-T18"
+        assert guideline.bands == "tbl_ehac237-T18"
+        # Sec 6.2.7 recommends the model in prose; no class is assigned.
+        assert guideline.recommendation is None
+
+
+class TestEnvelopeShape:
+    """The shape every migrated calculator must produce (design §17.2)."""
+
+    PUBLISHED = {
+        "who_functional_class": 3,
+        "six_minute_walk_distance_m": 380,
+        "nt_probnp_ng_l": 800,
+    }
+
+    @pytest.fixture
+    def calculator(self):
+        return PahRisk4StrataCalculator()
+
+    def test_result_is_a_risk_result(self, calculator):
+        result = calculator.calculate(self.PUBLISHED)
+        assert isinstance(result, RiskResult)
+        assert result.calculator_id == "pah_risk_4strata"
+        assert set(result.model_dump().keys()) == {
+            "calculator_id", "guideline", "headline", "scores",
+            "audit", "assumptions", "warnings",
+        }
+
+    def test_headline_is_the_stratum_on_every_call(self, calculator):
+        for grades in ((1, 1, 1), (3, 2, 3), (4, 4, 4)):
+            assert_headline(calculator.calculate(_params(*grades)), MEAN_KEY)
+
+    def test_both_measures_are_present_and_unique(self, calculator):
+        """Compared as a set: `scores[]` position carries no meaning (design §5.1)."""
+        keys = [measure.key for measure in calculator.calculate(self.PUBLISHED).scores]
+        assert len(keys) == len(set(keys)) == 2
+        assert set(keys) == {MEAN_KEY, MORTALITY_KEY}
+
+    def test_mean_measure_carries_its_own_unit_horizon_and_outcome(self, calculator):
+        measure = get_measure(calculator.calculate(self.PUBLISHED), MEAN_KEY)
+        assert measure.label == MEAN_STRATUM_GRADE.label
+        assert measure.unit == "points"
+        assert measure.direction == "higher_is_worse"
+        assert measure.horizon == "1y"
+        assert measure.outcome == "all_cause_mortality"
+
+    def test_mortality_measure_is_always_null_with_its_reason(self, calculator):
+        """Sec 6.2.7 reports a range per stratum, so there is no value to report.
+
+        The band triple is null with the value, the interpretation names the
+        reason (design §8.2), and the published range survives in the audit
+        payload. The null measure never displaces the headline.
+        """
+        result = calculator.calculate(self.PUBLISHED)
+        measure = get_measure(result, MORTALITY_KEY)
+        assert_value(result, MORTALITY_KEY, None)
+        assert_no_band(result, MORTALITY_KEY)
+        assert measure.interpretation == (
+            f"{measure.label}: not available — {_MORTALITY_NULL_REASON}."
+        )
+        assert result.audit.mortality_pct_range == "9-19"
+        assert_headline(result, MEAN_KEY)
+        assert get_measure(result, MEAN_KEY).value is not None
+
+    def test_no_standing_warning_because_no_measure_is_unbanded_by_gap(self, calculator):
+        """`NOT_APPLICABLE` is silent; only `NoBandsPublished` earns §6.6's warning."""
+        result = calculator.calculate(_params(4, 4, 4))
+        assert not [w for w in result.warnings if w.code == "no_published_risk_categories"]
+
+    def test_the_unrounded_mean_stays_in_audit(self, calculator):
+        """The measure value is the integer stratum; the fraction is audit copy."""
+        result = calculator.calculate(_params(3, 2, 3))
+        assert_value(result, MEAN_KEY, 3.0)
+        assert result.audit.mean_score == _round_half_up_2dp(8, 3) == 2.67

@@ -53,23 +53,33 @@ Three implementation decisions worth knowing:
 
 from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP
-from typing import Optional, Sequence
+from typing import Literal, Optional, Sequence
 
-from pydantic import Field, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 from cardioriskmcp.core.base import (
     BaseCalculator,
     CalculatorInput,
-    CalculatorResult,
-    ScoreType,
+    Computation,
 )
+from cardioriskmcp.core.declaration import (
+    # Aliased: this module's own `Band` is a Table 18 value interval that awards
+    # points, not a rung of a published ladder. The two live side by side here
+    # because Table 18 needs both shapes.
+    Band as BandRung,
+    BandLadder,
+    MeasureSpec,
+    NOT_APPLICABLE,
+)
+from cardioriskmcp.core.envelope import Guideline, Warning
+from cardioriskmcp.core.resolution import resolve_band
 
 
 # ── Tables and constants ─────────────────────────────────────────────────────
 
 # Canonical variable keys, in Table 18 order. Used as keys of
-# PahRisk4StrataResult.variable_grades, and deliberately identical to the
-# matching keys of PahRisk3StrataResult.variable_grades.
+# PahRisk4StrataAudit.variable_grades, and deliberately identical to the
+# matching keys of PahRisk3StrataAudit.variable_grades.
 VARIABLE_KEYS: tuple[str, ...] = (
     "who_functional_class",
     "six_minute_walk_distance",
@@ -90,6 +100,38 @@ MORTALITY_BY_LEVEL: dict[str, str] = {
     "intermediate_high": "9-19",
     "high": ">20",
 }
+
+# The same four ranges as bounds, a `None` upper bound being the source's own
+# ">20". Kept next to the strings so the two cannot drift apart, and used to find
+# which published ranges overlap: 0-3 and 2-7 do, so a patient's mortality range
+# cannot tell those two strata apart. That is a gap in the source, not in the
+# arithmetic, and it is disclosed as one.
+MORTALITY_RANGE_PCT: dict[str, tuple[float, Optional[float]]] = {
+    "low": (0.0, 3.0),
+    "intermediate_low": (2.0, 7.0),
+    "intermediate_high": (9.0, 19.0),
+    "high": (20.0, None),
+}
+
+
+def _overlapping_mortality_levels(level: str) -> list[str]:
+    """Other strata whose published mortality range overlaps `level`'s.
+
+    Computed from `MORTALITY_RANGE_PCT` rather than hard-coded, so the warning
+    cannot outlive the overlap it describes. Today only low (0-3) and
+    intermediate_low (2-7) overlap.
+    """
+    lower, upper = MORTALITY_RANGE_PCT[level]
+    upper_bound = float("inf") if upper is None else upper
+    overlaps: list[str] = []
+    for other, (other_lower, other_upper) in MORTALITY_RANGE_PCT.items():
+        if other == level:
+            continue
+        other_upper_bound = float("inf") if other_upper is None else other_upper
+        if lower <= other_upper_bound and other_lower <= upper_bound:
+            overlaps.append(other)
+    return overlaps
+
 
 # The model was derived and validated with all three variables available.
 REQUIRED_VARIABLE_COUNT = 3
@@ -291,13 +333,16 @@ class PahRisk4StrataInput(CalculatorInput):
         return self
 
 
-# ── Result model ─────────────────────────────────────────────────────────────
+# ── Audit payload ────────────────────────────────────────────────────────────
 
-class PahRisk4StrataResult(CalculatorResult):
-    """Result of the COMPERA 2.0 four-strata PAH risk model.
+class PahRisk4StrataAudit(BaseModel):
+    """The grading breakdown the envelope cannot express (ADR-0002).
 
-    Extends the shared CalculatorResult with the grading breakdown and the
-    unrounded mean, because `score` is the rounded stratum (1-4).
+    `PahRisk4StrataResult` carried five extra fields. The stratum and its band are
+    measures now, and its notes are coded warnings, so the audit keeps the per-item
+    breakdown, the unrounded mean (the measure value is the rounded integer, so the
+    fraction a reviewer checks against Table 18 has no measure to live on), and the
+    mortality range Sec 6.2.7 prints for the stratum - a range, not a number.
     """
 
     """Sum of the three variable grades (3-12)."""
@@ -308,10 +353,58 @@ class PahRisk4StrataResult(CalculatorResult):
     mean_score: float
     """Point value per variable, keyed by canonical Table 18 variable name."""
     variable_grades: dict[str, int]
-    """Observed 1-year mortality band in percent for the computed stratum."""
-    estimated_one_year_mortality_pct: str
-    """Non-blocking notes about guideline-soft cut-offs."""
-    warnings: list[str] = []
+    """Observed 1-year mortality range in percent for the computed stratum, as the source prints it."""
+    mortality_pct_range: str
+
+
+# ── Measure declarations (design §6, §10.2) ──────────────────────────────────
+
+# The value this ladder bands is the mean of three integer grades rounded to the
+# nearest integer, so the ladder is stated on the INTEGER grid (design §6.3). The
+# source states its bands as mean ranges - low <1.5, intermediate-low 1.5-2.49,
+# intermediate-high 2.5-3.49, high >=3.5 (PMID 34737227) - and each of those
+# ranges rounds to exactly one integer: 1.5-2.49 -> 2, 2.5-3.49 -> 3, >=3.5 -> 4,
+# <1.5 -> 1. Declaring the guideline's 1.5 / 2.5 / 3.5 against a precision-0
+# measure would put the floors off the grid the value can take, and the generated
+# boundary test would step past them.
+MEAN_STRATUM_GRADE = MeasureSpec(
+    key="mean_stratum_grade",
+    label="Mean grade of the three Table 18 variables, rounded to the nearest integer",
+    unit="points",
+    direction="higher_is_worse",
+    horizon="1y",
+    outcome="all_cause_mortality",
+    precision=0,
+    bands=BandLadder(
+        bands=[
+            BandRung(slug="low", at_least=None),
+            BandRung(slug="intermediate_low", at_least=2),
+            BandRung(slug="intermediate_high", at_least=3),
+            BandRung(slug="high", at_least=4),
+        ]
+    ),
+)
+
+# Sec 6.2.7 reports an observed mortality RANGE per stratum ("0-3%, 2-7%, 9-19%,
+# and >20%"), never a point estimate, and the ranges are neither disjoint nor
+# closed. There is no number for this model to produce, so the measure is always
+# null with the reason stated (design §5.4) and the published range stays in the
+# audit payload; `guideline_gap` discloses the overlap between the low and
+# intermediate-low ranges.
+ESTIMATED_1Y_MORTALITY_PCT = MeasureSpec(
+    key="estimated_1y_mortality_pct",
+    label="Estimated 1-year mortality",
+    unit="percent",
+    direction="higher_is_worse",
+    horizon="1y",
+    outcome="all_cause_mortality",
+    precision=1,
+    bands=NOT_APPLICABLE,
+    null_reason=(
+        "COMPERA 2.0 and the 2022 ESC/ERS guidelines publish an observed 1-year "
+        "mortality range per stratum, not a point estimate"
+    ),
+)
 
 
 # ── Calculator ───────────────────────────────────────────────────────────────
@@ -329,6 +422,14 @@ class PahRisk4StrataCalculator(BaseCalculator[PahRisk4StrataInput]):
     pulmonary hypertension, Table 18; derived in COMPERA 2.0 (PMID 34737226),
     externally validated in the French PH registry (PMID 34737227).
     """
+
+    guideline = Guideline(
+        episode="ehac237",
+        definition="tbl_ehac237-T18",
+        bands="tbl_ehac237-T18",
+    )
+    measures = (MEAN_STRATUM_GRADE, ESTIMATED_1Y_MORTALITY_PCT)
+    headline = "mean_stratum_grade"
 
     @property
     def name(self) -> str:
@@ -350,40 +451,60 @@ class PahRisk4StrataCalculator(BaseCalculator[PahRisk4StrataInput]):
         )
 
     @property
-    def score_unit(self) -> ScoreType:
+    def score_unit(self) -> Literal["points", "percentage"]:
         return "points"
 
     def get_input_model(self) -> type[PahRisk4StrataInput]:
         return PahRisk4StrataInput
 
-    def _calculate_from_validated(self, validated_input: PahRisk4StrataInput) -> PahRisk4StrataResult:
-        """Compute the four-strata score from validated input."""
+    def _compute(self, validated_input: PahRisk4StrataInput) -> Computation:
+        """Compute the four-strata score from validated input.
+
+        The arithmetic is byte-for-byte what `_calculate_from_validated` did: the
+        same `variable_grades()` / `sum` / `_round_half_up_int` / `_round_half_up_2dp`
+        calls. What leaves is the result model and both band functions (design
+        §10.1).
+
+        `mean_stratum_grade` is handed over as `_round_half_up_int(total, n)`, the
+        nearest-integer rule the published bands require, rather than as the raw
+        fraction. That helper is this score's arithmetic, not a formatting step: it
+        is pinned on its own by
+        `tests/test_pah_risk_4strata.py::TestRoundingEquivalence`, and the base's
+        ties-to-even `round()` would disagree with it on a half-integer mean. None
+        is reachable with three integer grades, so the two rules agree here; the
+        helper stays because the tie rule is part of the published method.
+        """
         grades = validated_input.variable_grades()
         total = sum(grades.values())
         n = len(grades)
 
-        # The stratum is classified from the exact mean against the published
-        # bands, and `score` is that same mean rounded to the nearest integer -
-        # the value the guideline and both registries report. `mean_score`
-        # keeps the unrounded mean. The tests assert that the two paths agree
-        # for every reachable mean of three integer grades.
-        risk_level = self._risk_level_from_mean(total, n)
         score = _round_half_up_int(total, n)
+        # The stratum comes from the core resolver against the declared ladder - the
+        # same declaration the base bands with - so the module keeps no band
+        # function of its own and can still look up the mortality range the source
+        # prints for that stratum (design §6.2).
+        stratum, _, _ = resolve_band(float(score), MEAN_STRATUM_GRADE.bands)
 
-        return PahRisk4StrataResult(
-            score=float(score),
-            score_type=self.score_unit,
-            risk_level=risk_level,
-            total_points=total,
-            variables_used=n,
-            mean_score=_round_half_up_2dp(total, n),
-            variable_grades=grades,
-            estimated_one_year_mortality_pct=MORTALITY_BY_LEVEL[risk_level],
-            warnings=self._boundary_warnings(validated_input),
+        return Computation(
+            values={
+                "mean_stratum_grade": float(score),
+                "estimated_1y_mortality_pct": None,
+            },
+            audit=PahRisk4StrataAudit(
+                total_points=total,
+                variables_used=n,
+                mean_score=_round_half_up_2dp(total, n),
+                variable_grades=grades,
+                mortality_pct_range=MORTALITY_BY_LEVEL[stratum],
+            ),
+            warnings=[
+                *self._boundary_warnings(validated_input),
+                *self._mortality_range_warnings(stratum),
+            ],
         )
 
     @staticmethod
-    def _boundary_warnings(validated_input: PahRisk4StrataInput) -> list[str]:
+    def _boundary_warnings(validated_input: PahRisk4StrataInput) -> list[Warning]:
         """Flag an NT-proBNP value sitting on the data-derived 650 ng/L boundary.
 
         The 6MWD and BNP cut-offs were adopted from REVEAL, but the NT-proBNP
@@ -393,7 +514,7 @@ class PahRisk4StrataCalculator(BaseCalculator[PahRisk4StrataInput]):
         so a value within one 50 ng/L step of it - boundaries included - is worth
         a note.
         """
-        warnings: list[str] = []
+        warnings: list[Warning] = []
         nt_probnp = validated_input.nt_probnp_ng_l
         if (
             nt_probnp is not None
@@ -401,55 +522,52 @@ class PahRisk4StrataCalculator(BaseCalculator[PahRisk4StrataInput]):
             <= NT_PROBNP_BOUNDARY_WINDOW_NG_L
         ):
             warnings.append(
-                f"nt_probnp_ng_l={nt_probnp} is within "
-                f"{NT_PROBNP_BOUNDARY_WINDOW_NG_L:.0f} ng/L (inclusive) of the "
-                "650 ng/L intermediate-low/intermediate-high cut-off. Unlike the "
-                "other Table 18 cut-offs this one was derived inside the COMPERA "
-                "database rather than adopted from REVEAL, so the grade on either "
-                "side of it is the least robust part of the score."
+                Warning(
+                    code="cut_off_provenance",
+                    message=(
+                        f"nt_probnp_ng_l={nt_probnp} is within "
+                        f"{NT_PROBNP_BOUNDARY_WINDOW_NG_L:.0f} ng/L (inclusive) of the "
+                        "650 ng/L intermediate-low/intermediate-high cut-off. Unlike the "
+                        "other Table 18 cut-offs this one was derived inside the COMPERA "
+                        "database rather than adopted from REVEAL, so the grade on either "
+                        "side of it is the least robust part of the score."
+                    ),
+                )
             )
         return warnings
 
     @staticmethod
-    def _risk_level_from_mean(total: int, n: int) -> str:
-        """Classify using exact integer arithmetic on total / n.
+    def _mortality_range_warnings(stratum: str) -> list[Warning]:
+        """Flag a stratum whose published mortality range overlaps another's.
 
-        Bands as published by the FPHR validation: low <1.5, intermediate-low
-        1.5 to <2.5, intermediate-high 2.5 to <3.5, high >=3.5.
+        Sec 6.2.7 quotes the four observed 1-year mortality rates as "0-3%, 2-7%,
+        9-19%, and >20%". The first two overlap, so the range attached to a low or
+        intermediate-low patient cannot distinguish those strata; the stratum here
+        comes from the rounded mean grade. The range is also open-ended at the top,
+        which is why `estimated_1y_mortality_pct` carries no value at all.
         """
-        if _mean_lt(total, n, 3, 2):
-            return "low"
-        if _mean_lt(total, n, 5, 2):
-            return "intermediate_low"
-        if _mean_lt(total, n, 7, 2):
-            return "intermediate_high"
-        return "high"
-
-    def _get_risk_level(self, score: float, *, validated_input: PahRisk4StrataInput | None = None) -> str:
-        """Determine risk level from a mean score.
-
-        Low <1.5 (0-3% observed 1-year mortality), intermediate-low 1.5-2.49
-        (2-7%), intermediate-high 2.5-3.49 (9-19%), high >=3.5 (>20%).
-
-        Equivalent to `_risk_level_from_mean` for every reachable mean of three
-        integer grades, and to the stratum of the rounded `score` reported by
-        `_calculate_from_validated`; the equivalence is asserted in the tests.
-        """
-        if score < 1.5:
-            return "low"
-        if score < 2.5:
-            return "intermediate_low"
-        if score < 3.5:
-            return "intermediate_high"
-        return "high"
+        overlaps = _overlapping_mortality_levels(stratum)
+        if not overlaps:
+            return []
+        other_ranges = ", ".join(
+            f"{other} ({MORTALITY_BY_LEVEL[other]}%)" for other in overlaps
+        )
+        return [
+            Warning(
+                code="guideline_gap",
+                message=(
+                    f"The published 1-year mortality range for '{stratum}' "
+                    f"({MORTALITY_BY_LEVEL[stratum]}%) overlaps that of "
+                    f"{other_ranges}. Sec 6.2.7 prints overlapping ranges for the low "
+                    "and intermediate-low strata, so a mortality range cannot tell "
+                    "those two strata apart; the stratum reported here comes from the "
+                    "rounded mean grade, not from the range."
+                ),
+            )
+        ]
 
 
 # ── Numeric helpers ──────────────────────────────────────────────────────────
-
-def _mean_lt(total: int, n: int, num: int, den: int) -> bool:
-    """Return True when total / n < num / den, using exact integer arithmetic."""
-    return total * den < num * n
-
 
 def _round_half_up_2dp(total: int, n: int) -> float:
     """Round total / n to 2 decimal places, half up (no banker's rounding)."""

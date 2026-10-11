@@ -28,16 +28,23 @@ PAH-targeted therapy the guidelines recommend the simplified four-strata tool
 from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP
 from enum import StrEnum
-from typing import Annotated, Any, Optional
+from typing import Annotated, Any, Literal, Optional
 
-from pydantic import BeforeValidator, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, Field, model_validator
 
 from cardioriskmcp.core.base import (
     BaseCalculator,
     CalculatorInput,
-    CalculatorResult,
-    ScoreType,
+    Computation,
 )
+from cardioriskmcp.core.declaration import (
+    Band,
+    BandLadder,
+    MeasureSpec,
+    NOT_APPLICABLE,
+)
+from cardioriskmcp.core.envelope import Guideline, Warning
+from cardioriskmcp.core.resolution import resolve_band
 
 
 # ── Enums ────────────────────────────────────────────────────────────────────
@@ -68,7 +75,7 @@ _GRADE_POINTS: dict[StratumGrade, int] = {
 }
 
 # Canonical variable keys, in Table 16 order. Used as keys of
-# PahRisk3StrataResult.variable_grades.
+# PahRisk3StrataAudit.variable_grades.
 VARIABLE_KEYS: tuple[str, ...] = (
     "signs_of_right_hf",
     "progression_of_symptoms",
@@ -779,13 +786,17 @@ class PahRisk3StrataInput(CalculatorInput):
         return self
 
 
-# ── Result model ─────────────────────────────────────────────────────────────
+# ── Audit payload ────────────────────────────────────────────────────────────
 
-class PahRisk3StrataResult(CalculatorResult):
-    """Result of the ESC/ERS three-strata baseline PAH risk model.
+class PahRisk3StrataAudit(BaseModel):
+    """The per-variable breakdown the envelope cannot express (ADR-0002).
 
-    Extends the shared CalculatorResult with the per-variable grading, because
-    the model deliberately accepts an incomplete set of variables.
+    `PahRisk3StrataResult` carried six extra fields. The mean and its band are
+    measures now, and its warnings are coded records, so the audit keeps only what
+    no measure can hold: which Table 16 variables were graded and at what value,
+    the SPAHR sub-stratum inside intermediate, and the mortality range Table 16
+    prints for the stratum. That last one stays a string because the source prints
+    a range, not a number - see `ESTIMATED_1Y_MORTALITY_PCT`.
     """
 
     """Sum of the point values of all graded variables (3-30)."""
@@ -794,12 +805,57 @@ class PahRisk3StrataResult(CalculatorResult):
     variables_used: int
     """Point value per graded variable, keyed by canonical Table 16 variable name."""
     variable_grades: dict[str, int]
-    """Estimated 1-year mortality band in percent for the computed stratum."""
-    estimated_one_year_mortality_pct: str
-    """SPAHR modified-mean sub-stratum ('intermediate_low' / 'intermediate_high'), only when risk_level is 'intermediate'."""
+    """Estimated 1-year mortality range in percent for the computed stratum, as Table 16 prints it."""
+    mortality_pct_range: str
+    """SPAHR modified-mean sub-stratum ('intermediate_low' / 'intermediate_high'), only when the mean is in the intermediate rung."""
     intermediate_substratum: Optional[str] = None
-    """Non-blocking notes: missing key variables, disagreeing sub-criteria, guideline gaps."""
-    warnings: list[str] = []
+
+
+# ── Measure declarations (design §6, §10.2) ──────────────────────────────────
+
+# Table 16's bands are 1.0 to <1.5 / 1.5 to <2.5 / 2.5 to 3.0, so `intermediate`
+# starts at 1.5 and `high` at 2.5 - both reachable values on this measure's 2 dp
+# grid, which is the grid the ladder is stated on (design §6.3). The deleted
+# `_risk_level_from_mean` compared the exact fraction while the reported score was
+# its 2 dp rounding; the two provably agree for every reachable mean of 3-10
+# integer grades, so banding the reported value moves nothing.
+MEAN_STRATUM_GRADE = MeasureSpec(
+    key="mean_stratum_grade",
+    label="Mean grade of the graded Table 16 variables",
+    unit="points",
+    direction="higher_is_worse",
+    horizon="1y",
+    outcome="all_cause_mortality",
+    precision=2,
+    bands=BandLadder(
+        bands=[
+            Band(slug="low", at_least=None),
+            Band(slug="intermediate", at_least=1.5),
+            Band(slug="high", at_least=2.5),
+        ]
+    ),
+)
+
+# Table 16's mortality column prints an observed RANGE per stratum ("<5", "5-20",
+# ">20"), not a point estimate, and the top range is open-ended. This model cannot
+# produce a number for it, so the measure is always null with the reason stated
+# (design §5.4) and the published range stays in the audit payload. Declaring a
+# ladder would mean banding a number that does not exist; `NOT_APPLICABLE` keeps
+# the concept visible in `scores[]` without inventing a value.
+ESTIMATED_1Y_MORTALITY_PCT = MeasureSpec(
+    key="estimated_1y_mortality_pct",
+    label="Estimated 1-year mortality",
+    unit="percent",
+    direction="higher_is_worse",
+    horizon="1y",
+    outcome="all_cause_mortality",
+    precision=1,
+    bands=NOT_APPLICABLE,
+    null_reason=(
+        "the 2022 ESC/ERS three-strata table publishes an observed 1-year "
+        "mortality range per stratum, not a point estimate"
+    ),
+)
 
 
 # ── Calculator ───────────────────────────────────────────────────────────────
@@ -815,6 +871,14 @@ class PahRisk3StrataCalculator(BaseCalculator[PahRisk3StrataInput]):
     pulmonary hypertension, Table 16; scoring methodology adapted from the
     Swedish PAH Registry (SPAHR).
     """
+
+    guideline = Guideline(
+        episode="ehac237",
+        definition="tbl_ehac237-T16",
+        bands="tbl_ehac237-T16",
+    )
+    measures = (MEAN_STRATUM_GRADE, ESTIMATED_1Y_MORTALITY_PCT)
+    headline = "mean_stratum_grade"
 
     @property
     def name(self) -> str:
@@ -835,18 +899,32 @@ class PahRisk3StrataCalculator(BaseCalculator[PahRisk3StrataInput]):
         )
 
     @property
-    def score_unit(self) -> ScoreType:
+    def score_unit(self) -> Literal["points", "percentage"]:
         return "points"
 
     def get_input_model(self) -> type[PahRisk3StrataInput]:
         return PahRisk3StrataInput
 
-    def _calculate_from_validated(self, validated_input: PahRisk3StrataInput) -> PahRisk3StrataResult:
-        """Compute the three-strata mean score from validated input."""
+    def _compute(self, validated_input: PahRisk3StrataInput) -> Computation:
+        """Compute the three-strata mean score from validated input.
+
+        The arithmetic is byte-for-byte what `_calculate_from_validated` did: the
+        same grading loop, the same `_round_half_up_2dp`, the same exact-integer
+        sub-stratum test. What leaves is the result model and both band functions,
+        because the base bands the value from the declared ladder (design §10.1).
+
+        The mean is handed over already rounded half up to 2 dp, which is this
+        score's published rounding rule and is pinned on its own by
+        `tests/test_pah_risk_3strata.py::test_rounding_is_half_up_two_decimals`
+        (9/8 is 1.13). The base's `round()` is ties-to-even and would report 1.12
+        for the four reachable n=8 means 9/8, 13/8, 17/8 and 21/8, so passing the
+        raw fraction here would change published values. Rounding an on-grid float
+        again in the base is a no-op, so nothing is rounded twice.
+        """
         resolved = validated_input.resolved_grades()
 
         grades: dict[str, int] = {}
-        warnings: list[str] = []
+        warnings: list[Warning] = []
 
         for key in VARIABLE_KEYS:
             entry = resolved[key]
@@ -862,18 +940,32 @@ class PahRisk3StrataCalculator(BaseCalculator[PahRisk3StrataInput]):
                 and entry.supplied != entry.derived
             ):
                 warnings.append(
-                    f"{key}: clinician grade '{entry.supplied}' overrides the grade "
-                    f"'{entry.derived}' derived from its sub-criteria."
+                    Warning(
+                        code="clinician_override",
+                        message=(
+                            f"{key}: clinician grade '{entry.supplied}' overrides the "
+                            f"grade '{entry.derived}' derived from its sub-criteria."
+                        ),
+                    )
                 )
             elif entry.sub_grades and len(set(entry.sub_grades.values())) > 1:
                 detail = ", ".join(f"{name}={value}" for name, value in entry.sub_grades.items())
                 warnings.append(
-                    f"{key} sub-criteria disagreed ({detail}); graded '{grade}' as the "
-                    f"mean of sub-criteria. Override with {key}_grade if clinical judgment differs."
+                    Warning(
+                        code="sub_criteria_disagreed",
+                        message=(
+                            f"{key} sub-criteria disagreed ({detail}); graded '{grade}' "
+                            f"as the mean of sub-criteria. Override with {key}_grade if "
+                            "clinical judgment differs."
+                        ),
+                    )
                 )
 
             if entry.note:
-                warnings.append(f"{key}: {entry.note}")
+                # The only note this model raises is the ignored
+                # `peak_vo2_pct_predicted`, a predictor the model cannot use
+                # because Table 16 writes peak VO2 once.
+                warnings.append(Warning(code="predictor_ignored", message=f"{key}: {entry.note}"))
 
         total = sum(grades.values())
         n = len(grades)
@@ -882,66 +974,64 @@ class PahRisk3StrataCalculator(BaseCalculator[PahRisk3StrataInput]):
             ci = validated_input.cardiac_index_l_min_m2
             if 2.4 < ci < 2.5:
                 warnings.append(
-                    f"cardiac_index_l_min_m2={ci} falls in the gap between the guideline's "
-                    "intermediate (2.0-2.4) and low (>=2.5) ranges; treated as intermediate."
+                    Warning(
+                        code="guideline_gap",
+                        message=(
+                            f"cardiac_index_l_min_m2={ci} falls in the gap between the "
+                            "guideline's intermediate (2.0-2.4) and low (>=2.5) ranges; "
+                            "treated as intermediate."
+                        ),
+                    )
                 )
 
         missing_key = [k for k in KEY_VARIABLES if k not in grades]
         if missing_key:
             warnings.append(
-                "WHO-FC, 6MWD and BNP/NT-proBNP are the strongest prognostic predictors; "
-                "not graded: " + ", ".join(missing_key)
+                Warning(
+                    code="key_variables_not_graded",
+                    message=(
+                        "WHO-FC, 6MWD and BNP/NT-proBNP are the strongest prognostic "
+                        "predictors; not graded: " + ", ".join(missing_key)
+                    ),
+                )
             )
 
-        risk_level = self._risk_level_from_mean(total, n)
         score = _round_half_up_2dp(total, n)
+        # The stratum is resolved by the core resolver against the declared ladder,
+        # the same declaration the base bands with, so the module keeps no band
+        # edges of its own while still being able to look up the mortality range
+        # Table 16 prints for that stratum (design §6.2).
+        stratum, _, _ = resolve_band(score, MEAN_STRATUM_GRADE.bands)
 
-        substratum: Optional[str] = None
-        if risk_level == "intermediate":
-            # SPAHR modified mean: low-intermediate 1.5-1.99, high-intermediate 2.0-2.49.
-            substratum = (
-                "intermediate_low" if _mean_lt(total, n, 2, 1) else "intermediate_high"
-            )
-
-        return PahRisk3StrataResult(
-            score=score,
-            score_type=self.score_unit,
-            risk_level=risk_level,
-            total_points=total,
-            variables_used=n,
-            variable_grades=grades,
-            estimated_one_year_mortality_pct=_MORTALITY_BY_LEVEL[risk_level],
-            intermediate_substratum=substratum,
+        return Computation(
+            values={
+                "mean_stratum_grade": score,
+                "estimated_1y_mortality_pct": None,
+            },
+            audit=PahRisk3StrataAudit(
+                total_points=total,
+                variables_used=n,
+                variable_grades=grades,
+                mortality_pct_range=_MORTALITY_BY_LEVEL[stratum],
+                intermediate_substratum=self._intermediate_substratum(total, n, stratum),
+            ),
             warnings=warnings,
         )
 
     @staticmethod
-    def _risk_level_from_mean(total: int, n: int) -> str:
-        """Classify using exact integer arithmetic on total / n.
+    def _intermediate_substratum(total: int, n: int, stratum: str) -> Optional[str]:
+        """The SPAHR modified-mean sub-stratum, inside the intermediate rung only.
 
-        Bands: low 1.0 to <1.5, intermediate 1.5 to <2.5, high 2.5 to 3.0.
+        The split at 2.0 is published (intermediate_low 1.5-1.99, intermediate_high
+        2.0-2.49) and is still tested on the exact fraction with integer
+        arithmetic. Which rung counts as intermediate comes from the declared
+        ladder through the resolver, so the deleted `_risk_level_from_mean` leaves
+        no second copy of the band edges behind.
         """
-        if _mean_lt(total, n, 3, 2):
-            return "low"
-        if _mean_lt(total, n, 5, 2):
-            return "intermediate"
-        return "high"
-
-    def _get_risk_level(self, score: float, *, validated_input: PahRisk3StrataInput | None = None) -> str:
-        """Determine risk level from a mean score.
-
-        Low: 1.0 to <1.5 (<5% estimated 1-year mortality)
-        Intermediate: 1.5 to <2.5 (5-20%)
-        High: 2.5 to 3.0 (>20%)
-
-        Equivalent to `_risk_level_from_mean` for every reachable mean of 3-10
-        integer grades; `_calculate_from_validated` classifies exactly.
-        """
-        if score < 1.5:
-            return "low"
-        if score < 2.5:
-            return "intermediate"
-        return "high"
+        if stratum != "intermediate":
+            return None
+        # SPAHR modified mean: low-intermediate 1.5-1.99, high-intermediate 2.0-2.49.
+        return "intermediate_low" if _mean_lt(total, n, 2, 1) else "intermediate_high"
 
 
 # ── Numeric helpers ──────────────────────────────────────────────────────────
