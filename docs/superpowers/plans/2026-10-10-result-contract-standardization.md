@@ -534,6 +534,24 @@ Same cycle as **Standard Migration Steps**. Each task below lists only what diff
 
 ---
 
+### Task 31: Bucket-keyed actions (follow-up, not in this release)
+
+**Files:** `cardioriskmcp/core/declaration.py`, `cardioriskmcp/core/resolution.py`, `cardioriskmcp/calculators/{score2,cha2ds2_vasc,geneva}.py`, `tests/test_core_declaration.py`, `tests/test_core_resolution.py`, the three calculator test files.
+
+**Why it is deferred.** `ByInput.ladders` accepts only `BandLadder | NoBandsPublished`, and `MeasureSpec.actions` is one flat list. Three calculators have guideline actions whose thresholds differ per bucket, so a flat list would attach the wrong threshold to the wrong patient — the exact failure mode this plan exists to prevent. Task 29 ruled `actions: None` for them rather than land a core change in the final task that would reach the whole-branch review having passed no review of its own.
+
+**The lookups are already done** (verified against the guideline corpus by the Task 29 worker):
+
+| calculator | bucket field | action source node | thresholds per bucket |
+| --- | --- | --- | --- |
+| `score2` | `age` | `tbl_ehab484-T23` | ≥7.5% under 50; ≥10% for 50–69 (Class I C); 2.5–<7.5 / 5–<10 (Class IIa C) |
+| `cha2ds2_vasc` | `sex` | `tbl_ehaa612-T29` | ≥2 men / ≥3 women (Class I A); 1 men / 2 women (Class IIa B) |
+| `geneva` | `version` | `tbl_ehz405-T17` + `-T5` | ≥4 original / ≥2 simplified (Class I C) |
+
+**Shape.** Make the `ByInput` bucket value a record — `{band: BandLadder | NoBandsPublished, actions: list[Action] | None}` — rather than adding a parallel `actions_by_input` field. One keyed lookup, not two that must be kept in agreement.
+
+**Known gap to record in ADR-0004:** these three ship with published clinical guidance absent from the data. That is the defect class `docs/audit/result-contract-2026-10.md` catalogued, and it is knowingly left open, cited, and scheduled.
+
 ## Appendix A — Measure declaration values
 
 Values an implementer cannot invent. Ladders are `(slug, at_least)` in ascending `at_least`; the lowest band's `at_least` is `None`. All points measures are `unit="points"`, `direction="higher_is_worse"` and `horizon="not_time_indexed"` unless the row says otherwise. Percent measures are `unit="percent"`, `direction="higher_is_worse"`, `precision=2` unless stated.
