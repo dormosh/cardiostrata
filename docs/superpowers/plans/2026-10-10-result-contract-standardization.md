@@ -481,9 +481,11 @@ Same cycle as **Standard Migration Steps**. Each task below lists only what diff
 
 ### Task 28: Input renames and unit declarations
 
-**Files:** `cardioriskmcp/calculators/euroscore_ii.py`, `tests/test_euroscore_ii.py`, `tests/test_contract_envelope.py`
+**Files:** `cardioriskmcp/calculators/euroscore_ii.py`, `tests/test_euroscore_ii.py`, `tests/test_contract_envelope.py`, **`cardioriskmcp/core/` (new `INPUT_UNITS` registry), and every calculator module with a unit-bearing numeric input field — measured at ~30 of 33 modules, ~120 fields.** An earlier version of this line named one module; the invariant is corpus-wide, and a contract test parametrized over all 33 ids that constrains only one is coverage that asserts nothing.
 
 - [ ] **Step 1: Write failing tests:** `euroscore_ii` accepts `sex` and rejects `gender`; every input field whose description names a unit carries a matching `units` metadata entry.
+
+- [ ] **Step 1b: `INPUT_UNITS` is a closed registry.** Add `INPUT_UNITS: frozenset[str]` to `core/` alongside `WARNING_CODES`, holding one canonical spelling per physical input unit (`mmHg`, `mg/dL`, `mmol/L`, `mmol/mol`, `g/dL`, `mL/min/1.73 m2`, `pg/mL`, `×10⁹/L`, `years`, `minutes`, `mm`, `ms`, `percent`, `Wood units`, `beats/min`, …). Every `json_schema_extra={"units": …}` value must be a member — a non-member is a contract failure naming the value and the allowed set. The test asserts **exact membership**, with no alias tolerance and no spacing heuristics: a test that needs fuzzy string matching to check a controlled vocabulary is telling you the vocabulary belongs in the type system. A unit that does not fit is reported, not invented.
 
 - [ ] **Step 2: Verify failure.**
 
