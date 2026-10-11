@@ -409,7 +409,8 @@ Same cycle as **Standard Migration Steps**. Each task below lists only what diff
 ### Task 20: AF and antiplatelet points scores
 
 **Files:** `cha2ds2_va.py`, `cha2ds2_vasc.py`, `has_bled.py`, `dapt.py`, `precise_dapt.py`, `spesi.py` and their tests.
-**Measures:** `stroke_risk_points`, `stroke_risk_points`, `major_bleeding_points`, `dapt_points`, `precise_dapt_points`, `spesi_points`; all `horizon="not_time_indexed"`.
+**Measures:** `stroke_risk_points`, `stroke_risk_points`, `major_bleeding_points`, `dapt_points`, `precise_dapt_points` (`horizon="not_time_indexed"`) and `spesi_points` (**`horizon="30d"`** — PESI is a 30-day mortality score and that timeframe is the instrument's whole meaning; spec §5.3 names `30d` as the guideline's phrase for `rcri`, `pesi` and `spesi`, and an earlier draft of this line wrongly said "all `not_time_indexed"`).
+**Warning code this task registers:** `recommendation_superseded` — HAS-BLED carries a 2020 Class I recommendation that the 2024 edition supersedes with Class III. This is **not** `guideline_gap`: that code means the published source is incomplete or ambiguous, whereas two editions giving different classes is a settled change over time. `episode` holds the single authoritative edition id; both citations with their classes go in `recommendation`, which is free text.
 **Ladders:** `cha2ds2_va` `[1, 2]` `low`/`moderate`/`high` · `cha2ds2_vasc` `ByInput(field="sex")` — male `[1, 2]`, female `[2, 3]` · `has_bled` `[2, 3, 5]` `low`/`moderate`/`high`/`very_high` · `dapt` `[2]` `low`/`high` · `precise_dapt` `[25]` `non_high_bleeding_risk`/`high_bleeding_risk` · `spesi` `[1]` `low`/`high`.
 **Specifics:** `cha2ds2_vasc`'s test must assert the two different `band_thresholds` arrays for the same score. `has_bled` carries `guideline.recommendation` for **both** 2020 (Class I, B) and 2024 (Class III, B) and emits a standing warning quoting the Class III.
 
