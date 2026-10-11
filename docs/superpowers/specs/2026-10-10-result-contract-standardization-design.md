@@ -130,6 +130,15 @@ This is the rule the audit forced. `prevent_cvd_base10y` already computes all fi
 
 Consequence: **the selectors keep their current defaults and stay optional.** A default now only moves the `headline` pointer; nothing is lost, and `assumptions` records which one was chosen. The earlier proposal to make `years`/`outcome`/`version` required is withdrawn.
 
+### 5.2.1 How many horizons a calculator declares
+
+One rule, applied identically to `score2_hf`, `smart2`, `life_hf` and `life_preserved`:
+
+- **Risk families** — event-probability measures a caller might want at any horizon the model supports — are declared at **every** horizon the model yields for free.
+- **Descriptive and complement measures** — survival complements, competing-cause decomposition, life expectancy, hazard ratio, median ages — are declared at the **selected** horizon only, resolved through `measures_for` (§10.2).
+
+Without this, "declare every measure the model can produce" and "do not ship 132 measures nobody asked for" are both defensible and the choice becomes per-calculator improvisation — which is the drift this whole change exists to end.
+
 ### 5.3 Horizon is a canonical string
 
 `horizon_years: int` cannot express this corpus. Real horizons include in-hospital, 30-day, 2.5-month and 12-month.
@@ -507,7 +516,7 @@ Ground truth for what exists today is in `docs/audit/result-contract-2026-10.md`
 | `hcm_risk_scd` | `scd_risk_5y` | — | — |
 | `khorana` | `vte_risk_points` | `estimated_vte_risk_2.5m` | — |
 | `life_hf` | `hf_hosp_or_death_risk_<years>` | `hf_hosp_or_death_risk_1y…10y/lifetime`; `all_cause_death_risk_1y…10y/lifetime`; `hf_hosp_or_death_free_survival_<years>`; `overall_survival_<years>`; `competing_non_cv_death_<years>`; `cv_death_or_hfh_incidence_<years>`; `hf_hosp_free_median_age`; `all_cause_median_survival_age`; `treatment_hazard_ratio`; the same set suffixed `_on_proposed_regimen`; `absolute_risk_reduction_pct`; `gained_event_free_years` — both risk families carry **all ten** yearly horizons because the lifetable yields them at no cost (§5.2); the `<years>`-keyed measures stay at the selected horizon | `LifeHfAudit`: region, current and proposed regimen, `trial_context`, `clamped_intervals` |
-| `life_preserved` | `hf_hosp_or_cv_death_risk_<years>` | `…_10y`, `…_lifetime`, `competing_non_cv_death_<years>`, `hf_hosp_free_life_expectancy`, `treatment_hazard_ratio` | `LifePreservedAudit`: therapies, lvef, eligibility flags |
+| `life_preserved` | `hf_hosp_or_cv_death_risk_<years>` | `hf_hosp_or_cv_death_risk_1y…10y/lifetime`; `competing_non_cv_death_<years>`; `hf_hosp_free_life_expectancy`; `treatment_hazard_ratio` | — (`therapies` and `lvef` are caller-supplied inputs, not per-item breakdowns; decision 12 reserves `audit` for breakdowns) |
 | `lmna_risk_vta` | `vta_risk_5y` | — | — |
 | `lqts_diagnostic_score` | `lqts_diagnostic_points` | — | `criteria_points`, `meets_score_criterion`, `meets_qtc_criterion`, `clinical_diagnosis_supported`, `genetic_testing_indicated` |
 | `pah_risk_3strata` | `mean_stratum_grade` | `estimated_1y_mortality_pct` | `total_points`, `variables_used`, `variable_grades`, `intermediate_substratum` |

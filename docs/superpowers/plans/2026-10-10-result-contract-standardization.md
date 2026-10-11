@@ -366,8 +366,8 @@ For each task run the **Standard Migration Steps** cycle. The paragraphs below s
 ### Task 14: `life_preserved`
 
 **Files:** `cardioriskmcp/calculators/life_preserved.py`, `tests/test_life_preserved.py`
-**Measures:** `hf_hosp_or_cv_death_risk_<years>` (headline), `…_10y`, `…_lifetime`, `competing_non_cv_death_<years>`, `hf_hosp_free_life_expectancy`, `treatment_hazard_ratio`.
-**Specifics:** mixed precision — 2 dp for percentages, 1 dp for the life-expectancy measure, 4 dp for the hazard ratio. Precision is declared per measure, so no module-level `round()` survives.
+**Measures:** `hf_hosp_or_cv_death_risk_{1y..10y,lifetime}` (headline is the selected `<years>`), `competing_non_cv_death_<years>`, `hf_hosp_free_life_expectancy`, `treatment_hazard_ratio`. **`audit: null`.**
+**Specifics:** mixed precision — 2 dp for percentages, 1 dp for the life-expectancy measure, 4 dp for the hazard ratio. Precision is declared per measure, so no module-level `round()` survives. `audit` stays null: `therapies` and `lvef` are inputs the caller supplied, not decompositions of the computation, and decision 12 reserves `audit` for per-item breakdowns. `treatment_hazard_ratio` is **always emitted**, `1.0` when `therapies` is empty — this changes one existing expectation from `is None` to `1.0`, which must be called out in the commit body as a representation change (the same test already pins `_treatment_hazard_ratio(...) == 1.0`, so the value was never in dispute; only whether the payload admitted it). The risk family is declared at all ten yearly horizons plus lifetime; the descriptive measures go through `measures_for`. Report the payload size.
 
 ### Task 15: `pah_risk_3strata` and `pah_risk_4strata`
 
@@ -525,6 +525,11 @@ Values an implementer cannot invent. Ladders are `(slug, at_least)` in ascending
 
 **Legend for the ladder column.** `NO_BANDS_PUBLISHED` means declare `NoBandsPublished(reason)` — write that calculator's own reason, taken from the prose already in its module docstring; the base emits the warning. `NOT_APPLICABLE` is the singleton and needs no reason.
 
+**How many horizons a calculator declares.** One rule, so no task has to guess:
+
+- **Risk families** — the event-probability measures a caller might want at any horizon the model supports — are declared at **every** horizon the model yields for free. `score2_hf` (10y, 30y), `smart2` (1y..10y), `life_hf` and `life_preserved` (1y..10y + lifetime).
+- **Descriptive and complement measures** — survival complements, competing-cause decomposition, life expectancy, hazard ratio, median ages — are declared at the **selected** horizon only, resolved through `measures_for`.
+
 **A ladder is always stated on the grid of the value it bands.** Floors must be reachable values of that measure at its declared precision, or Task 5's generated boundary test will step past them. `pah_risk_4strata` is the case that proves the rule: its guideline quotes mean-score bands at 1.5 / 2.5 / 3.5, but the measure value is the *rounded integer* mean at precision 0, so the floors are declared `2 / 3 / 4` — behaviourally identical, and on-grid.
 
 | Calculator | Measure key | horizon | precision | ladder |
@@ -582,7 +587,7 @@ Values an implementer cannot invent. Ladders are `(slug, at_least)` in ascending
 | `life_hf` | `absolute_risk_reduction_pct` | `<years>` | 1 | `NOT_APPLICABLE`, **`direction="higher_is_better"`** — ARR is current minus proposed, so a larger value is a larger benefit. It must not inherit the percent default |
 | `life_hf` | `gained_event_free_years` | — | 1 | `unit="years"`, `direction="higher_is_better"`, `NOT_APPLICABLE` |
 | `life_hf` | every measure above, suffixed `_on_proposed_regimen` | as above | as above | as above — **completed per spec §18 decision 13**, and **omitted entirely** (not nulled) when no proposal was supplied; `measures_for` includes the family only then |
-| `life_preserved` | `hf_hosp_or_cv_death_risk_{<years>,10y,lifetime}` | as named | 2 | `NO_BANDS_PUBLISHED` |
-| `life_preserved` | `competing_non_cv_death_<years>` | `<years>` | 2 | `NOT_APPLICABLE` |
-| `life_preserved` | `hf_hosp_free_life_expectancy` | — | 1 | `unit="years"`, `direction="higher_is_better"`, `NOT_APPLICABLE` |
-| `life_preserved` | `treatment_hazard_ratio` | — | 4 | `unit="ratio"`, **`direction="higher_is_worse"`**, `NOT_APPLICABLE` — same construction as `life_hf`'s |
+| `life_preserved` | `hf_hosp_or_cv_death_risk_{1y..10y,lifetime}` | as named | 2 | `NO_BANDS_PUBLISHED` — all ten yearly horizons, same rule as `life_hf` and `smart2` |
+| `life_preserved` | `competing_non_cv_death_<years>` | `<years>` = selected horizon, per call | 2 | `NOT_APPLICABLE` — via `measures_for` |
+| `life_preserved` | `hf_hosp_free_life_expectancy` | — | 1 | `unit="years"`, `direction="higher_is_better"`, `NOT_APPLICABLE` — via `measures_for` |
+| `life_preserved` | `treatment_hazard_ratio` | — | 4 | `unit="ratio"`, **`direction="higher_is_worse"`**, `NOT_APPLICABLE` — same construction as `life_hf`'s. **Always emitted**, and `1.0` when `therapies` is empty: the factor was computed and equals one, so null would be false. `life_hf` already reports 1.0 on the assumed background; a sibling going null-when-unsettled is the inconsistency this refactor removes |
