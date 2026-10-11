@@ -1,10 +1,48 @@
-"""REVEAL Lite 2 Risk Score calculator for Pulmonary Arterial Hypertension."""
+"""REVEAL Lite 2 Risk Score calculator for Pulmonary Arterial Hypertension.
 
-from typing import Annotated, Optional
+Simplified version of REVEAL 2.0 that uses 7 variables to predict risk in
+patients with pulmonary arterial hypertension (PAH).
+
+Guideline anchor: the 2022 ESC/ERS PAH guidelines, Sec 6.2.7 - "Other
+risk-stratification tools have been developed from the US REVEAL, including the
+REVEAL 2.0 risk score calculator, and an abridged version (REVEAL Lite 2)."
+No recommendation class is assigned to it. No node in the loaded corpus prints
+the Lite 2 strata, so `guideline.definition` and `guideline.bands` stay null
+until the design §16 pass (Task 29) confirms a node, and the unverified range is
+disclosed on every call by a `guideline_gap` warning.
+
+One measure, declared exactly as Appendix A fixes it: `pah_mortality_points`,
+unit points, direction higher_is_worse, horizon 1y (design §5.3 canonicalizes
+the guideline's "12-month mortality" to `1y`), precision 0, ladder
+`low`(<=5) / `intermediate`(6-7) / `high`(>=8). Both floors are whole numbers on
+the integer grid the total moves on, so the deleted `_get_risk_level`'s
+`<= 5 / <= 7 / else` is reproduced rung for rung (design §6.3).
+
+The same measure key as `reveal2`, with a different ladder: Lite 2 is a
+different instrument with different published cut-offs, and one band per measure
+is the envelope's rule.
+
+Reachable totals are 1 to 14. The six scored items contribute a raw sum in
+[-5, 8] and the model offsets it by +6, so this calculator **cannot** produce the
+negative totals design §19.2 asks about for REVEAL 2.0 - an earlier draft of that
+section said "both", which summing the item contributions disproves.
+"""
+
+from typing import Annotated, Literal, Optional
 
 from pydantic import Field, BeforeValidator, model_validator
 
-from cardioriskmcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType
+from cardioriskmcp.core.base import (
+    BaseCalculator,
+    CalculatorInput,
+    Computation,
+)
+from cardioriskmcp.core.declaration import (
+    Band,
+    BandLadder,
+    MeasureSpec,
+)
+from cardioriskmcp.core.envelope import Guideline, Warning
 
 
 class Reveal2LiteInput(CalculatorInput):
@@ -49,14 +87,80 @@ class Reveal2LiteInput(CalculatorInput):
         return self
 
 
+# ── Measure declaration (design §6, §10.2) ───────────────────────────────────
+
+# Appendix A: `low`/None · `intermediate`/6 · `high`/8, precision 0. The
+# guideline's "low <= 5" survives as the inclusive floor of the next rung, 6,
+# which is a reachable value on this measure's integer grid (design §6.3), and
+# the deleted `_get_risk_level` tested `<= 5` then `<= 7`, so no floor needed
+# restating. `actions` stays null: the 2022 ESC/ERS text references Lite 2
+# without attaching a recommendation to any of its strata, and design §7 admits
+# an `Action` only once the §16 pass has sourced it to a node id (Task 29).
+PAH_MORTALITY_POINTS = MeasureSpec(
+    key="pah_mortality_points",
+    label="REVEAL Lite 2 PAH risk points",
+    unit="points",
+    direction="higher_is_worse",
+    horizon="1y",
+    outcome="all_cause_mortality",
+    precision=0,
+    bands=BandLadder(
+        bands=[
+            Band(slug="low", at_least=None),
+            Band(slug="intermediate", at_least=6),
+            Band(slug="high", at_least=8),
+        ]
+    ),
+)
+
+# The disclosure design §9.4 defers to §19.2, scoped to this instrument: what is
+# unverified here is the strata themselves and the floor the +6 offset implies,
+# not a negative total - Lite 2 cannot produce one (reachable range 1 to 14).
+_PUBLISHED_RANGE_GAP = (
+    "The published REVEAL Lite 2 score range is unverified. No node in the "
+    "loaded 2022 ESC/ERS corpus prints the Lite 2 strata (low <=5 / "
+    "intermediate 6-7 / high >=8); they are carried here from the calculator's "
+    "own prose. The six items this module implements contribute a raw sum of "
+    "-5 to 8 and the score offsets it by +6, so totals run 1 to 14 and the "
+    "negative totals REVEAL 2.0 can produce cannot arise here; what stays "
+    "unverified is whether the published tool starts where that offset puts "
+    "it."
+)
+
+
+# ── Calculator ───────────────────────────────────────────────────────────────
+
 class Reveal2LiteCalculator(BaseCalculator[Reveal2LiteInput]):
     """REVEAL Lite 2 risk score calculator for pulmonary arterial hypertension.
 
     Simplified version of REVEAL 2.0 using 7 variables. Score is computed
-    as raw sum + 6. Higher scores indicate higher risk.
+    as raw sum + 6, so the reachable range is 1 to 14 and no total is negative.
+    Higher scores indicate higher risk.
+
+    Risk strata:
+        - Low: <= 5
+        - Intermediate: 6-7
+        - High: >= 8
 
     Reference: Benza RL, et al. Chest. 2021;159(1):337-346.
     """
+
+    # `definition` and `bands` are null rather than guessed: audit §3 marks both
+    # 📄 for this pair, and the design §16 pass (Task 29) is what fills them.
+    # `primary_publication` carries the citation this module already holds.
+    guideline = Guideline(
+        episode="ehac237",
+        recommendation=(
+            "2022 ESC/ERS Sec 6.2.7 references REVEAL Lite 2 as the abridged "
+            "version of the REVEAL 2.0 risk score calculator; no recommendation "
+            "class is assigned"
+        ),
+        # Verbatim from this module's pre-migration docstring - the only form of
+        # this citation the repo carries.
+        primary_publication="Benza RL, et al. Chest. 2021;159(1):337-346.",
+    )
+    measures = (PAH_MORTALITY_POINTS,)
+    headline = "pah_mortality_points"
 
     @property
     def name(self) -> str:
@@ -67,18 +171,28 @@ class Reveal2LiteCalculator(BaseCalculator[Reveal2LiteInput]):
         return (
             "REVEAL Lite 2 Risk Score predicts mortality risk in patients with "
             "pulmonary arterial hypertension (PAH) using 7 variables. "
-            "Score = raw sum + 6. Low risk: <=5, Intermediate: 6-7, High: >=8."
+            "Score = raw sum + 6, so its items yield a reachable range of 1 to "
+            "14. Low risk: <=5, Intermediate: 6-7, High: >=8."
         )
 
     @property
-    def score_unit(self) -> ScoreType:
+    def score_unit(self) -> Literal["points", "percentage"]:
         return "points"
 
     def get_input_model(self) -> type[Reveal2LiteInput]:
         return Reveal2LiteInput
 
-    def _calculate_from_validated(self, validated_input: Reveal2LiteInput) -> CalculatorResult:
-        """Compute the REVEAL Lite 2 score from validated input."""
+    def _compute(self, validated_input: Reveal2LiteInput) -> Computation:
+        """Compute the REVEAL Lite 2 score from validated input.
+
+        The arithmetic is byte-for-byte what `_calculate_from_validated` did: the
+        same item order, the same comparisons, the same `raw_score = 0.0`
+        accumulator and the same `+ 6` offset. What leaves is the
+        `CalculatorResult` construction and `_get_risk_level`, because the base
+        bands the value from the declared ladder (design §10.1). The total is a
+        whole number, so the base's round to this measure's precision 0 is a
+        no-op and no band moves (design §6.3.1).
+        """
         raw_score = 0.0
 
         # BNP or NT-proBNP (NT-proBNP takes precedence if provided)
@@ -134,24 +248,7 @@ class Reveal2LiteCalculator(BaseCalculator[Reveal2LiteInput]):
         # Final score = raw sum + 6
         score = raw_score + 6
 
-        risk_level = self._get_risk_level(score, validated_input=validated_input)
-
-        return CalculatorResult(
-            score=score,
-            score_type=self.score_unit,
-            risk_level=risk_level,
+        return Computation(
+            values={"pah_mortality_points": score},
+            warnings=[Warning(code="guideline_gap", message=_PUBLISHED_RANGE_GAP)],
         )
-
-    def _get_risk_level(self, score: float, *, validated_input: Reveal2LiteInput | None = None) -> str:
-        """Determine risk level based on REVEAL Lite 2 score.
-
-        Low risk: <= 5
-        Intermediate risk: 6-7
-        High risk: >= 8
-        """
-        if score <= 5:
-            return "low"
-        elif score <= 7:
-            return "intermediate"
-        else:
-            return "high"

@@ -65,6 +65,8 @@ MIGRATED_IDS: list[str] = [
     "score2_diabetes",
     "pesi",
     "duke_treadmill",
+    "reveal2",
+    "reveal2_lite",
 ]
 
 
@@ -1479,5 +1481,185 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
         # produce a null measure value - all three inputs are required and the
         # expression is a sum of products - so no null-triggering sample is required.
         {"exercise_time": 0.0, "max_st_depression": 2.2, "angina_index": 0},
+    ],
+    "reveal2": [
+        # Example 1 from the R docs, pinned pre-migration by
+        # `tests/test_reveal2.py::TestCalculate::test_low_risk_example_from_r_docs`:
+        # -5 points, and the ladder's open bottom rung bands it `low` rather than
+        # nulling or clamping it. This is the design 19.2 case - the published
+        # REVEAL range has never been checked against a source, so the negative
+        # total is reported as-is beside the standing `guideline_gap` disclosure.
+        {
+            "who_group1_subgroup": "other",
+            "age": 40,
+            "sex": "female",
+            "renal_insufficiency": False,
+            "nyha_class": 2,
+            "systolic_bp": 120,
+            "heart_rate": 80,
+            "hospitalization_in_6mo": False,
+            "six_minute_walk_distance": 450,
+            "nt_probnp_level": 200.0,
+            "pericardial_effusion": False,
+            "dlco_predicted": 60.0,
+            "mrap_gt_20": False,
+            "pvr_lt_5": True,
+        },
+        # Example 2 from the R docs, pinned by `test_high_risk_example_from_r_docs`:
+        # 14 points, `high`, so the contract suite sees the top rung of the
+        # [7.0, 9.0] ladder through a golden input.
+        {
+            "who_group1_subgroup": "ctd",
+            "age": 70,
+            "sex": "male",
+            "renal_insufficiency": True,
+            "nyha_class": 3,
+            "systolic_bp": 100,
+            "heart_rate": 100,
+            "hospitalization_in_6mo": True,
+            "six_minute_walk_distance": 150,
+            "bnp_level": 900.0,
+            "pericardial_effusion": True,
+            "dlco_predicted": 30.0,
+            "mrap_gt_20": True,
+            "pvr_lt_5": False,
+        },
+        # `test_baseline_all_zero_contribution`: 0 points, `low`, the one sample
+        # where no item contributes anything at all.
+        {
+            "who_group1_subgroup": "other",
+            "age": 50,
+            "sex": "female",
+            "renal_insufficiency": False,
+            "nyha_class": 2,
+            "systolic_bp": 120,
+            "heart_rate": 80,
+            "hospitalization_in_6mo": False,
+            "six_minute_walk_distance": 250,
+            "bnp_level": None,
+            "nt_probnp_level": None,
+            "pericardial_effusion": False,
+            "dlco_predicted": 55.0,
+            "mrap_gt_20": False,
+            "pvr_lt_5": False,
+        },
+        # `test_all_risk_factors_high`: the 17-point ceiling this item set reaches
+        # (not the 23 the pre-migration docstring claimed), so the invariants cover
+        # the far end of the range as well as the negative floor.
+        {
+            "who_group1_subgroup": "portopulmonary",
+            "age": 75,
+            "sex": "male",
+            "renal_insufficiency": True,
+            "nyha_class": 4,
+            "systolic_bp": 100,
+            "heart_rate": 110,
+            "hospitalization_in_6mo": True,
+            "six_minute_walk_distance": 100,
+            "bnp_level": 900.0,
+            "pericardial_effusion": True,
+            "dlco_predicted": 20.0,
+            "mrap_gt_20": True,
+            "pvr_lt_5": False,
+        },
+        # `test_all_negative_risk_factors`: the reachable floor, -6 points, still
+        # `low` and still unclamped.
+        {
+            "who_group1_subgroup": "other",
+            "age": 50,
+            "sex": "female",
+            "renal_insufficiency": False,
+            "nyha_class": 1,
+            "systolic_bp": 120,
+            "heart_rate": 80,
+            "hospitalization_in_6mo": False,
+            "six_minute_walk_distance": 500,
+            "nt_probnp_level": 200.0,
+            "pericardial_effusion": False,
+            "dlco_predicted": 60.0,
+            "mrap_gt_20": False,
+            "pvr_lt_5": True,
+        },
+        # A total of exactly 7, the first floor of the [7.0, 9.0] ladder: the
+        # inclusive-rung rule reached through a real call rather than only through
+        # the generated boundary probes. `reveal2` cannot produce a null measure
+        # value - all fourteen items are required and the total is a sum of item
+        # weights - so no null-triggering sample is required.
+        {
+            "who_group1_subgroup": "portopulmonary",
+            "age": 65,
+            "sex": "male",
+            "renal_insufficiency": False,
+            "nyha_class": 4,
+            "systolic_bp": 120,
+            "heart_rate": 80,
+            "hospitalization_in_6mo": False,
+            "six_minute_walk_distance": 200,
+            "bnp_level": None,
+            "nt_probnp_level": None,
+            "pericardial_effusion": False,
+            "dlco_predicted": 55.0,
+            "mrap_gt_20": False,
+            "pvr_lt_5": False,
+        },
+    ],
+    "reveal2_lite": [
+        # `tests/test_reveal2_lite.py::TestCalculate::test_minimum_risk_scenario`,
+        # pinned pre-migration at 1.0 / `low`: the reachable floor. Design 19.2's
+        # negative-total question cannot arise here - the six items sum to -5 at
+        # worst and the model offsets by +6 - which is what the standing
+        # `guideline_gap` message states.
+        {
+            "bnp_level": 30.0,
+            "six_minute_walk_distance": 500,
+            "nyha_class": 1,
+            "systolic_bp": 120,
+            "heart_rate": 80,
+            "renal_insufficiency": False,
+        },
+        # `test_baseline_scenario`: 6.0, exactly on the first floor of the
+        # [6.0, 8.0] ladder, so the inclusive-rung rule is exercised through a
+        # golden call and not only through the generated probes.
+        {
+            "bnp_level": 100.0,
+            "six_minute_walk_distance": 250,
+            "nyha_class": 2,
+            "systolic_bp": 120,
+            "heart_rate": 80,
+            "renal_insufficiency": False,
+        },
+        # `test_maximum_risk_scenario`: the 14.0 ceiling, `high`.
+        {
+            "bnp_level": 900.0,
+            "six_minute_walk_distance": 100,
+            "nyha_class": 4,
+            "systolic_bp": 100,
+            "heart_rate": 110,
+            "renal_insufficiency": True,
+        },
+        # `test_nt_probnp_high`: 8.0, the second floor, reached through the
+        # NT-proBNP branch rather than the BNP one.
+        {
+            "nt_probnp_level": 1500.0,
+            "six_minute_walk_distance": 250,
+            "nyha_class": 2,
+            "systolic_bp": 120,
+            "heart_rate": 80,
+            "renal_insufficiency": False,
+        },
+        # `test_combined_intermediate_risk`: 7.0, the upper end of the two-point
+        # `intermediate` rung, with items pulling in both directions. BNP and
+        # NT-proBNP are both optional and the model scores their absence as 0,
+        # which is the model's own definition rather than an imputation, and
+        # `reveal2_lite` cannot produce a null measure value - so no
+        # null-triggering sample is required.
+        {
+            "bnp_level": 500.0,
+            "six_minute_walk_distance": 380,
+            "nyha_class": 3,
+            "systolic_bp": 120,
+            "heart_rate": 80,
+            "renal_insufficiency": False,
+        },
     ],
 }

@@ -1,10 +1,49 @@
-"""REVEAL 2.0 Registry Risk Score calculator for Pulmonary Arterial Hypertension."""
+"""REVEAL 2.0 Registry Risk Score calculator for Pulmonary Arterial Hypertension.
+
+Predicts 12-month survival in patients with recently diagnosed (<3 months ago)
+WHO Group 1 pulmonary arterial hypertension (PAH).
+
+Guideline anchor: the 2022 ESC/ERS PAH guidelines, Sec 6.2.7 - "Other
+risk-stratification tools have been developed from the US REVEAL, including the
+REVEAL 2.0 risk score calculator, and an abridged version (REVEAL Lite 2)."
+No recommendation class is assigned to it. No node in the loaded corpus prints
+the REVEAL 2.0 strata or the 12-month mortality rates quoted for them, so
+`guideline.definition` and `guideline.bands` stay null until the design §16 pass
+(Task 29) confirms a node, and the unverified range is disclosed on every call
+by a `guideline_gap` warning rather than quietly carried by the module's prose.
+
+One measure, declared exactly as Appendix A fixes it: `pah_mortality_points`,
+unit points, direction higher_is_worse, horizon 1y (design §5.3 canonicalizes
+the guideline's "12-month mortality" to `1y`), precision 0, ladder
+`low`(<=6) / `intermediate`(7-8) / `high`(>=9). Both floors are whole numbers on
+the integer grid the total moves on, so the deleted `_get_risk_level`'s
+`<= 6 / <= 8 / else` is reproduced rung for rung (design §6.3).
+
+Reachable totals are -6 to 17, not the "-6 to +23" this module's docstring used
+to claim: the item set implemented here cannot reach 23, and the floor comes
+from the subtracting items (6MWD >= 440 and BNP < 50 / NT-proBNP < 300 at -2
+each, NYHA I and PVR < 5 at -1 each). Negative totals are reported unclamped and
+banded `low` - the ladder's bottom rung has no lower bound - because design
+§19.2 defers the reject-versus-disclose decision to a source check of the
+published REVEAL range. That check is what the standing `guideline_gap` records.
+"""
 
 from typing import Annotated, Any, Literal, Optional
 
 from pydantic import Field, BeforeValidator, model_validator
 
-from cardioriskmcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
+from cardioriskmcp.core.base import (
+    BaseCalculator,
+    CalculatorInput,
+    Computation,
+    normalize_sex,
+)
+from cardioriskmcp.core.declaration import (
+    Band,
+    BandLadder,
+    MeasureSpec,
+)
+from cardioriskmcp.core.envelope import Guideline, Warning
 
 
 def _normalize_who_subgroup(v: Any) -> str:
@@ -97,13 +136,82 @@ class Reveal2Input(CalculatorInput):
         return self
 
 
+# ── Measure declaration (design §6, §10.2) ───────────────────────────────────
+
+# Appendix A: `low`/None · `intermediate`/7 · `high`/9, precision 0. The
+# guideline's "low <= 6" survives as the inclusive floor of the next rung, 7,
+# which is a reachable value on this measure's integer grid (design §6.3), and
+# the deleted `_get_risk_level` tested `<= 6` then `<= 8`, so no floor needed
+# restating. `actions` stays null: the 2022 ESC/ERS text references REVEAL 2.0
+# without attaching a recommendation to any of its strata, and design §7 admits
+# an `Action` only once the §16 pass has sourced it to a node id (Task 29).
+PAH_MORTALITY_POINTS = MeasureSpec(
+    key="pah_mortality_points",
+    label="REVEAL 2.0 PAH risk points",
+    unit="points",
+    direction="higher_is_worse",
+    horizon="1y",
+    outcome="all_cause_mortality",
+    precision=0,
+    bands=BandLadder(
+        bands=[
+            Band(slug="low", at_least=None),
+            Band(slug="intermediate", at_least=7),
+            Band(slug="high", at_least=9),
+        ]
+    ),
+)
+
+# The disclosure design §9.4 defers to §19.2: the published REVEAL 2.0 range has
+# never been checked against a source, so the calculator cannot know whether a
+# total below 0 is a low-risk patient or an out-of-domain number. It is a
+# property of the declaration rather than of the call, so the warning is standing
+# and every call carries it.
+_PUBLISHED_RANGE_GAP = (
+    "The published REVEAL 2.0 score range is unverified. No node in the loaded "
+    "2022 ESC/ERS corpus prints the REVEAL 2.0 strata or the 12-month mortality "
+    "rates quoted for them (<2.6% / 6.2-7.0% / >10.7%); they are carried here "
+    "from the calculator's own prose. The items this module implements yield "
+    "totals from -6 to 17, and whether a total below 0 is inside the published "
+    "REVEAL range is an open source check against the REVEAL publications, so a "
+    "negative total is reported unclamped and banded 'low' rather than rejected."
+)
+
+
+# ── Calculator ───────────────────────────────────────────────────────────────
+
 class Reveal2Calculator(BaseCalculator[Reveal2Input]):
     """REVEAL 2.0 risk score calculator for pulmonary arterial hypertension.
 
     Predicts 12-month survival in patients with recently diagnosed
-    (<3 months ago) WHO Group 1 PAH. Score ranges from approximately
-    -6 to +23. Higher scores indicate higher mortality risk.
+    (<3 months ago) WHO Group 1 pulmonary arterial hypertension (PAH). The
+    items implemented here sum to a reachable range of -6 to +17; an earlier
+    docstring claimed up to +23, which this item set cannot produce. Higher
+    scores indicate higher mortality risk.
+
+    Risk strata (12-month mortality):
+        - Low: <= 6 (<2.6%)
+        - Intermediate: 7-8 (6.2-7.0%)
+        - High: >= 9 (>10.7%)
+
+    Those mortality rates are unverified against a source node, which is why
+    every call carries a `guideline_gap` warning; see `_PUBLISHED_RANGE_GAP`.
     """
+
+    # `definition` and `bands` are null rather than guessed: audit §3 marks both
+    # 📄 for this pair, and the design §16 pass (Task 29) is what fills them.
+    # `recommendation` is the Sec 6.2.7 reference the repo already carries, with
+    # its lack of a class stated.
+    guideline = Guideline(
+        episode="ehac237",
+        recommendation=(
+            "2022 ESC/ERS Sec 6.2.7 references the REVEAL 2.0 risk score "
+            "calculator among the tools developed from the US REVEAL registry; "
+            "no recommendation class is assigned"
+        ),
+    )
+    measures = (PAH_MORTALITY_POINTS,)
+    headline = "pah_mortality_points"
 
     @property
     def name(self) -> str:
@@ -114,20 +222,29 @@ class Reveal2Calculator(BaseCalculator[Reveal2Input]):
         return (
             "REVEAL 2.0 Registry Risk Score predicts 12-month survival in patients "
             "with recently diagnosed (<3 months) WHO Group 1 pulmonary arterial "
-            "hypertension (PAH). Score ranges from ~-6 to +23. "
+            "hypertension (PAH). Its items sum to a reachable range of -6 to +17. "
             "Low risk: <=6 (<2.6% mortality), Intermediate: 7-8 (6.2-7.0%), "
             "High: >=9 (>10.7%)."
         )
 
     @property
-    def score_unit(self) -> ScoreType:
+    def score_unit(self) -> Literal["points", "percentage"]:
         return "points"
 
     def get_input_model(self) -> type[Reveal2Input]:
         return Reveal2Input
 
-    def _calculate_from_validated(self, validated_input: Reveal2Input) -> CalculatorResult:
-        """Compute the REVEAL 2.0 score from validated input."""
+    def _compute(self, validated_input: Reveal2Input) -> Computation:
+        """Compute the REVEAL 2.0 score from validated input.
+
+        The arithmetic is byte-for-byte what `_calculate_from_validated` did: the
+        same item order, the same comparisons, the same `score = 0.0` accumulator
+        and the same `-= 2` paths. What leaves is the `CalculatorResult`
+        construction and `_get_risk_level`, because the base bands the value from
+        the declared ladder (design §10.1). The total is a whole number, so the
+        base's round to this measure's precision 0 is a no-op and no band moves
+        (design §6.3.1).
+        """
         score = 0.0
 
         # WHO Group 1 subgroup
@@ -214,24 +331,7 @@ class Reveal2Calculator(BaseCalculator[Reveal2Input]):
         if validated_input.pvr_lt_5:
             score -= 1
 
-        risk_level = self._get_risk_level(score, validated_input=validated_input)
-
-        return CalculatorResult(
-            score=score,
-            score_type=self.score_unit,
-            risk_level=risk_level,
+        return Computation(
+            values={"pah_mortality_points": score},
+            warnings=[Warning(code="guideline_gap", message=_PUBLISHED_RANGE_GAP)],
         )
-
-    def _get_risk_level(self, score: float, *, validated_input: Reveal2Input | None = None) -> str:
-        """Determine risk level based on REVEAL 2.0 score.
-
-        Low risk: <= 6 (12-month mortality < 2.6%)
-        Intermediate risk: 7-8 (12-month mortality 6.2-7.0%)
-        High risk: >= 9 (12-month mortality > 10.7%)
-        """
-        if score <= 6:
-            return "low"
-        elif score <= 8:
-            return "intermediate"
-        else:
-            return "high"
