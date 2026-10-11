@@ -2,16 +2,33 @@
 
 Estimates risk of secondary manifestations of arterial disease over a specified horizon, defaulting to 10 years.
 
+The model is one linear predictor and one baseline-risk table keyed 1..10, so all
+ten yearly horizons come from the same arithmetic at the cost of nine `math.pow`
+calls (design §5.2). Every call therefore returns ten measures,
+`ascvd_risk_1y` … `ascvd_risk_10y`, and the `years` selector only moves the
+`headline` pointer (design §5.1). No risk categories are published for this
+score, so all ten measures are declared `NoBandsPublished` and the base emits the
+design §6.6 standing warning for them; the deleted `_get_risk_level` returned the
+`"Not available"` sentinel for every input.
+
 Estimation of recurrent atherosclerotic cardiovascular event risk in patients with established cardiovascular disease: the updated SMART2 algorithm
 European Heart Journal, Volume 43, Issue 18, 7 May 2022, Pages 1715–1727, https://doi.org/10.1093/eurheartj/ehac056
 """
 
 import math
 from enum import StrEnum
-from typing import Any, Dict, Literal, Annotated
+from typing import Annotated, Callable, Dict, Literal
 
-from pydantic import Field, BeforeValidator
-from cardioriskmcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
+from pydantic import BeforeValidator, Field
+
+from cardioriskmcp.core.base import (
+    BaseCalculator,
+    CalculatorInput,
+    Computation,
+    normalize_sex,
+)
+from cardioriskmcp.core.declaration import MeasureSpec, NoBandsPublished
+from cardioriskmcp.core.envelope import Assumption, Guideline
 
 
 # =========================================================
@@ -114,7 +131,16 @@ class Smart2Input(CalculatorInput):
     cevd: bool = Field(..., description="Cerebrovascular disease diagnosis")
     pad: bool = Field(..., description="Peripheral artery disease diagnosis")
     aaa: bool = Field(..., description="Abdominal aortic aneurysm diagnosis")
-    years: int = Field(10, ge=1, le=10, description="Prediction horizon in years. Default is 10 years.")
+    years: int = Field(
+        10,
+        ge=1, le=10,
+        description=(
+            "Which horizon is the headline measure. All ten yearly horizons "
+            "(1-10 years) are returned on every call, so this selector chooses "
+            "which one the caller reads first rather than which one is computed. "
+            "Default is 10 years."
+        ),
+    )
     region: Annotated[
         RegionRisk,
         BeforeValidator(_normalize_region),
@@ -126,14 +152,92 @@ class Smart2Input(CalculatorInput):
 
 
 # =========================================================
+# MEASURE DECLARATIONS (design §6.1, §10.2; plan Appendix A)
+# =========================================================
+
+# The reason the deleted `_get_risk_level` encoded by returning an
+# unavailable-category sentinel for every input: SMART2 publishes no strata, and
+# the paper's decision curve analysis quotes treatment decision thresholds
+# (15-30%) without turning them into risk categories. One reason string for all
+# ten measures, so the base emits one §6.6 warning naming all ten rather than ten
+# warnings.
+_NO_BANDS_REASON = (
+    "neither the SMART2 publication nor the 2026 ESC/ERA CKD guideline defines "
+    "risk categories for this score; the paper reports decision-curve net benefit "
+    "at treatment decision thresholds of 15-30% but publishes no strata"
+)
+
+
+def _ascvd_risk_measure(years: int) -> MeasureSpec:
+    """One horizon of the SMART2 ASCVD risk family.
+
+    The family is generated rather than written out ten times because the ten
+    measures differ only in the horizon their key names, exactly like the
+    `hf_hosp_or_death_risk_*` family in `life_hf`. Appendix A fixes the key
+    (`ascvd_risk_1y` … `ascvd_risk_10y`), the horizon, the 2 dp precision and
+    `NO_BANDS_PUBLISHED`; the label and outcome strings come from this module's
+    own endpoint prose ("recurrent atherosclerotic cardiovascular event").
+    """
+    return MeasureSpec(
+        key=f"ascvd_risk_{years}y",
+        label=f"{years}-year risk of a recurrent atherosclerotic cardiovascular event",
+        unit="percent",
+        direction="higher_is_worse",
+        horizon=f"{years}y",
+        outcome="recurrent_atherosclerotic_cardiovascular_event",
+        precision=2,
+        bands=NoBandsPublished(_NO_BANDS_REASON),
+    )
+
+
+# 1y through 10y, in horizon order. `_BASELINE_RISK` has exactly these ten keys,
+# which is why the calculator can emit the whole family on every call.
+ASCVD_RISK_MEASURES: tuple[MeasureSpec, ...] = tuple(
+    _ascvd_risk_measure(years) for years in _BASELINE_RISK
+)
+
+
+def _headline_for(p: Smart2Input) -> str:
+    """The measure the `years` selector points at; the other nine stay in scores[]."""
+    return f"ascvd_risk_{p.years}y"
+
+
+# =========================================================
 # SMART2 CALCULATOR
 # =========================================================
 
 class Smart2Calculator(BaseCalculator[Smart2Input]):
     """SMART2 (Secondary Manifestations of ARTerial disease) risk calculator.
 
-    Estimates risk of secondary manifestations of arterial disease.
+    Estimates the absolute risk of a recurrent atherosclerotic cardiovascular
+    event in patients with established cardiovascular disease. One linear
+    predictor drives all ten yearly horizons, so every call returns
+    `ascvd_risk_1y` … `ascvd_risk_10y` and `years` selects only the headline.
+    No guideline risk categories exist for this score, so all ten measures carry
+    a null band triple and the base emits the standing warning that says so.
     """
+
+    # `definition` is null rather than guessed: the audit table marks it 📄 (cited
+    # in repo prose, node id unconfirmed), and the design §16 pass (Task 29) is
+    # what fills it. `bands` is null because no categories are published, so there
+    # is no band node to cite. `recommendation` is the Class I / Level B for
+    # SMART2 in the 2026 ESC/ERA CKD guideline (Table ILT7), the anchor
+    # `docs/calculators.md` already quotes; `primary_publication` is the SMART2
+    # algorithm paper this module's coefficients and baseline table come from.
+    guideline = Guideline(
+        episode="ehag098",
+        recommendation="tbl_ehag098-ILT7 (Class I, Level B)",
+        primary_publication=(
+            "Estimation of recurrent atherosclerotic cardiovascular event risk in "
+            "patients with established cardiovascular disease: the updated SMART2 "
+            "algorithm. Eur Heart J 2022;43(18):1715-1727. "
+            "doi:10.1093/eurheartj/ehac056."
+        ),
+    )
+    measures = ASCVD_RISK_MEASURES
+    # `staticmethod` because a function stored on the class is a descriptor: the
+    # base's `self.headline(validated)` would bind `self` and pass it first.
+    headline: Callable[[Smart2Input], str] = staticmethod(_headline_for)
 
     @property
     def name(self) -> str:
@@ -143,19 +247,31 @@ class Smart2Calculator(BaseCalculator[Smart2Input]):
     def description(self) -> str:
         return (
             "Calculates the SMART2 risk score to estimate the absolute risk of "
-            "recurrent cardiovascular events (heart attack, stroke, vascular death) over n years, "
-            "or lifetime horizon for patients with established cardiovascular disease."
+            "recurrent cardiovascular events (heart attack, stroke, vascular death) "
+            "for patients with established cardiovascular disease. Every call "
+            "returns the risk at all ten yearly horizons, ascvd_risk_1y through "
+            "ascvd_risk_10y; the years selector (default 10) only chooses which one "
+            "is the headline. No guideline risk categories exist for this score."
         )
 
     @property
-    def score_unit(self) -> ScoreType:
+    def score_unit(self) -> Literal["points", "percentage"]:
         return "percentage"
 
     def get_input_model(self) -> type[Smart2Input]:
         return Smart2Input
 
-    def _calculate_from_validated(self, validated_input: Smart2Input) -> CalculatorResult:
-        """Compute the SMART2 risk from validated input."""
+    def _compute(self, validated_input: Smart2Input) -> Computation:
+        """Compute the SMART2 risk at all ten horizons from validated input.
+
+        The arithmetic is untouched by the migration: the same linear predictor,
+        the same `exponent = math.exp(lp - MEAN_LP - math.log(region_ratio))`, the
+        same `1 - math.pow((1 - baseline_risk), exponent)` and the same `* 100`.
+        Only the `round(risk_percent, 2)` and the `_get_risk_level` call leave, to
+        become the measures' declared 2 dp precision and the base's band state
+        (design §10.1). The exponent does not depend on the horizon, so it is
+        evaluated once and the ten baseline risks are walked in table order.
+        """
         p = validated_input
 
         # =====================================================
@@ -184,28 +300,46 @@ class Smart2Calculator(BaseCalculator[Smart2Input]):
         # =====================================================
         # RISK CALCULATION (Proportional Hazards)
         # =====================================================
-        baseline_risk = _BASELINE_RISK[p.years]
+        # The exponent carries the patient's whole hazard and does not depend on
+        # the horizon, so it is evaluated once and each of the ten published
+        # baseline risks is raised to it. For the horizon the old code selected,
+        # this is the identical expression on the identical floats.
         region_ratio = _REGION_RATIOS[p.region.value]
 
         # exponent = exp(lp - MEAN_LP - log(region_ratio))
         exponent = math.exp(lp - _MEAN_LP - math.log(region_ratio))
 
-        # risk = 1 - (1 - baseline_risk) ** exponent
-        risk = 1 - math.pow((1 - baseline_risk), exponent)
-        risk_percent = risk * 100
+        values: Dict[str, float] = {}
+        for horizon_years, baseline_risk in _BASELINE_RISK.items():
+            # risk = 1 - (1 - baseline_risk) ** exponent
+            risk = 1 - math.pow((1 - baseline_risk), exponent)
+            risk_percent = risk * 100
+            values[f"ascvd_risk_{horizon_years}y"] = risk_percent
 
-        # Determine risk level (Placeholder as thresholds are not provided)
-        risk_level = self._get_risk_level(risk_percent, validated_input=validated_input)
-
-        return CalculatorResult(
-            score=round(risk_percent, 2),
-            score_type=self.score_unit,
-            risk_level=risk_level,
+        return Computation(
+            values=values,
+            assumptions=self._years_assumption(p),
         )
 
-    def _get_risk_level(self, score: float, *, validated_input: Smart2Input | None = None) -> str:
-        """Determine risk level based on risk percentage.
+    @staticmethod
+    def _years_assumption(p: Smart2Input) -> list[Assumption]:
+        """Record the `years` default when the caller did not choose (design §9.1, §9.3).
 
-        Note: Thresholds for SMART2 were not provided in the specification.
+        A `defaulted_selector` record, never a warning: under design §5.2 a
+        default hides nothing, because all ten horizons are in the response — the
+        default only decides which of them `headline` points at.
         """
-        return "Not available"
+        if "years" in p.model_fields_set:
+            return []
+        return [
+            Assumption(
+                kind="defaulted_selector",
+                field="years",
+                value=p.years,
+                reason=(
+                    "'years' was not supplied, so the headline is the default "
+                    "10-year measure 'ascvd_risk_10y'; the risk at each of the "
+                    "other nine yearly horizons is reported regardless."
+                ),
+            )
+        ]

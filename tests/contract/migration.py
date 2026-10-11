@@ -35,6 +35,7 @@ MIGRATED_IDS: list[str] = [
     "rcri",
     "lqts_diagnostic_score",
     "khorana",
+    "smart2",
 ]
 
 SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
@@ -631,6 +632,45 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "family_member_with_definite_lqts": False,
             "unexplained_scd_first_degree_under_30": False,
             "pathogenic_mutation": True,
+        },
+    ],
+    "smart2": [
+        # The patient `tests/test_smart2.py::test_smart2_calculation_example`
+        # used before the migration, whose ten pre-migration values
+        # `TestTenHorizons::test_golden_patient_value_at_every_horizon` now pins
+        # (33.2 at 1y through 96.88 at 10y). With no `years` supplied it
+        # exercises the `defaulted_selector` record for the 10-year headline, all
+        # ten horizon-keyed measures in one response, and the single
+        # `NoBandsPublished` reason shared by all ten - one §6.6 warning naming
+        # ten keys.
+        {
+            "age": 65, "sex": "male", "aspirin": True, "current_smoking": False,
+            "diabetes": True, "systolic_bp": 140, "non_hdl_c": 3.8, "egfr": 72,
+            "hscrp": 2.1, "years_since_ascvd": 5, "cad": True, "cevd": False,
+            "pad": False, "aaa": False, "region": "europe_low",
+        },
+        # The same patient at `years=1`: a supplied selector (no
+        # `defaulted_selector` record) and the other headline shape,
+        # `ascvd_risk_1y`, with the ten values unchanged because the selector
+        # moves only the pointer (design §5.2).
+        {
+            "age": 65, "sex": "male", "aspirin": True, "current_smoking": False,
+            "diabetes": True, "systolic_bp": 140, "non_hdl_c": 3.8, "egfr": 72,
+            "hscrp": 2.1, "years_since_ascvd": 5, "cad": True, "cevd": False,
+            "pad": False, "aaa": False, "region": "europe_low", "years": 1,
+        },
+        # The low-hazard patient `TestTenHorizons::
+        # test_low_risk_patient_value_at_every_horizon` pins to 4.4 at 1y and
+        # 32.06 at 10y, at the 5-year headline: a second region, a second sex,
+        # and values nowhere near the saturated corner, so the invariants see
+        # both ends of this model's range. `smart2` cannot produce a null measure
+        # value - every horizon 1-10 has a published baseline risk and every
+        # predictor is required - so no null-triggering sample is required.
+        {
+            "age": 45, "sex": "female", "aspirin": False, "current_smoking": False,
+            "diabetes": False, "systolic_bp": 118, "non_hdl_c": 2.4, "egfr": 95,
+            "hscrp": 0.6, "years_since_ascvd": 1, "cad": True, "cevd": False,
+            "pad": False, "aaa": False, "region": "australia", "years": 5,
         },
     ],
 }
