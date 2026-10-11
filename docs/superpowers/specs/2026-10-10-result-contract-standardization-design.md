@@ -202,7 +202,9 @@ Per measure key, a calculator declares exactly one of:
 
 Band state is declared **per measure key**, not per calculator, because `grace2` and `prevent_cvd_base10y` carry banded and unbanded measures in the same response.
 
-A **derived-rate measure** — `estimated_1y_mortality_pct`, `mace_risk_30d`, `estimated_vte_risk_2.5m` — carries its own ladder, expressed in the units of that rate and sourced from the same guideline table as the points ladder it was derived from. It does not inherit the points measure's thresholds, because the numbers differ: `pah_risk_3strata`'s points ladder cuts at 1.5 and 2.5 while its mortality ladder cuts at 5% and 20%.
+A **derived-rate measure** carries its own ladder — expressed in the units of that rate and sourced from the same guideline table as the points ladder it was derived from — **but only where the guideline publishes thresholds in that unit**. It never inherits the points measure's floors, because the numbers differ: `khorana`'s points ladder cuts at 1 and 3 while its `estimated_vte_risk_2.5m` ladder cuts at 1.8% and 6.7%.
+
+Where the source publishes only an observed value or range per category, the measure is `NOT_APPLICABLE` (`pah_risk_3strata`'s and `pah_risk_4strata`'s `estimated_1y_mortality_pct`) or `NO_BANDS_PUBLISHED` (`rcri`'s `mace_risk_30d`). See §5.4: the test is what the guideline actually prints.
 
 Where the guideline publishes **no thresholds in the rate's own unit** — only an observed value per category — the measure is `NOT_APPLICABLE`, not `NO_BANDS_PUBLISHED`. `geneva`'s `estimated_pe_prevalence_pct` is that case: Table 5 attaches ~10/30/65% to the three probability categories but sets no cut-off *on prevalence*. Declaring a ladder would mean inventing one; declaring `NO_BANDS_PUBLISHED` would emit "do not assign a risk category" about a measure that is already the output of a categorisation.
 
