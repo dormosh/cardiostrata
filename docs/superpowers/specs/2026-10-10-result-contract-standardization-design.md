@@ -404,7 +404,8 @@ Every row is a case the audit found where a number is currently altered without 
 | `grace2` | `_calc_six_month_death` applies `× 80/91` (line 736) | `applied_factor` |
 | `grace2` | `if probability > 90: probability = 92` (lines 740-741) | `result_clamped`; see §19.1 |
 | `hcm_risk_scd` | `min(max_wall_thickness, _MAX_WALL_THICKNESS_CAP)` | `model_capped_value` |
-| `smart`, `smart2`, `qrisk3`, `framingham_hard_chd` | `max(0, min(100, risk))` | `result_clamped` above 95% only, per §9.4 |
+| `smart`, `qrisk3`, `framingham_hard_chd`, `score2_op`, `score2_diabetes` | `max(0, min(100, risk))` | `result_clamped` when the value reaches 95%, per §9.4 |
+| `smart2` | **no clamp** — verified against the module's full history | `saturation_risk` when the value reaches 95%, per §9.4 |
 | `grace2` | `max(0.0, risk_percent)` | `result_clamped` |
 | `prevent_cvd_base10y` | `chol_unit` defaults `mg/dl`; `outcome` defaults `total_cvd` | `unit_interpreted`, `defaulted_selector` |
 | `geneva` | `version` defaults `original`, moving the band thresholds | `defaulted_selector` |
@@ -421,7 +422,16 @@ Every row is a case the audit found where a number is currently altered without 
 Silent clamping is acceptable only where the publication itself defines the cap. Otherwise an out-of-domain input is a validation error, not a warning.
 
 - `hcm_risk_scd` wall-thickness cap → keep + disclose (in the model).
-- `smart` / `smart2` / `qrisk3` / `framingham_hard_chd` `[0,100]` clamp → numerical saturation of a Cox-style equation. Adopt `score2_hf`'s existing rule as the shared one: **clamp silently below 95%, clamp and warn at or above it.**
+- `smart` / `qrisk3` / `framingham_hard_chd` / `score2_op` / `score2_diabetes` `[0,100]` clamp → numerical saturation of a Cox-style equation. Adopt `score2_hf`'s existing rule as the shared one: **clamp silently below 95%, clamp and warn at or above it.**
+
+**The disclosure trigger is the value, not the presence of a clamp.** An earlier draft of this section keyed the rule to the clamp and listed `smart2` among the clamping calculators; `smart2` has never contained a clamp, and two calculators that do clamp were missing from the list entirely. The concern was never whether a `min`/`max` exists — it is that a saturated Cox-style equation gets reported as a plain measurement. So:
+
+| condition | disclosure |
+| --- | --- |
+| value ≥ 95.0 **and** a clamp bit | `result_clamped`, naming the affected measure keys |
+| value ≥ 95.0 **and** no clamp exists | `saturation_risk`, naming the affected measure keys |
+
+Never both for the same key. The warning names **every** measure at or above the threshold, not just the headline — with ten measures per call, a disclosure covering one and leaving nine unqualified is worse than none, and one warning per distinct reason naming all affected keys is the shape §6.6 and contract invariant 12 already enforce.
 - `grace2` `>90 → 92` → §19.1, disclose as-is pending source check.
 - `reveal2` / `reveal2_lite` negative points → §19.2, source check required before deciding reject versus disclose.
 

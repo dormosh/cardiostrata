@@ -21,6 +21,7 @@
 - Band thresholds are **inclusive lower bounds stated on the measure's declared precision grid** (spec §6.3). `euroscore_ii`'s high band is `at_least=8.01`, not `8.0`; `grace2`'s is `3.01`.
 - `horizon` has **two** checks, never collapsed into one: a field `pattern=` for syntax (`^(in_hospital|lifetime|not_time_indexed|\d+(\.\d+)?(y|m|d))$`), and a `model_validator` rejecting `<n>m` when `n >= 12` (spec §5.3). `12m` is invalid and must be `1y`. There is **no** day-to-month rule — `30d` is the guideline's own phrase and one month is not 30 days.
 - **Disclosure is not optional.** Every case in spec §9.3's catalogue must produce an `Assumption` or a `Warning`, and the contract suite asserts it. A measure declared `NoBandsPublished(reason)` gets its `no_published_risk_categories` warning **from the base**, using the spec §6.6 template plus that reason — a calculator never writes that warning itself, because a declaration that cannot be forgotten is the point.
+- **Saturation disclosure is value-triggered, not clamp-triggered** (spec §9.4): value ≥ 95.0 with a clamp that bit → `result_clamped`; value ≥ 95.0 with no clamp → `saturation_risk`; never both for the same key; the warning names **every** affected measure key, not just the headline. §9.3's catalogue omitted `score2_op` and `score2_diabetes` (both clamp) and wrongly listed `smart2` (which never clamped) — both corrected, so Tasks 19, 21, 23 and 26 must each check both branches.
 - `interpretation` may contain **no generator-composed numeral that is not equal to a field value of that measure** (the base rounds before assembly), and no band slug outside `band_scale`. `label`, `Action.action` and the null-value `reason` are exempt as verbatim echoes — never edit guideline copy to satisfy this check (spec §8.4).
 - Commit at the end of every task. One commit per task.
 - **Migration guard.** `tests/contract/migration.py` holds `MIGRATED_IDS: list[str]` and `SAMPLE_INPUTS: dict[str, list[dict]]`. The contract suite parametrizes over them. From Task 5 onward the full suite is **not** green. The red baseline is **35 collection errors** — 33 calculator test modules plus `test_registry.py` and `test_server.py` cannot import while their calculators still implement the deleted surface. Collection *aborts* the run, so **every gate command in every task must be** `python -m pytest tests/ -q --continue-on-collection-errors`; without the flag a task sees `Interrupted: 35 errors during collection` and no counts at all. Each migration task's gate is: its own test file goes green, `MIGRATED_IDS` and `SAMPLE_INPUTS` gain its entry, and the error count drops by exactly one. Task 30's gate is zero errors.
@@ -416,7 +417,7 @@ Same cycle as **Standard Migration Steps**. Each task below lists only what diff
 
 **Files:** `euroscore_ii.py`, `framingham_hard_chd.py`, `qrisk3.py` and their tests.
 **Measures:** `in_hospital_mortality_pct` (`horizon="in_hospital"`, ladder `[4.0, 8.01]`) · `hard_chd_risk_10y` (`10y`, `[10.0, 20.0]`) · `cvd_risk_10y` (`10y`, `[5.0, 10.0]`).
-**Specifics:** `euroscore_ii` is the grid-boundary reference — write the `8.0 → moderate` / `8.01 → high` test first. `framingham_hard_chd` and `qrisk3` emit `result_clamped` only at or above 95% per spec §9.4. `framingham_hard_chd`, `qrisk3` and `euroscore_ii`'s definition nodes are filled by the §16 procedure; where none exists, `episode: null` plus `primary_publication` and a `no_esc_anchor` warning.
+**Specifics:** `euroscore_ii` is the grid-boundary reference — write the `8.0 → moderate` / `8.01 → high` test first. `framingham_hard_chd` and `qrisk3` clamp, so they emit `result_clamped` at or above 95% per spec §9.4 — and must also check the `saturation_risk` branch for any measure reaching 95% where the clamp did not bite. `framingham_hard_chd`, `qrisk3` and `euroscore_ii`'s definition nodes are filled by the §16 procedure; where none exists, `episode: null` plus `primary_publication` and a `no_esc_anchor` warning.
 
 ### Task 22: ICD-action cardiomyopathy scores
 
@@ -448,7 +449,7 @@ Same cycle as **Standard Migration Steps**. Each task below lists only what diff
 
 **Files:** `smart.py`, `tests/test_smart.py`
 **Measure:** `ascvd_risk_10y`, `NO_BANDS_PUBLISHED`.
-**Specifics:** clamp rule per spec §9.4 — silent below 95%, `result_clamped` at or above.
+**Specifics:** clamp rule per spec §9.4 — silent below 95%, `result_clamped` at or above, naming every affected measure key. Check the `saturation_risk` branch too for any measure reaching 95% where the clamp did not bite.
 
 ---
 
