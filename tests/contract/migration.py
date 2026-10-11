@@ -29,6 +29,7 @@ MIGRATED_IDS: list[str] = [
     "life_hf",
     "score2_hf",
     "smart2_hf",
+    "life_preserved",
 ]
 
 SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
@@ -341,6 +342,50 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "atrial_fibrillation": True, "diabetes": False,
             "current_smoking": False, "systolic_bp": 150, "bmi": 30,
             "egfr": 70, "non_hdl_c": 2.0, "region": "europe_low",
+        },
+    ],
+    "life_preserved": [
+        # The Supplementary Methods worked lifetable patient, the input
+        # `tests/test_life_preserved.py::TestPublishedLifetable::
+        # test_calculator_end_to_end_for_the_published_patient` pins to 18.19 /
+        # 56.8 / 66.2 / 4.26 / 80.4. Exercises the 14-measure default set, the
+        # single standing warning naming the 11 unbanded risk keys, the three
+        # NOT_APPLICABLE keys named nowhere, and `treatment_hazard_ratio` at its
+        # untreated 1.0.
+        {
+            "age": 75, "sex": "female", "lvef": 60, "diabetes": False,
+            "current_smoking": False, "hf_hospitalization": "prior",
+            "copd": False, "atrial_fibrillation": True,
+            "ischemic_heart_disease": False, "nyha_class": "ii",
+            "ntprobnp": 2120, "bmi": 30, "heart_rate": 75,
+            "hemoglobin_mmol_l": 7.8, "egfr": 55, "years": 2,
+        },
+        # The null-triggering sample (migration-guard rule for `life_preserved`):
+        # Figure 3's woman at age 81, which
+        # `test_risk_10y_measure_is_null_above_age_80` pins with a null
+        # `hf_hosp_or_cv_death_risk_10y` while the selected 2-year headline stays
+        # numeric, plus the `value_not_available` warning.
+        {
+            "age": 81, "sex": "female", "lvef": 60, "diabetes": False,
+            "current_smoking": False, "hf_hospitalization": "prior",
+            "copd": False, "atrial_fibrillation": True,
+            "ischemic_heart_disease": False, "nyha_class": "iii",
+            "ntprobnp": 2120, "bmi": 26, "heart_rate": 75,
+            "hemoglobin_mmol_l": 7.8, "egfr": 35, "years": 2,
+        },
+        # Figure 3's woman on an SGLT2 inhibitor at the 10-year horizon, the case
+        # `test_woman_on_sglt2i_ten_year_risk` pins to 56.18 / 62.4 / HR 0.81: a
+        # supplied selector (no `defaulted_selector` record), the `years=10`
+        # shape of the horizon-keyed pair, and the `regimen_adjustment_applied`
+        # and `counterfactual_method` warnings.
+        {
+            "age": 75, "sex": "female", "lvef": 60, "diabetes": False,
+            "current_smoking": False, "hf_hospitalization": "prior",
+            "copd": False, "atrial_fibrillation": True,
+            "ischemic_heart_disease": False, "nyha_class": "iii",
+            "ntprobnp": 2120, "bmi": 26, "heart_rate": 75,
+            "hemoglobin_mmol_l": 7.8, "egfr": 35, "years": 10,
+            "therapies": ["sglt2_inhibitor"],
         },
     ],
 }

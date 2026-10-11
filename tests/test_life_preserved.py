@@ -1,4 +1,4 @@
-"""Tests for the LIFE-Preserved HFpEF risk calculator.
+"""Tests for the LIFE-Preserved HFpEF risk calculator (migrated to the result envelope).
 
 Verification strategy: every golden number in this file is transcribed from the
 primary publication (Reitsma et al., Eur Heart J 2026;47:4773-4788 — PMID
@@ -23,6 +23,26 @@ The baseline survival tables are additionally cross-checked against an
 independent third-party transcription (MediPrisma/mediprisma-app, commit
 ccfcf50), which carries the same 800 numbers; see
 `docs/plans/life-preserved-risk.md` Sec 0.1.
+
+Migration notes (plan 2026-10-10, Task 14). Every expected number carries over
+verbatim from the pre-envelope assertions (design §17.1): `result.score` at
+`years=Y` becomes `assert_value(result, "hf_hosp_or_cv_death_risk_Yy", ...)`,
+`risk_10y_pct` / `lifetime_risk_pct` become the 10-year and lifetime measures,
+`competing_non_cv_death_pct` becomes `competing_non_cv_death_<years>`, and
+`hf_hosp_free_life_expectancy_years` becomes `hf_hosp_free_life_expectancy`.
+Assertions that compared against a published bar keep their `pytest.approx`
+tolerance verbatim, read through `get_measure(...).value`.
+
+Two shape changes, both ruled for this task:
+
+- The risk family is expanded to every horizon the lifetable yields (1-10 years
+  plus lifetime), not the three the old result model had fields for, because
+  `years` selects the headline rather than filtering data (design §5.2).
+- `treatment_hazard_ratio` is now always present and is 1.0 when no therapy was
+  selected. The old payload said `null` for a factor the module had in fact
+  computed and applied as 1.0, and `life_hf` has always reported its net hazard
+  ratio; the number itself was never in dispute, since the same test pinned
+  `_treatment_hazard_ratio(...) == 1.0`.
 """
 
 import math
@@ -38,7 +58,6 @@ from cardioriskmcp.calculators.life_preserved import (
     HfHospitalizationStatus,
     LifePreservedCalculator,
     LifePreservedInput,
-    LifePreservedResult,
     LifePreservedTherapy,
     NyhaClass,
     _BASELINE_3M_SURVIVAL_HF_CV_DEATH,
@@ -49,16 +68,24 @@ from cardioriskmcp.calculators.life_preserved import (
     _HF_CV_DEATH_COEFFICIENTS_MALE,
     _NON_CV_DEATH_COEFFICIENTS_FEMALE,
     _NON_CV_DEATH_COEFFICIENTS_MALE,
+    _NO_BANDS_REASON,
     _QUARTER_AGES,
     _SEX_CENTERING_HF_CV_DEATH,
     _SEX_CENTERING_NON_CV_DEATH,
     _THERAPY_HAZARD_RATIOS,
     _centered_terms,
+    _lifetable_null_reason,
     _linear_predictors,
     _run_lifetable,
     _treatment_hazard_ratio,
 )
-from cardioriskmcp.core.base import CalculatorResult
+from tests.helpers.envelope import (
+    assert_headline,
+    assert_no_band,
+    assert_value,
+    assert_warning,
+    get_measure,
+)
 
 
 # ── Reference profiles ───────────────────────────────────────────────────────
@@ -152,6 +179,18 @@ def _lp(**overrides) -> tuple[float, float]:
     """(LP primary, LP competing) for one interval at the reference age."""
     p = _validated(**overrides)
     return _linear_predictors(p, _centered_terms(p), float(p.age), False, 0.0)
+
+
+def _risk(result, years: int) -> float | None:
+    """The N-year risk measure's value, for the `approx` comparisons the
+    published Figure 3 bars need (a bar is read off a chart, so the published
+    tolerance is not the envelope's 2 dp grid)."""
+    return get_measure(result, f"hf_hosp_or_cv_death_risk_{years}y").value
+
+
+def _messages(result, code: str) -> list[str]:
+    """Every message emitted under `code`; fails if the code is absent."""
+    return [warning.message for warning in assert_warning(result, code)]
 
 
 # ── Golden test 1: the published lifetable ───────────────────────────────────
@@ -252,12 +291,15 @@ class TestPublishedLifetable:
     def test_calculator_end_to_end_for_the_published_patient(self):
         calc = LifePreservedCalculator()
         result = calc.calculate({**PUBLISHED_PATIENT, "years": 2})
-        assert result.score == 18.19
-        assert result.risk_10y_pct == 56.8
-        assert result.lifetime_risk_pct == 66.2
-        assert result.competing_non_cv_death_pct == 4.26
-        assert result.hf_hosp_free_life_expectancy_years == 80.4
-        assert result.treatment_hazard_ratio is None
+        assert_value(result, "hf_hosp_or_cv_death_risk_2y", 18.19)
+        assert_value(result, "hf_hosp_or_cv_death_risk_10y", 56.8)
+        assert_value(result, "hf_hosp_or_cv_death_risk_lifetime", 66.2)
+        assert_value(result, "competing_non_cv_death_2y", 4.26)
+        assert_value(result, "hf_hosp_free_life_expectancy", 80.4)
+        # The applied factor is 1.0, not null: no therapy was selected, and the
+        # module computed and applied 1.0 (see the migration notes above).
+        assert_value(result, "treatment_hazard_ratio", 1.0)
+        assert_headline(result, "hf_hosp_or_cv_death_risk_2y")
 
 
 # ── Golden test 2: the two Figure 3 example patients ─────────────────────────
@@ -276,7 +318,7 @@ class TestFigure3Examples:
         params = {**profile, "years": years}
         if therapies:
             params["therapies"] = therapies
-        return self.calc.calculate(params).score
+        return _risk(self.calc.calculate(params), years)
 
     # 75-year-old woman: 2y 20.1 + 4.1, 10y 56.2 + 6.8, lifetime 62.4 + 6.1
     def test_woman_untreated_two_year_risk(self):
@@ -287,7 +329,9 @@ class TestFigure3Examples:
 
     def test_woman_untreated_lifetime_risk(self):
         result = self.calc.calculate({**FIGURE3_WOMAN, "years": 10})
-        assert result.lifetime_risk_pct == pytest.approx(68.5, abs=0.06)
+        assert get_measure(result, "hf_hosp_or_cv_death_risk_lifetime").value == (
+            pytest.approx(68.5, abs=0.06)
+        )
 
     def test_woman_on_sglt2i_two_year_risk(self):
         assert self._risk(FIGURE3_WOMAN, 2, ["sglt2_inhibitor"]) == pytest.approx(20.1, abs=0.06)
@@ -299,7 +343,9 @@ class TestFigure3Examples:
         result = self.calc.calculate(
             {**FIGURE3_WOMAN, "years": 10, "therapies": ["sglt2_inhibitor"]}
         )
-        assert result.lifetime_risk_pct == pytest.approx(62.4, abs=0.06)
+        assert get_measure(result, "hf_hosp_or_cv_death_risk_lifetime").value == (
+            pytest.approx(62.4, abs=0.06)
+        )
 
     @pytest.mark.parametrize(
         "years, untreated, treated, reduction",
@@ -319,8 +365,8 @@ class TestFigure3Examples:
             {**FIGURE3_WOMAN, "years": 10, "therapies": ["sglt2_inhibitor"]}
         )
         gain = (
-            after.hf_hosp_free_life_expectancy_years
-            - before.hf_hosp_free_life_expectancy_years
+            get_measure(after, "hf_hosp_free_life_expectancy").value
+            - get_measure(before, "hf_hosp_free_life_expectancy").value
         )
         assert gain == pytest.approx(0.6, abs=0.05)
 
@@ -333,7 +379,9 @@ class TestFigure3Examples:
 
     def test_man_untreated_lifetime_risk(self):
         result = self.calc.calculate({**FIGURE3_MAN, "years": 10})
-        assert result.lifetime_risk_pct == pytest.approx(60.9, abs=0.06)
+        assert get_measure(result, "hf_hosp_or_cv_death_risk_lifetime").value == (
+            pytest.approx(60.9, abs=0.06)
+        )
 
     def test_man_on_sglt2i_two_year_risk(self):
         assert self._risk(FIGURE3_MAN, 2, ["sglt2_inhibitor"]) == pytest.approx(10.1, abs=0.06)
@@ -345,7 +393,9 @@ class TestFigure3Examples:
         result = self.calc.calculate(
             {**FIGURE3_MAN, "years": 10, "therapies": ["sglt2_inhibitor"]}
         )
-        assert result.lifetime_risk_pct == pytest.approx(53.8, abs=0.06)
+        assert get_measure(result, "hf_hosp_or_cv_death_risk_lifetime").value == (
+            pytest.approx(53.8, abs=0.06)
+        )
 
     @pytest.mark.parametrize(
         "years, untreated, treated, reduction",
@@ -365,15 +415,17 @@ class TestFigure3Examples:
             {**FIGURE3_MAN, "years": 10, "therapies": ["sglt2_inhibitor"]}
         )
         gain = (
-            after.hf_hosp_free_life_expectancy_years
-            - before.hf_hosp_free_life_expectancy_years
+            get_measure(after, "hf_hosp_free_life_expectancy").value
+            - get_measure(before, "hf_hosp_free_life_expectancy").value
         )
         assert gain == pytest.approx(1.7, abs=0.05)
 
     def test_man_lifetime_risks_stay_below_one(self):
         result = self.calc.calculate({**FIGURE3_MAN, "years": 10})
-        assert result.lifetime_risk_pct == pytest.approx(60.91, abs=0.01)
-        assert result.lifetime_risk_pct + result.competing_non_cv_death_pct < 100.0
+        lifetime = get_measure(result, "hf_hosp_or_cv_death_risk_lifetime").value
+        competing = get_measure(result, "competing_non_cv_death_10y").value
+        assert lifetime == pytest.approx(60.91, abs=0.01)
+        assert lifetime + competing < 100.0
 
 
 # ── Golden test 3: Table 2 hazard ratios ─────────────────────────────────────
@@ -815,14 +867,18 @@ class TestTimeVaryingTerms:
 
     def test_recent_hospitalization_raises_short_horizon_risk_most(self):
         calc = LifePreservedCalculator()
-        base = calc.calculate({**FIGURE3_WOMAN, "years": 2}).score
-        recent = calc.calculate({**FIGURE3_WOMAN, "years": 2, "hf_hospitalization": "recent"}).score
+        base = _risk(calc.calculate({**FIGURE3_WOMAN, "years": 2}), 2)
+        recent = _risk(
+            calc.calculate({**FIGURE3_WOMAN, "years": 2, "hf_hospitalization": "recent"}), 2
+        )
         assert recent - base == pytest.approx(10.39, abs=0.02)
 
     def test_recent_hospitalization_effect_fades_over_a_long_horizon(self):
         calc = LifePreservedCalculator()
-        base = calc.calculate({**FIGURE3_WOMAN, "years": 10}).score
-        recent = calc.calculate({**FIGURE3_WOMAN, "years": 10, "hf_hospitalization": "recent"}).score
+        base = _risk(calc.calculate({**FIGURE3_WOMAN, "years": 10}), 10)
+        recent = _risk(
+            calc.calculate({**FIGURE3_WOMAN, "years": 10, "hf_hospitalization": "recent"}), 10
+        )
         assert recent - base < 5.0
 
     def test_diabetes_interaction_uses_the_interval_age(self):
@@ -895,18 +951,23 @@ class TestHorizonsAndMonotonicity:
 
     @pytest.mark.parametrize("years", [2, 3, 4, 5, 6, 7, 8, 9, 10])
     def test_risk_is_non_decreasing_in_horizon(self, years):
-        shorter = self.calc.calculate({**FIGURE3_MAN, "years": years - 1}).score
-        longer = self.calc.calculate({**FIGURE3_MAN, "years": years}).score
+        shorter = _risk(self.calc.calculate({**FIGURE3_MAN, "years": years - 1}), years - 1)
+        longer = _risk(self.calc.calculate({**FIGURE3_MAN, "years": years}), years)
         assert longer >= shorter
 
     def test_lifetime_risk_is_at_least_any_horizon(self):
         result = self.calc.calculate({**FIGURE3_WOMAN, "years": 5})
-        assert result.lifetime_risk_pct >= result.score
+        assert get_measure(result, "hf_hosp_or_cv_death_risk_lifetime").value >= (
+            _risk(result, 5)
+        )
 
     def test_one_year_risk_available_at_age_89(self):
         result = self.calc.calculate(_params(age=89, years=1))
-        assert result.score == pytest.approx(9.36, abs=0.01)
-        assert result.lifetime_risk_pct == result.score
+        assert _risk(result, 1) == pytest.approx(9.36, abs=0.01)
+        assert (
+            get_measure(result, "hf_hosp_or_cv_death_risk_lifetime").value
+            == _risk(result, 1)
+        )
 
     def test_two_year_horizon_at_age_89_rejected(self):
         with pytest.raises(ValueError, match="age ceiling of 90"):
@@ -916,24 +977,60 @@ class TestHorizonsAndMonotonicity:
         with pytest.raises(ValueError, match="at most 9 years"):
             self.calc.calculate(_params(age=81, years=10))
 
-    def test_score_equals_risk_10y_pct_when_the_horizon_is_ten_years(self):
+    def test_headline_equals_the_ten_year_measure_when_the_horizon_is_ten_years(self):
         result = self.calc.calculate({**FIGURE3_WOMAN, "years": 10})
-        assert result.score == result.risk_10y_pct
+        assert_headline(result, "hf_hosp_or_cv_death_risk_10y")
+        assert _risk(result, 10) == get_measure(result, "hf_hosp_or_cv_death_risk_10y").value
 
-    def test_risk_10y_pct_is_none_above_age_80(self):
+    def test_risk_10y_measure_is_null_above_age_80(self):
         result = self.calc.calculate({**FIGURE3_WOMAN, "age": 81, "years": 2})
-        assert result.risk_10y_pct is None
-        assert any("No 10-year estimate" in w for w in result.warnings)
+        assert_value(result, "hf_hosp_or_cv_death_risk_10y", None)
+        assert any(
+            "No 10-year estimate" in message
+            for message in _messages(result, "value_not_available")
+        )
 
-    def test_risk_10y_pct_is_present_at_age_80(self):
+    def test_risk_10y_measure_is_present_at_age_80(self):
         result = self.calc.calculate({**FIGURE3_WOMAN, "age": 80, "years": 2})
-        assert result.risk_10y_pct is not None
+        assert get_measure(result, "hf_hosp_or_cv_death_risk_10y").value is not None
+
+    def test_a_null_horizon_states_its_reason_and_keeps_its_headline(self):
+        """Design §5.4 / §8.2: a horizon past the table is null, not absent.
+
+        Age 85 with the default 2-year selector: the selected horizon is inside
+        the lifetable, so the headline stays numeric while the 6- to 10-year
+        measures have no table left to read. No other measure is promoted into
+        the headline slot, and a null headline is unreachable here because the
+        `age + years <= 90` guard keeps the selected horizon inside Table S7.
+        """
+        result = self.calc.calculate(_params(age=85, years=2))
+        assert_headline(result, "hf_hosp_or_cv_death_risk_2y")
+        # 14.25 is the pre-migration `score` for this input, confirmed against
+        # HEAD's module by the band-delta sweep in the commit body.
+        assert_value(result, "hf_hosp_or_cv_death_risk_2y", 14.25)
+        for years in (6, 7, 8, 9, 10):
+            measure = get_measure(result, f"hf_hosp_or_cv_death_risk_{years}y")
+            assert measure.value is None
+            assert measure.band is None
+            assert measure.band_scale is None
+            assert measure.band_thresholds is None
+            assert measure.interpretation == (
+                f"{measure.label}: not available — "
+                f"{_lifetable_null_reason(years)}."
+            )
+        for years in (1, 2, 3, 4, 5):
+            assert get_measure(result, f"hf_hosp_or_cv_death_risk_{years}y").value is not None
+        # The lifetime run always ends at 90, so it is never null.
+        assert get_measure(result, "hf_hosp_or_cv_death_risk_lifetime").value is not None
 
     def test_default_horizon_is_two_years(self):
         model = self.calc.get_input_model()
         assert model.model_fields["years"].default == 2
         result = self.calc.calculate(FIGURE3_WOMAN)
-        assert result.score == self.calc.calculate({**FIGURE3_WOMAN, "years": 2}).score
+        assert result.headline == "hf_hosp_or_cv_death_risk_2y"
+        assert _risk(result, 2) == _risk(
+            self.calc.calculate({**FIGURE3_WOMAN, "years": 2}), 2
+        )
 
     @pytest.mark.parametrize("years", [0, 11])
     def test_years_outside_one_to_ten_rejected(self, years):
@@ -943,12 +1040,35 @@ class TestHorizonsAndMonotonicity:
     def test_every_eligible_age_has_a_one_year_prediction(self):
         for age in range(MIN_AGE, MAX_AGE):
             result = self.calc.calculate(_params(age=age, years=1))
-            assert 0.0 < result.score < 100.0
+            assert 0.0 < _risk(result, 1) < 100.0
 
     def test_risk_increases_with_age_at_a_fixed_horizon(self):
-        risks = [self.calc.calculate(_params(age=age, years=1)).score for age in (50, 60, 70, 80)]
+        risks = [
+            _risk(self.calc.calculate(_params(age=age, years=1)), 1)
+            for age in (50, 60, 70, 80)
+        ]
         assert risks == sorted(risks)
         assert risks[0] < risks[-1]
+
+    def test_every_horizon_the_lifetable_yields_is_a_measure_on_every_call(self):
+        """Design §5.2: the `years` selector does not filter data.
+
+        One call at `years=2` carries all ten yearly horizons and the lifetime
+        run, and they are the same numbers the same patient produces at each of
+        those selectors — the selector moves the headline pointer and renames
+        the competing-death key, nothing else.
+        """
+        result = self.calc.calculate({**FIGURE3_WOMAN, "years": 2})
+        for years in range(1, 11):
+            assert _risk(result, years) == _risk(
+                self.calc.calculate({**FIGURE3_WOMAN, "years": years}), years
+            )
+        assert get_measure(result, "hf_hosp_or_cv_death_risk_lifetime").value == (
+            get_measure(
+                self.calc.calculate({**FIGURE3_WOMAN, "years": 10}),
+                "hf_hosp_or_cv_death_risk_lifetime",
+            ).value
+        )
 
 
 # ── Treatment hazard ratios ──────────────────────────────────────────────────
@@ -972,18 +1092,22 @@ class TestTreatmentHazardRatios:
 
     def test_no_therapies_means_no_adjustment(self):
         assert _treatment_hazard_ratio(_validated()) == 1.0
-        result = self.calc.calculate(_params())
-        assert result.treatment_hazard_ratio is None
+        # The measure reports what was applied: 1.0, not null (see the module's
+        # `TREATMENT_HAZARD_RATIO` declaration and design §5.4).
+        assert_value(self.calc.calculate(_params()), "treatment_hazard_ratio", 1.0)
 
     def test_combinations_multiply_their_hazard_ratios(self):
         p = _validated(therapies=["sglt2_inhibitor", "finerenone"])
         assert _treatment_hazard_ratio(p) == pytest.approx(0.81 * 0.84, abs=1e-12)
 
     def test_a_single_therapy_lowers_the_primary_risk(self):
-        untreated = self.calc.calculate({**FIGURE3_WOMAN, "years": 2}).score
-        treated = self.calc.calculate(
-            {**FIGURE3_WOMAN, "years": 2, "therapies": ["sglt2_inhibitor"]}
-        ).score
+        untreated = _risk(self.calc.calculate({**FIGURE3_WOMAN, "years": 2}), 2)
+        treated = _risk(
+            self.calc.calculate(
+                {**FIGURE3_WOMAN, "years": 2, "therapies": ["sglt2_inhibitor"]}
+            ),
+            2,
+        )
         assert treated < untreated
 
     def test_the_competing_lp_is_untouched_by_treatment(self):
@@ -1000,8 +1124,8 @@ class TestTreatmentHazardRatios:
         after = self.calc.calculate(
             {**FIGURE3_MAN, "years": 10, "therapies": ["sglt2_inhibitor"]}
         )
-        assert after.hf_hosp_free_life_expectancy_years > (
-            before.hf_hosp_free_life_expectancy_years
+        assert get_measure(after, "hf_hosp_free_life_expectancy").value > (
+            get_measure(before, "hf_hosp_free_life_expectancy").value
         )
 
     @pytest.mark.parametrize(
@@ -1009,11 +1133,11 @@ class TestTreatmentHazardRatios:
     )
     def test_therapy_aliases(self, alias):
         result = self.calc.calculate(_params(therapies=[alias]))
-        assert result.treatment_hazard_ratio == 0.81
+        assert_value(result, "treatment_hazard_ratio", 0.81)
 
     def test_therapy_as_a_bare_string_is_accepted(self):
         result = self.calc.calculate(_params(therapies="finerenone"))
-        assert result.treatment_hazard_ratio == 0.84
+        assert_value(result, "treatment_hazard_ratio", 0.84)
 
     def test_unknown_therapy_rejected(self):
         with pytest.raises(ValidationError):
@@ -1023,21 +1147,40 @@ class TestTreatmentHazardRatios:
         result = self.calc.calculate(
             {**FIGURE3_WOMAN, "therapies": ["sglt2_inhibitor", "finerenone"]}
         )
-        assert any("ON-TREATMENT" in w and "0.68" in w for w in result.warnings)
+        messages = _messages(result, "regimen_adjustment_applied")
+        assert any("ON-TREATMENT" in message and "0.68" in message for message in messages)
+        assert_value(result, "treatment_hazard_ratio", 0.6804)
 
     @pytest.mark.parametrize("therapy", ["semaglutide", "tirzepatide"])
     def test_incretin_below_bmi_27_warns(self, therapy):
         result = self.calc.calculate(_params(therapies=[therapy], bmi=25))
-        assert any("BMI above 27" in w for w in result.warnings)
+        assert any(
+            "BMI above 27" in message
+            for message in _messages(result, "therapy_evidence_gap")
+        )
 
     @pytest.mark.parametrize("therapy", ["semaglutide", "tirzepatide"])
     def test_incretin_above_bmi_27_does_not_warn(self, therapy):
         result = self.calc.calculate(_params(therapies=[therapy], bmi=32))
-        assert not any("BMI above 27" in w for w in result.warnings)
+        assert not any(
+            "BMI above 27" in warning.message for warning in result.warnings
+        )
 
     def test_table_s5_evidence_warning_always_accompanies_therapies(self):
         result = self.calc.calculate(_params(therapies=["sglt2_inhibitor"]))
-        assert any("illustrative" in w for w in result.warnings)
+        assert any(
+            "illustrative" in message
+            for message in _messages(result, "counterfactual_method")
+        )
+
+    def test_no_therapies_emits_no_treatment_warnings(self):
+        result = self.calc.calculate(_params())
+        codes = {warning.code for warning in result.warnings}
+        assert {
+            "regimen_adjustment_applied",
+            "counterfactual_method",
+            "therapy_evidence_gap",
+        }.isdisjoint(codes)
 
 
 # ── Input model ──────────────────────────────────────────────────────────────
@@ -1140,6 +1283,11 @@ class TestInputModel:
         assert "hemoglobin_mmol_l" in schema["properties"]
         assert "0.6206" in schema["properties"]["hemoglobin_mmol_l"]["description"]
 
+    def test_the_horizon_guard_names_the_measure_that_replaces_it(self):
+        """The error message points at a measure key, not a deleted result field."""
+        with pytest.raises(ValueError, match="hf_hosp_or_cv_death_risk_lifetime"):
+            LifePreservedInput.model_validate(_params(age=89, years=2))
+
 
 # ── Metadata ─────────────────────────────────────────────────────────────────
 
@@ -1167,9 +1315,29 @@ class TestCalculatorMetadata:
     def test_description_distinguishes_it_from_the_incident_hf_models(self, calc):
         assert "score2_hf" in calc.description and "smart2_hf" in calc.description
 
-    def test_risk_level_is_not_available(self, calc):
+    def test_guideline_anchor(self, calc):
+        assert calc.guideline.episode == "ehag100"
+        assert calc.guideline.bands is None
+        assert "PMID 41810940" in calc.guideline.primary_publication
+
+    def test_risk_measures_carry_no_band_and_the_base_warns(self, calc):
+        """The deleted `_get_risk_level` returned "Not available"; the declaration
+        plus the base's standing warning replace it (design §6.1, §6.6)."""
         result = calc.calculate({**FIGURE3_WOMAN, "years": 2})
-        assert result.risk_level == "Not available"
+        for years in range(1, 11):
+            assert_no_band(result, f"hf_hosp_or_cv_death_risk_{years}y")
+        assert_no_band(result, "hf_hosp_or_cv_death_risk_lifetime")
+        warnings = assert_warning(result, "no_published_risk_categories")
+        assert len(warnings) == 1
+        message = warnings[0].message
+        assert _NO_BANDS_REASON in message
+        for years in range(1, 11):
+            assert f"hf_hosp_or_cv_death_risk_{years}y" in message
+        assert "hf_hosp_or_cv_death_risk_lifetime" in message
+        # The three NOT_APPLICABLE keys are named nowhere.
+        assert "competing_non_cv_death_2y" not in message
+        assert "hf_hosp_free_life_expectancy" not in message
+        assert "treatment_hazard_ratio" not in message
 
     def test_schema_required_fields_exclude_optionals(self, calc):
         required = set(calc.get_input_schema()["required"])
@@ -1186,34 +1354,53 @@ class TestSaturationAndWarnings:
 
     def test_standing_warnings_are_always_present(self):
         result = self.calc.calculate(_params())
-        assert any("No regional recalibration" in w for w in result.warnings)
-        assert any("Do not sum" in w for w in result.warnings)
+        assert any(
+            "No regional recalibration" in message
+            for message in _messages(result, "external_validation_gap")
+        )
+        assert any(
+            "Do not sum" in message
+            for message in _messages(result, "do_not_sum_with_score2_cvd")
+        )
 
     def test_no_local_recalibration_warning_names_the_overestimating_cohorts(self):
         result = self.calc.calculate(_params())
-        warning = next(w for w in result.warnings if "No regional recalibration" in w)
+        warning = next(
+            message
+            for message in _messages(result, "external_validation_gap")
+            if "No regional recalibration" in message
+        )
         assert "EMPEROR-Preserved" in warning and "1.55" in warning
 
     def test_low_egfr_warns(self):
         result = self.calc.calculate(_params(egfr=25))
-        assert any("eGFR below 30" in w for w in result.warnings)
+        assert any(
+            "eGFR below 30" in message
+            for message in _messages(result, "extrapolated_predictor")
+        )
 
     def test_egfr_at_30_does_not_warn(self):
         result = self.calc.calculate(_params(egfr=30))
-        assert not any("eGFR below 30" in w for w in result.warnings)
+        assert not any("eGFR below 30" in warning.message for warning in result.warnings)
 
     def test_suspicious_haemoglobin_unit_warns(self):
         result = self.calc.calculate(_params(hemoglobin_mmol_l=12.0))
-        assert any("not g/dL" in w for w in result.warnings)
+        assert any(
+            "not g/dL" in message
+            for message in _messages(result, "extrapolated_predictor")
+        )
 
     def test_normal_haemoglobin_does_not_warn(self):
         result = self.calc.calculate(_params(hemoglobin_mmol_l=8.0))
-        assert not any("not g/dL" in w for w in result.warnings)
+        assert not any("not g/dL" in warning.message for warning in result.warnings)
 
     def test_censored_life_expectancy_at_89_warns(self):
         result = self.calc.calculate(_params(age=89, years=1))
-        assert result.hf_hosp_free_life_expectancy_years == 90.0
-        assert any("age ceiling (90.0)" in w for w in result.warnings)
+        assert_value(result, "hf_hosp_free_life_expectancy", 90.0)
+        assert any(
+            "age ceiling (90.0)" in message
+            for message in _messages(result, "median_age_censored")
+        )
 
     def test_extreme_risk_saturates_instead_of_failing(self):
         result = self.calc.calculate(
@@ -1224,9 +1411,11 @@ class TestSaturationAndWarnings:
                 bmi=40, heart_rate=95, hemoglobin_mmol_l=6.5, egfr=25, years=1,
             )
         )
-        assert result.score == pytest.approx(74.87, abs=0.01)
-        assert result.lifetime_risk_pct == pytest.approx(76.36, abs=0.01)
-        assert result.lifetime_risk_pct < 100.0
+        assert _risk(result, 1) == pytest.approx(74.87, abs=0.01)
+        assert get_measure(result, "hf_hosp_or_cv_death_risk_lifetime").value == (
+            pytest.approx(76.36, abs=0.01)
+        )
+        assert get_measure(result, "hf_hosp_or_cv_death_risk_lifetime").value < 100.0
 
     def test_extreme_patient_saturates_without_exceeding_100(self):
         result = self.calc.calculate(
@@ -1237,9 +1426,10 @@ class TestSaturationAndWarnings:
                 bmi=60, heart_rate=200, hemoglobin_mmol_l=3, egfr=15, years=1,
             )
         )
-        assert result.score < 100.0
-        assert result.lifetime_risk_pct < 100.0
-        assert result.lifetime_risk_pct > result.score
+        assert _risk(result, 1) < 100.0
+        lifetime = get_measure(result, "hf_hosp_or_cv_death_risk_lifetime").value
+        assert lifetime < 100.0
+        assert lifetime > _risk(result, 1)
 
     def test_clamp_guard_is_defensive_not_routine(self):
         """Even the most extreme legal patient leaves event-free survival > 0.
@@ -1268,23 +1458,29 @@ class TestSaturationAndWarnings:
                 bmi=60, heart_rate=200, hemoglobin_mmol_l=3, egfr=15, years=1,
             )
         )
-        assert result.score + result.competing_non_cv_death_pct <= 100.0
+        assert _risk(result, 1) + get_measure(
+            result, "competing_non_cv_death_1y"
+        ).value <= 100.0
 
     def test_low_risk_patient_stays_low(self):
         result = self.calc.calculate(
             _params(age=45, ntprobnp=300, bmi=25, heart_rate=70,
                     hemoglobin_mmol_l=9.0, egfr=90, years=2)
         )
-        assert result.score == pytest.approx(3.27, abs=0.01)
-        assert result.lifetime_risk_pct == pytest.approx(26.82, abs=0.01)
+        assert _risk(result, 2) == pytest.approx(3.27, abs=0.01)
+        assert get_measure(result, "hf_hosp_or_cv_death_risk_lifetime").value == (
+            pytest.approx(26.82, abs=0.01)
+        )
 
     def test_competing_risk_can_dominate_lifetime_risk_in_a_young_patient(self):
         result = self.calc.calculate(
             _params(age=45, ntprobnp=300, bmi=25, heart_rate=70,
                     hemoglobin_mmol_l=9.0, egfr=90, years=10)
         )
-        assert result.lifetime_risk_pct == pytest.approx(26.82, abs=0.01)
-        assert result.competing_non_cv_death_pct < result.score
+        assert get_measure(result, "hf_hosp_or_cv_death_risk_lifetime").value == (
+            pytest.approx(26.82, abs=0.01)
+        )
+        assert get_measure(result, "competing_non_cv_death_10y").value < _risk(result, 10)
         table = _run_lifetable(
             _validated(age=45, ntprobnp=300, bmi=25, heart_rate=70,
                        hemoglobin_mmol_l=9.0, egfr=90),
@@ -1293,41 +1489,121 @@ class TestSaturationAndWarnings:
         assert table.non_cv_death_risk > table.hf_cv_death_risk
 
 
-# ── Result contract (ADR-0002) ───────────────────────────────────────────────
+# ── Envelope contract (design §4, §6, §10) ───────────────────────────────────
 
-class TestResultContract:
-    """The result stays a CalculatorResult with a small, stable extras set."""
+class TestEnvelopeContract:
+    """The fourteen measures one call emits, and the fields that describe them."""
 
     calc = LifePreservedCalculator()
 
-    def test_is_a_calculator_result(self):
-        assert isinstance(self.calc.calculate(_params()), CalculatorResult)
-
-    def test_dumped_keys_are_exactly_base_plus_declared_extras(self):
-        keys = set(self.calc.calculate(_params()).model_dump())
-        assert keys == {
-            "score", "score_type", "risk_level",
-            "risk_10y_pct", "lifetime_risk_pct", "competing_non_cv_death_pct",
-            "hf_hosp_free_life_expectancy_years", "treatment_hazard_ratio", "warnings",
-        }
-
-    def test_base_fields_keep_their_meaning(self):
-        result = self.calc.calculate({**FIGURE3_WOMAN, "years": 2})
-        assert isinstance(result.score, float)
-        assert result.score_type == "percentage"
-        assert result.risk_level in (None, "Not available")
-
-    def test_result_is_frozen(self):
+    def test_default_call_emits_fourteen_measures(self):
         result = self.calc.calculate(_params())
-        assert isinstance(result, LifePreservedResult)
-        with pytest.raises(Exception):
-            result.score = 0.0
+        assert {measure.key for measure in result.scores} == {
+            *[f"hf_hosp_or_cv_death_risk_{years}y" for years in range(1, 11)],
+            "hf_hosp_or_cv_death_risk_lifetime",
+            "competing_non_cv_death_2y",
+            "hf_hosp_free_life_expectancy",
+            "treatment_hazard_ratio",
+        }
+        assert result.audit is None
+
+    def test_the_selector_renames_the_competing_death_key_only(self):
+        result = self.calc.calculate(_params(years=5))
+        keys = {measure.key for measure in result.scores}
+        assert "competing_non_cv_death_5y" in keys
+        assert "competing_non_cv_death_2y" not in keys
+        assert_headline(result, "hf_hosp_or_cv_death_risk_5y")
+
+    def test_the_default_years_selector_is_recorded(self):
+        """Design §9.3: `years` defaults to 2, and a default is a record, not a
+        warning (design §5.2 hides nothing)."""
+        result = self.calc.calculate(_params())
+        assert [(a.kind, a.field, a.value) for a in result.assumptions] == [
+            ("defaulted_selector", "years", 2)
+        ]
+        assert not any(
+            warning.code == "defaulted_selector" for warning in result.warnings
+        )
+
+    def test_a_supplied_selector_records_nothing(self):
+        assert self.calc.calculate(_params(years=5)).assumptions == []
+
+    def test_measure_metadata_comes_from_the_declaration(self):
+        result = self.calc.calculate(_params(years=2))
+        for years in range(1, 11):
+            measure = get_measure(result, f"hf_hosp_or_cv_death_risk_{years}y")
+            assert measure.unit == "percent"
+            assert measure.direction == "higher_is_worse"
+            assert measure.horizon == f"{years}y"
+            assert measure.outcome == "hf_hosp_or_cv_death"
+        lifetime = get_measure(result, "hf_hosp_or_cv_death_risk_lifetime")
+        assert lifetime.horizon == "lifetime"
+        competing = get_measure(result, "competing_non_cv_death_2y")
+        assert (competing.unit, competing.horizon, competing.outcome) == (
+            "percent",
+            "2y",
+            "non_cv_death",
+        )
+        expectancy = get_measure(result, "hf_hosp_free_life_expectancy")
+        assert (expectancy.unit, expectancy.direction, expectancy.horizon) == (
+            "years",
+            "higher_is_better",
+            "not_time_indexed",
+        )
+        hazard = get_measure(result, "treatment_hazard_ratio")
+        assert (hazard.unit, hazard.direction, hazard.horizon) == (
+            "ratio",
+            "higher_is_worse",
+            "not_time_indexed",
+        )
+
+    def test_no_measure_declares_a_clinical_action(self):
+        """The guideline text this module quotes assigns no class and no
+        threshold, so design §7 leaves every `actions` null."""
+        result = self.calc.calculate(_params(therapies=["sglt2_inhibitor"]))
+        assert all(measure.actions is None for measure in result.scores)
 
     def test_percentages_are_rounded_to_two_places_and_life_expectancy_to_one(self):
         result = self.calc.calculate({**FIGURE3_MAN, "years": 10})
-        for value in (result.score, result.lifetime_risk_pct,
-                      result.competing_non_cv_death_pct, result.risk_10y_pct):
+        for years in (*range(1, 11),):
+            value = get_measure(result, f"hf_hosp_or_cv_death_risk_{years}y").value
             assert round(value, 2) == value
-        assert round(result.hf_hosp_free_life_expectancy_years, 1) == (
-            result.hf_hosp_free_life_expectancy_years
+        for key in ("hf_hosp_or_cv_death_risk_lifetime", "competing_non_cv_death_10y"):
+            value = get_measure(result, key).value
+            assert round(value, 2) == value
+        assert round(get_measure(result, "hf_hosp_free_life_expectancy").value, 1) == (
+            get_measure(result, "hf_hosp_free_life_expectancy").value
         )
+        assert round(get_measure(result, "treatment_hazard_ratio").value, 4) == (
+            get_measure(result, "treatment_hazard_ratio").value
+        )
+
+    def test_a_hazard_ratio_keeps_four_decimal_places(self):
+        """0.81 * 0.84 = 0.6804: the 4 dp precision is declared per measure, so no
+        module-level rounding survives to truncate it."""
+        result = self.calc.calculate(_params(therapies=["sglt2_inhibitor", "finerenone"]))
+        assert_value(result, "treatment_hazard_ratio", 0.6804)
+
+    def test_risk_measures_carry_the_unbanded_interpretation(self):
+        result = self.calc.calculate({**PUBLISHED_PATIENT, "years": 2})
+        measure = get_measure(result, "hf_hosp_or_cv_death_risk_2y")
+        assert measure.interpretation == (
+            f"{measure.label}: 18.19%. No published risk categories — do not categorise."
+        )
+
+    def test_not_applicable_measures_carry_no_interpretation(self):
+        """Design §8.1: a sentence for the hazard ratio or the median age would
+        restate label and value."""
+        result = self.calc.calculate(_params(therapies=["sglt2_inhibitor"]))
+        for key in (
+            "competing_non_cv_death_2y",
+            "hf_hosp_free_life_expectancy",
+            "treatment_hazard_ratio",
+        ):
+            assert get_measure(result, key).interpretation is None
+
+    def test_no_sentinel_band_strings_survive(self):
+        result = self.calc.calculate(_params(age=85, years=2))
+        dumped = result.model_dump_json()
+        for sentinel in ("Not available", "Not applicable"):
+            assert sentinel not in dumped

@@ -59,6 +59,11 @@ WARNING_CODES: frozenset[str] = frozenset(
         # How the counterfactual (proposed-regimen) measures were produced, and
         # why their hazard ratios are illustrative (LIFE-HF Table S7).
         "counterfactual_method",
+        # A therapy was selected whose supporting trials enrolled a different
+        # patient profile, so its hazard ratio may not transfer to this patient
+        # (LIFE-Preserved: the incretin HRs come from trials that required BMI
+        # above 27). The message names the therapy and the enrolled range.
+        "therapy_evidence_gap",
         # The calculator has no ESC guideline anchor; primary_publication carries the source.
         "no_esc_anchor",
     }

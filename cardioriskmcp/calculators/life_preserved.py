@@ -120,10 +120,15 @@ from pydantic import BeforeValidator, Field, model_validator
 from cardioriskmcp.core.base import (
     BaseCalculator,
     CalculatorInput,
-    CalculatorResult,
-    ScoreType,
+    Computation,
     normalize_sex,
 )
+from cardioriskmcp.core.declaration import (
+    NOT_APPLICABLE,
+    MeasureSpec,
+    NoBandsPublished,
+)
+from cardioriskmcp.core.envelope import Assumption, Guideline, Warning
 
 
 # ── Model constants ──────────────────────────────────────────────────────────
@@ -736,9 +741,11 @@ class LifePreservedInput(CalculatorInput):
         description=(
             "Prediction horizon in whole years (1-10). Default 2: the paper's "
             "primary validation horizon, and the longest horizon available at "
-            "every eligible age. A 10-year horizon requires age <= 80; "
-            "lifetime_risk_pct and risk_10y_pct are returned regardless "
-            "wherever they exist."
+            "every eligible age. A 10-year horizon requires age <= 80. This "
+            "selector only chooses which measure is the headline and which "
+            "horizon the competing-death key names: every yearly horizon and the "
+            "risk to age 90 are returned on every call, the unreachable ones as "
+            "a null value that states why."
         ),
     )
 
@@ -773,8 +780,9 @@ class LifePreservedInput(CalculatorInput):
             raise ValueError(
                 f"Age {self.age} with a {self.years}-year horizon exceeds "
                 f"the model's age ceiling of {MAX_AGE} years. Use a horizon of "
-                f"at most {MAX_AGE - self.age} years, or read lifetime_risk_pct "
-                "from the result for the risk up to age 90."
+                f"at most {MAX_AGE - self.age} years, or read "
+                "hf_hosp_or_cv_death_risk_lifetime from the result for the risk "
+                "up to age 90."
             )
         return self
 
@@ -1039,42 +1047,160 @@ def _run_lifetable(p: LifePreservedInput, ln_treatment_hr: float) -> _Lifetable:
     )
 
 
-# ── Result model ─────────────────────────────────────────────────────────────
+# ── Measure declarations ─────────────────────────────────────────────────────
 
-class LifePreservedResult(CalculatorResult):
-    """Result of the LIFE-Preserved risk calculation.
+# The reason the base writes into the design §6.6 standing warning. All eleven
+# risk measures share it, so the base emits ONE warning naming all eleven keys
+# rather than eleven saying the same thing. The wording is the prose this module
+# has always carried in its deleted band function: "No risk categories are
+# defined for LIFE-Preserved. Neither the publication nor the 2026 ESC HF / CKD
+# guidelines define cut-offs."
+_NO_BANDS_REASON = (
+    "neither the LIFE-Preserved publication nor the 2026 ESC HF / CKD "
+    "guidelines define cut-offs"
+)
 
-    Extends the shared CalculatorResult with the quantities a single `years`
-    selection cannot express: the lifetime risk (to age 90), the 10-year risk
-    the paper reports alongside the 2-year one, and HF hospitalization-free
-    life expectancy (not a percentage at all), plus the competing outcome the
-    lifetable exists to adjust for and the treatment factor applied.
+# The published yearly horizons of the risk family (design §5.2, Appendix A as
+# ruled for Task 14). `years` is bounded 1-10 by the input model and the 3-month
+# lifetable yields `risk_at_year` for every one of them at no extra cost, which
+# is the same reasoning that expanded `life_hf` and `smart2`: the selector moves
+# the headline pointer, it does not filter data.
+_HORIZONS = tuple(range(1, MAX_HORIZON_YEARS + 1))
+
+
+def _lifetable_null_reason(years: int) -> str:
+    """Why an N-year risk measure can be null — declared per measure (§5.4).
+
+    The input model keeps the SELECTED horizon inside the lifetable, but every
+    published horizon is returned on every call, so an 81-year-old's 10-year
+    measure has no table left to read. `1y` is never null: the input model caps
+    age at 89 and Table S7 runs to 89.75, so one year is always available.
     """
+    return (
+        f"the patient's age plus {years} years exceeds the model's lifetable "
+        "ceiling of age 90"
+    )
 
-    """Risk of HF hospitalization or CV death at 10 years, in percent.
 
-    None when age + 10 exceeds the model's age ceiling of 90.
+def _risk_family() -> tuple[MeasureSpec, ...]:
+    """The eleven risk measures: every yearly horizon and the run to age 90.
+
+    All of them are fixed keys, declared once, because none of them depends on
+    the call — unlike the competing-death measure below. A horizon the lifetable
+    cannot reach is `value: null` with its reason, not a missing key.
     """
-    risk_10y_pct: float | None
-    """Lifetime risk of HF hospitalization or CV death up to age 90, in percent."""
-    lifetime_risk_pct: float
-    """Risk of competing non-CV death over the SAME horizon as `score`, in percent."""
-    competing_non_cv_death_pct: float
-    """Age at which predicted HF hospitalization-free survival falls below 50%, to 1 dp.
+    specs: list[MeasureSpec] = [
+        MeasureSpec(
+            key=f"hf_hosp_or_cv_death_risk_{years}y",
+            label=(
+                f"{years}-year risk of heart failure hospitalization or "
+                "cardiovascular death"
+            ),
+            unit="percent",
+            direction="higher_is_worse",
+            horizon=f"{years}y",
+            outcome="hf_hosp_or_cv_death",
+            precision=2,
+            bands=NoBandsPublished(_NO_BANDS_REASON),
+            null_reason=None if years == 1 else _lifetable_null_reason(years),
+        )
+        for years in _HORIZONS
+    ]
+    specs.append(
+        MeasureSpec(
+            key="hf_hosp_or_cv_death_risk_lifetime",
+            label=(
+                "Lifetime risk of heart failure hospitalization or "
+                "cardiovascular death, to age 90"
+            ),
+            unit="percent",
+            direction="higher_is_worse",
+            horizon="lifetime",
+            outcome="hf_hosp_or_cv_death",
+            precision=2,
+            bands=NoBandsPublished(_NO_BANDS_REASON),
+        )
+    )
+    return tuple(specs)
 
-    Equal to 90.0 when the median is beyond the model's age ceiling.
-    """
-    hf_hosp_free_life_expectancy_years: float
-    """Product of the Table S5 hazard ratios applied to the primary outcome, or None.
 
-    None when no therapy was requested, i.e. the result is the patient's
-    current (untreated) risk.
+def _competing_death_measure(years: int) -> MeasureSpec:
+    """The competing non-CV death risk over the SAME horizon as the headline.
+
+    `NOT_APPLICABLE`, not `NoBandsPublished`: this is the other arm of the
+    competing-risk decomposition, not a stratum a category could be assigned to,
+    so it must not drag the "do not assign a risk category" warning along with it
+    (design §6.1). Its key names the selected horizon, which is why it is declared
+    through `measures_for` rather than once on the class.
     """
-    treatment_hazard_ratio: float | None
-    """Non-blocking notes: no local recalibration, eGFR caution, haemoglobin
-    unit suspicion, clamped intervals, censored life expectancy, on-treatment
-    interpretation, do-not-sum-with-other-HF-scores."""
-    warnings: list[str] = []
+    return MeasureSpec(
+        key=f"competing_non_cv_death_{years}y",
+        label=f"Competing non-cardiovascular death risk over {years} years",
+        unit="percent",
+        direction="higher_is_worse",
+        horizon=f"{years}y",
+        outcome="non_cv_death",
+        precision=2,
+        bands=NOT_APPLICABLE,
+    )
+
+
+# Not a percentage at all: an age. `higher_is_better` because a later
+# hospitalization-free age is a better outcome, which is why `direction` lives on
+# the measure rather than on the result (design §5.5). It is the MEDIAN
+# event-free age, not the area under the survival curve — the same definition the
+# paper prints 80.4 for in the worked lifetable.
+HF_HOSP_FREE_LIFE_EXPECTANCY = MeasureSpec(
+    key="hf_hosp_free_life_expectancy",
+    label=(
+        "Age at which predicted heart failure hospitalization-free survival "
+        "falls below 50%"
+    ),
+    unit="years",
+    direction="higher_is_better",
+    horizon="not_time_indexed",
+    outcome="hf_hosp_or_cv_death",
+    precision=1,
+    bands=NOT_APPLICABLE,
+)
+
+# The Table S5 factor this call applied, always reported: with no therapy
+# selected the applied factor is 1.0, which is a true value rather than an
+# absent one, and `life_hf` reports its net hazard ratio the same way (design
+# §5.4 forbids null-for-a-caller-choice). `higher_is_worse` because it is a
+# hazard multiplier on the cardiovascular function.
+TREATMENT_HAZARD_RATIO = MeasureSpec(
+    key="treatment_hazard_ratio",
+    label=(
+        "Net hazard ratio applied to the heart failure hospitalization or "
+        "cardiovascular death function"
+    ),
+    unit="ratio",
+    direction="higher_is_worse",
+    horizon="not_time_indexed",
+    precision=4,
+    bands=NOT_APPLICABLE,
+)
+
+
+def _measures_for_years(years: int) -> tuple[MeasureSpec, ...]:
+    """The fourteen measures one call emits, one of them named for `years`."""
+    return (
+        *_risk_family(),
+        _competing_death_measure(years),
+        HF_HOSP_FREE_LIFE_EXPECTANCY,
+        TREATMENT_HAZARD_RATIO,
+    )
+
+
+def _headline_for(p: LifePreservedInput) -> str:
+    """The measure the `years` selector points at; the other horizons stay put."""
+    return f"hf_hosp_or_cv_death_risk_{p.years}y"
+
+
+def _percent(value: float | None) -> float | None:
+    """A lifetable probability as a percentage, unrounded — the base rounds (§10.2)."""
+    return None if value is None else value * 100
 
 
 # ── Calculator ───────────────────────────────────────────────────────────────
@@ -1085,10 +1211,38 @@ class LifePreservedCalculator(BaseCalculator[LifePreservedInput]):
     Runs two cause-specific, sex-specific linear predictors (HF hospitalization
     or CV death, and competing non-CV death) and combines them in a 3-month age
     lifetable up to age 90, so the reported risk is a competing-risk cumulative
-    incidence. Reports the risk for the requested horizon (default 2 years) as
-    `score`, with the 10-year and lifetime risks, the competing risk of non-CV
-    death and HF hospitalization-free life expectancy as extra fields.
+    incidence. Every call emits fourteen measures: the risk at each of the ten
+    yearly horizons and to age 90, the competing non-CV death risk over the
+    selected horizon, HF hospitalization-free life expectancy, and the net Table
+    S5 hazard ratio that was applied. The `years` selector moves the headline
+    pointer and renames the competing-death key; it hides nothing (design §5.2).
     """
+
+    # The 2026 ESC HF guideline (ehag100) Sec 4.3 names LIFE-Preserved without
+    # assigning it a recommendation class, and 2026 ESC/ERA CKD Table 4
+    # (tbl_ehag098-T4) lists it among the scores that incorporate eGFR; that
+    # table's footnote is the source of the do-not-sum warning below. Neither
+    # publishes risk strata for this score, so `bands` stays null and
+    # `primary_publication` carries the model's own source. Task 29 re-runs the
+    # design §16 procedure over every calculator.
+    guideline = Guideline(
+        episode="ehag100",
+        recommendation="tbl_ehag098-T4 (no recommendation class assigned)",
+        primary_publication=(
+            "Reitsma TH, Savarese G, Kuzma L, Deo SV, Pennells L, Hageman SHJ, "
+            "et al; CVD-COVID-UK/COVID-IMPACT Consortium & the ESC "
+            "Cardiovascular Risk Collaboration. Risk prediction in patients "
+            "with heart failure with preserved ejection fraction: the "
+            "LIFE-Preserved model. Eur Heart J 2026;47(34):4773-4788. "
+            "doi:10.1093/eurheartj/ehag182. PMID 41810940, PMC13549728."
+        ),
+    )
+    # What a DEFAULT call (years=2) declares; the per-call set is resolved by
+    # `measures_for`, because the competing-death key names the selected horizon.
+    measures = _measures_for_years(2)
+    # `staticmethod` because a function stored on the class is a descriptor: the
+    # base's `self.headline(validated)` would bind `self` and pass it first.
+    headline = staticmethod(_headline_for)
 
     @property
     def name(self) -> str:
@@ -1108,9 +1262,10 @@ class LifePreservedCalculator(BaseCalculator[LifePreservedInput]):
             "COPD, atrial fibrillation, ischaemic heart disease, NYHA class, "
             "NT-proBNP, BMI, heart rate, haemoglobin in mmol/L and eGFR. "
             "Risk is adjusted for competing non-CV mortality via a 3-month "
-            "lifetable; the result also reports the 10-year and lifetime "
-            "risks, the competing non-CV death risk and HF hospitalization-"
-            "free life expectancy. Optional `therapies` applies the "
+            "lifetable; every yearly horizon from 1 to 10 years, the risk to "
+            "age 90, the competing non-CV death risk over the selected horizon "
+            "and HF hospitalization-free life expectancy are returned on every "
+            "call. Optional `therapies` applies the "
             "Supplementary Table S5 hazard ratios (SGLT2 inhibitor 0.81, "
             "finerenone 0.84, semaglutide 0.69, tirzepatide 0.62) to give "
             "on-treatment risk. No guideline risk categories exist for this "
@@ -1118,123 +1273,209 @@ class LifePreservedCalculator(BaseCalculator[LifePreservedInput]):
         )
 
     @property
-    def score_unit(self) -> ScoreType:
+    def score_unit(self) -> Literal["points", "percentage"]:
         return "percentage"
 
     def get_input_model(self) -> type[LifePreservedInput]:
         return LifePreservedInput
 
-    def _calculate_from_validated(
-        self, validated_input: LifePreservedInput
-    ) -> LifePreservedResult:
-        """Compute the LIFE-Preserved risk from validated input."""
-        p = validated_input
+    def measures_for(self, validated: LifePreservedInput) -> tuple[MeasureSpec, ...]:
+        """The measures this call emits: eleven fixed risk keys plus three.
+
+        Only `competing_non_cv_death_<years>` carries the selected horizon in its
+        key, so it cannot be declared once on the class (design §10.2). The risk
+        family is fixed because every horizon the lifetable yields is a measure
+        on every call; `years` renames the competing-death key and moves the
+        headline pointer, nothing else.
+        """
+        return _measures_for_years(validated.years)
+
+    def _compute(self, p: LifePreservedInput) -> Computation:
+        """Run the lifetable once and read every declared horizon off it.
+
+        The arithmetic is untouched by the migration: the same Table S5 hazard
+        ratio and its `math.log`, the same single 3-month lifetable run, the same
+        `risk_at_year` / `non_cv_death_risk_at_year` reads and the same `* 100`
+        the old result construction applied. What leaves is the rounding: the
+        three `round(..., 2)` calls, the one `round(..., 1)` and the
+        `round(hr, 4)` become the declared precisions the base applies (§10.1).
+        The horizons the table cannot reach return `None` from `risk_at_year`,
+        which is exactly what the old `risk_10y_pct` ternary tested for.
+        """
         hr = _treatment_hazard_ratio(p)
         ln_hr = math.log(hr) if p.therapies else 0.0
 
         table = _run_lifetable(p, ln_hr)
-        horizon_risk = table.risk_at_year(p.years)
-        competing_risk = table.non_cv_death_risk_at_year(p.years)
-        risk_10y = table.risk_at_year(10)
 
-        warnings = self._build_warnings(p, table, hr, risk_10y)
+        values: dict[str, float | None] = {}
+        for years in _HORIZONS:
+            values[f"hf_hosp_or_cv_death_risk_{years}y"] = _percent(
+                table.risk_at_year(years)
+            )
+        values["hf_hosp_or_cv_death_risk_lifetime"] = _percent(table.hf_cv_death_risk)
+        values[f"competing_non_cv_death_{p.years}y"] = _percent(
+            table.non_cv_death_risk_at_year(p.years)
+        )
+        values["hf_hosp_free_life_expectancy"] = table.hf_hosp_free_life_expectancy
+        values["treatment_hazard_ratio"] = hr
 
-        return LifePreservedResult(
-            score=round(horizon_risk * 100, 2),
-            score_type=self.score_unit,
-            risk_level=self._get_risk_level(horizon_risk * 100, validated_input=p),
-            risk_10y_pct=round(risk_10y * 100, 2) if risk_10y is not None else None,
-            lifetime_risk_pct=round(table.hf_cv_death_risk * 100, 2),
-            competing_non_cv_death_pct=round(competing_risk * 100, 2),
-            hf_hosp_free_life_expectancy_years=round(
-                table.hf_hosp_free_life_expectancy, 1
-            ),
-            treatment_hazard_ratio=round(hr, 4) if p.therapies else None,
-            warnings=warnings,
+        return Computation(
+            values=values,
+            assumptions=self._years_assumptions(p),
+            warnings=self._build_warnings(p, table, hr),
         )
 
+    @staticmethod
+    def _years_assumptions(p: LifePreservedInput) -> list[Assumption]:
+        """Disclose the defaulted `years` selector (design §9.3).
+
+        A record only, never a warning: under design §5.2 a default hides no
+        number — every horizon the lifetable yields is in scores[] whatever
+        `years` says. It does move the headline pointer and name the horizon of
+        the competing-death key, so the caller is owed the record.
+        """
+        if "years" in p.model_fields_set:
+            return []
+        return [
+            Assumption(
+                kind="defaulted_selector",
+                field="years",
+                value=p.years,
+                reason=(
+                    "'years' was not supplied, so the headline and the measure "
+                    "key that names the selected horizon use the default 2-year "
+                    "horizon; every published horizon is reported in scores[] "
+                    "regardless."
+                ),
+            )
+        ]
+
     def _build_warnings(
-        self,
-        p: LifePreservedInput,
-        table: _Lifetable,
-        treatment_hr: float,
-        risk_10y: float | None,
-    ) -> list[str]:
-        """Non-blocking notes about the prediction (never exceptions)."""
-        warnings: list[str] = []
+        self, p: LifePreservedInput, table: _Lifetable, treatment_hr: float
+    ) -> list[Warning]:
+        """Non-blocking notes about the prediction (never exceptions).
+
+        The prose is the same as before the migration; only the container
+        changes, from a bare string to a registered code plus that message, so
+        the contract suite can assert a disclosure by code instead of matching
+        text (design §9.2). The `no_published_risk_categories` warning is absent
+        here on purpose: the base emits it from the eleven `NoBandsPublished`
+        declarations. No measure here carries a clinical action: the guideline
+        text this module quotes assigns no class and no threshold, so design §7
+        leaves `actions` null.
+        """
+        warnings: list[Warning] = []
 
         if p.egfr < 30:
             warnings.append(
-                "eGFR below 30 mL/min/1.73 m2: the 2026 ESC/ERA CKD guideline "
-                "notes these scores are not for use in patients with kidney "
-                "failure (eGFR <15 is rejected outright)."
+                Warning(
+                    code="extrapolated_predictor",
+                    message=(
+                        "eGFR below 30 mL/min/1.73 m2: the 2026 ESC/ERA CKD guideline "
+                        "notes these scores are not for use in patients with kidney "
+                        "failure (eGFR <15 is rejected outright)."
+                    ),
+                )
             )
         if p.hemoglobin_mmol_l > 10:
             warnings.append(
-                f"Haemoglobin of {p.hemoglobin_mmol_l:g} mmol/L is high for "
-                "this cohort: the field takes mmol/L, not g/dL. If the value "
-                "is in g/dL, divide by 1.6113 (12 g/dL = 7.4 mmol/L)."
+                Warning(
+                    code="extrapolated_predictor",
+                    message=(
+                        f"Haemoglobin of {p.hemoglobin_mmol_l:g} mmol/L is high for "
+                        "this cohort: the field takes mmol/L, not g/dL. If the value "
+                        "is in g/dL, divide by 1.6113 (12 g/dL = 7.4 mmol/L)."
+                    ),
+                )
             )
         if table.clamped_intervals:
             warnings.append(
-                "Predicted risk is very high: at least one 3-month interval "
-                "had no event-free survival left, so longer horizons return "
-                "the same value."
+                Warning(
+                    code="lifetable_interval_clamped",
+                    message=(
+                        "Predicted risk is very high: at least one 3-month interval "
+                        "had no event-free survival left, so longer horizons return "
+                        "the same value."
+                    ),
+                )
             )
         if table.life_expectancy_censored:
             warnings.append(
-                "HF hospitalization-free survival stays above 50% to age 90, "
-                "so HF hospitalization-free life expectancy is reported as the "
-                "model's age ceiling (90.0) rather than a median."
+                Warning(
+                    code="median_age_censored",
+                    message=(
+                        "HF hospitalization-free survival stays above 50% to age 90, "
+                        "so HF hospitalization-free life expectancy is reported as the "
+                        "model's age ceiling (90.0) rather than a median."
+                    ),
+                )
             )
-        if risk_10y is None:
+        if table.risk_at_year(10) is None:
             warnings.append(
-                f"No 10-year estimate: age {p.age} plus 10 years exceeds the "
-                "model's age ceiling of 90. lifetime_risk_pct is the risk up "
-                "to age 90."
+                Warning(
+                    code="value_not_available",
+                    message=(
+                        f"No 10-year estimate: age {p.age} plus 10 years exceeds the "
+                        "model's age ceiling of 90. "
+                        "hf_hosp_or_cv_death_risk_lifetime is the risk up to age 90."
+                    ),
+                )
             )
         if p.therapies:
             warnings.append(
-                f"The result is ON-TREATMENT risk: the Table S5 hazard ratio "
-                f"{treatment_hr:g} was applied to the HF hospitalization or CV "
-                "death linear predictor only (non-CV death is assumed "
-                "unaffected). Call again with therapies=[] and subtract to "
-                "obtain the absolute risk reduction."
+                Warning(
+                    code="regimen_adjustment_applied",
+                    message=(
+                        f"The result is ON-TREATMENT risk: the Table S5 hazard ratio "
+                        f"{treatment_hr:g} was applied to the HF hospitalization or CV "
+                        "death linear predictor only (non-CV death is assumed "
+                        "unaffected). Call again with therapies=[] and subtract to "
+                        "obtain the absolute risk reduction."
+                    ),
+                )
             )
             warnings.append(
-                "Table S5 hazard ratios are illustrative, derived from trials "
-                "with additional eligibility criteria, and should be checked "
-                "against the latest evidence before use."
+                Warning(
+                    code="counterfactual_method",
+                    message=(
+                        "Table S5 hazard ratios are illustrative, derived from trials "
+                        "with additional eligibility criteria, and should be checked "
+                        "against the latest evidence before use."
+                    ),
+                )
             )
             for therapy in p.therapies:
                 min_bmi = _THERAPY_MIN_BMI.get(therapy)
                 if min_bmi is not None and p.bmi <= min_bmi:
                     warnings.append(
-                        f"{therapy.value} was selected with BMI {p.bmi:g} "
-                        f"kg/m2: its trial evidence in HFpEF enrolled patients "
-                        f"with BMI above {min_bmi:g}."
+                        Warning(
+                            code="therapy_evidence_gap",
+                            message=(
+                                f"{therapy.value} was selected with BMI {p.bmi:g} "
+                                f"kg/m2: its trial evidence in HFpEF enrolled patients "
+                                f"with BMI above {min_bmi:g}."
+                            ),
+                        )
                     )
         warnings.append(
-            "No regional recalibration is applied: these are Swedish HF "
-            "Registry baseline hazards. The paper observed overestimation in "
-            "EMPEROR-Preserved (EO 1.55 women / 1.31 men) and the NHS England "
-            "SDE (1.24 / 1.28) at 2 years."
+            Warning(
+                code="external_validation_gap",
+                message=(
+                    "No regional recalibration is applied: these are Swedish HF "
+                    "Registry baseline hazards. The paper observed overestimation in "
+                    "EMPEROR-Preserved (EO 1.55 women / 1.31 men) and the NHS England "
+                    "SDE (1.24 / 1.28) at 2 years."
+                ),
+            )
         )
         warnings.append(
-            "Do not sum this risk with score2_hf, smart2_hf, smart2 or a "
-            "SCORE2 estimate: the 2026 ESC/ERA CKD guideline warns that "
-            "combined estimates from separate equations could be inflated."
+            Warning(
+                code="do_not_sum_with_score2_cvd",
+                message=(
+                    "Do not sum this risk with score2_hf, smart2_hf, smart2 or a "
+                    "SCORE2 estimate: the 2026 ESC/ERA CKD guideline warns that "
+                    "combined estimates from separate equations could be inflated."
+                ),
+            )
         )
         return warnings
-
-    def _get_risk_level(
-        self, score: float, *, validated_input: LifePreservedInput | None = None
-    ) -> str:
-        """No risk categories are defined for LIFE-Preserved.
-
-        Neither the publication nor the 2026 ESC HF / CKD guidelines define
-        cut-offs. The guideline text only says such scores "may be helpful in
-        identifying high-risk patients that may benefit from closer follow-up
-        and to facilitate discussions around patient goals of care".
-        """
-        return "Not available"
