@@ -32,22 +32,24 @@ Three implementation decisions worth knowing:
    risk (>5%)" column, so a boolean named high_risk_surgery would invite the
    wrong one.
 3. **No named risk categories exist.** Table 6 gives an event rate per score,
-   not strata, so `risk_level` is "Not available" and the interpretation lives
-   in `estimated_mace_risk_pct` - the same treatment given to `score2_hf`,
-   `smart2_hf`, `life_hf` and `life_preserved`.
+   not strata, so both measures are declared `NoBandsPublished` and the base
+   emits the standing warning that says so - the same treatment given to
+   `score2_hf`, `smart2_hf`, `life_hf` and `life_preserved`. The interpretation
+   is carried by the `mace_risk_30d` measure.
 """
 
 from enum import StrEnum
-from typing import Annotated, Any, Optional
+from typing import Annotated, Any, Literal, Optional
 
-from pydantic import BeforeValidator, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, Field, model_validator
 
 from cardioriskmcp.core.base import (
     BaseCalculator,
     CalculatorInput,
-    CalculatorResult,
-    ScoreType,
+    Computation,
 )
+from cardioriskmcp.core.declaration import MeasureSpec, NoBandsPublished
+from cardioriskmcp.core.envelope import Guideline, Warning
 
 
 # ── Surgery enum ─────────────────────────────────────────────────────────────
@@ -81,7 +83,7 @@ def _normalize_surgery_category(v: Any) -> SurgeryCategory:
 
 # ── Constants ────────────────────────────────────────────────────────────────
 
-# Canonical criterion keys, in Table 6 order. Keys of RcriResult.criteria_present.
+# Canonical criterion keys, in Table 6 order. Keys of RcriAudit.criteria_present.
 CRITERION_KEYS: tuple[str, ...] = (
     "ischaemic_heart_disease",
     "cerebrovascular_disease",
@@ -252,28 +254,66 @@ class RcriInput(CalculatorInput):
         return self
 
 
-# ── Result model ─────────────────────────────────────────────────────────────
+# ── Audit payload ────────────────────────────────────────────────────────────
 
-class RcriResult(CalculatorResult):
-    """Result of the Revised Cardiac Risk Index.
+class RcriAudit(BaseModel):
+    """The per-criterion breakdown and the guideline copy no measure can carry.
 
-    Extends the shared CalculatorResult with the criterion breakdown and the
-    guideline's event rate for the computed score, because the RCRI has no
-    named risk strata.
+    `RcriResult` carried six extra fields. The score and the event rate are
+    measures now and the notes are coded warnings, so the audit keeps only what
+    is neither a number to band nor a disclosure: which of the six Table 6
+    criteria were present, the confidence interval printed beside this score's
+    event rate (an interval, not a point, so it stays a string next to the
+    number it qualifies), and the outcome and AUC strings Table 6 prints once
+    for the whole model rather than per patient (ADR-0002, design §13).
     """
 
     """0/1 per Table 6 criterion, keyed by canonical criterion name."""
     criteria_present: dict[str, int]
-    """Guideline 30-day risk of MI / cardiac arrest / death in percent for this score."""
-    estimated_mace_risk_pct: float
-    """95% confidence interval printed beside that risk, None where the guideline gives none."""
-    estimated_mace_risk_ci: Optional[str]
+    """95% confidence interval printed beside the reported risk, None where the guideline gives none."""
+    mace_risk_ci: Optional[str]
     """The composite outcome the estimate refers to."""
     outcome_definition: str
     """Discrimination of the RCRI across validation cohorts, as quoted by the guideline."""
     model_auc: str
-    """Non-blocking notes about guideline boundaries and missing categories."""
-    warnings: list[str] = []
+
+
+# ── Measure declarations (design §6, §10.2) ──────────────────────────────────
+
+# The reason the base puts into the design §6.6 standing warning, taken from the
+# prose already in this module's docstring and quoted by design §6.6.
+_NO_BANDS_REASON = (
+    "the 2022 ESC non-cardiac surgery Table 6 reports an event rate per score, "
+    "not named strata"
+)
+
+# The points total. `horizon="30d"` because the outcome Table 6 counts is the
+# 30-day composite, not a time-free score (Appendix A); the guideline's own
+# phrase, so it is not coerced to a month count (design §5.3).
+RCRI_POINTS = MeasureSpec(
+    key="rcri_points",
+    label="Revised Cardiac Risk Index points",
+    unit="points",
+    direction="higher_is_worse",
+    horizon="30d",
+    outcome="mi_cardiac_arrest_or_death",
+    precision=0,
+    bands=NoBandsPublished(_NO_BANDS_REASON),
+)
+
+# The event rate Table 6 prints for that score. A point estimate, unlike the
+# PAH mortality measures (design §6.2.7), so the value carries it and the
+# confidence interval stays in the audit payload.
+MACE_RISK_30D = MeasureSpec(
+    key="mace_risk_30d",
+    label="30-day risk of myocardial infarction, cardiac arrest or death",
+    unit="percent",
+    direction="higher_is_worse",
+    horizon="30d",
+    outcome="mi_cardiac_arrest_or_death",
+    precision=1,
+    bands=NoBandsPublished(_NO_BANDS_REASON),
+)
 
 
 # ── Calculator ───────────────────────────────────────────────────────────────
@@ -290,6 +330,24 @@ class RcriCalculator(BaseCalculator[RcriInput]):
     Reference: 2022 ESC Guidelines on non-cardiac surgery, Sec 4.1.1, Table 6;
     derived by Lee TH et al., JAMA 1999.
     """
+
+    # `bands` is null: Table 6 publishes no categories to cite, so there is no
+    # node to name. `definition` is the row that states the six criteria, the
+    # point rule and the event rates; `recommendation` is the Class I for
+    # pre-operative risk assessment, which the guideline does not attach to the
+    # RCRI by name (Sec 4.1.1 recommends it on accessibility grounds).
+    guideline = Guideline(
+        episode="ehac270",
+        definition="tbl_ehac270-T6",
+        recommendation="tbl_ehac270-ILT2 (Class I, Level B, for pre-operative "
+                       "risk assessment; no class assigned to the RCRI itself)",
+        primary_publication=(
+            "Lee TH, Marcantonio ER, Dumont MC, et al. Correction of the "
+            "Cardiac Risk Index for Preoperative Risk. JAMA 1999;282(17):1663."
+        ),
+    )
+    measures = (RCRI_POINTS, MACE_RISK_30D)
+    headline = "rcri_points"
 
     @property
     def name(self) -> str:
@@ -308,94 +366,119 @@ class RcriCalculator(BaseCalculator[RcriInput]):
             "ESC non-cardiac surgery Table 6). Score 0-6. Guideline event "
             "rates: score 0 ~4%, 1 = 6.0% (4.9-7.4), 2 = 10.1% (8.1-10.6), "
             ">=3 = 15% (11.1-20.0); AUC 0.68-0.76. No named risk categories "
-            "are defined, so risk_level is 'Not available' and the estimate is "
-            "in estimated_mace_risk_pct. For cardiac surgery use euroscore_ii."
+            "are defined, so both measures carry a null band and a standing "
+            "warning says so; the estimate is the mace_risk_30d measure and "
+            "its confidence interval is in the audit payload. For cardiac "
+            "surgery use euroscore_ii."
         )
 
     @property
-    def score_unit(self) -> ScoreType:
+    def score_unit(self) -> Literal["points", "percentage"]:
         return "points"
 
     def get_input_model(self) -> type[RcriInput]:
         return RcriInput
 
-    def _calculate_from_validated(self, validated_input: RcriInput) -> RcriResult:
-        """Compute the RCRI score and the guideline risk estimate."""
+    def _compute(self, validated_input: RcriInput) -> Computation:
+        """Grade the six criteria and look up the guideline event rate.
+
+        The arithmetic is byte-for-byte what `_calculate_from_validated` did:
+        the same `criteria_present()` call, the same `sum`, the same
+        `RISK_BY_SCORE[score]` lookup. What leaves is the result model and
+        `_get_risk_level`, because the base owns the band triple and emits the
+        standing warning from the `NoBandsPublished` declarations (design §10.1).
+
+        `risk_pct` is handed over unrounded. Every published rate is already on
+        this measure's 1 dp grid, so the base's round is a no-op and no value
+        moves (design §6.3).
+        """
         criteria = validated_input.criteria_present()
         score = sum(criteria.values())
         risk_pct, risk_ci = RISK_BY_SCORE[score]
 
-        return RcriResult(
-            score=float(score),
-            score_type=self.score_unit,
-            risk_level=self._get_risk_level(score, validated_input=validated_input),
-            criteria_present=criteria,
-            estimated_mace_risk_pct=risk_pct,
-            estimated_mace_risk_ci=risk_ci,
-            outcome_definition=OUTCOME_DEFINITION,
-            model_auc=MODEL_AUC,
+        return Computation(
+            values={
+                "rcri_points": float(score),
+                "mace_risk_30d": risk_pct,
+            },
+            audit=RcriAudit(
+                criteria_present=criteria,
+                mace_risk_ci=risk_ci,
+                outcome_definition=OUTCOME_DEFINITION,
+                model_auc=MODEL_AUC,
+            ),
             warnings=self._warnings(validated_input, score),
         )
 
-    def _get_risk_level(self, score: float, *, validated_input: RcriInput | None = None) -> str:
-        """Return "Not available": the guideline defines no RCRI risk categories.
-
-        Table 6 reports an event rate per score, not named strata, and no
-        recommendation in the 2022 non-cardiac surgery guideline is keyed to an
-        RCRI band. Inventing low/moderate/high labels here would look like a
-        guideline definition that does not exist; the interpretation is carried
-        by `estimated_mace_risk_pct` instead. Same convention as `score2_hf`,
-        `smart2_hf`, `life_hf` and `life_preserved`.
-        """
-        return "Not available"
-
     @staticmethod
-    def _warnings(validated_input: RcriInput, score: int) -> list[str]:
-        """Flag the boundaries where the guideline and the primary source differ."""
-        warnings: list[str] = [
-            "The 2022 ESC guideline assigns no named risk categories to RCRI "
-            "scores, so risk_level is 'Not available'. Table 6 reports an "
-            "event rate per score instead - see estimated_mace_risk_pct."
-        ]
+    def _warnings(validated_input: RcriInput, score: int) -> list[Warning]:
+        """Flag the boundaries where the guideline and the primary source differ.
+
+        The old first warning - "the guideline assigns no named risk categories,
+        so risk_level is 'Not available'" - is gone: the base emits that
+        disclosure from the two `NoBandsPublished` declarations, and a
+        calculator that writes it itself is rejected outright (design §6.6).
+        """
+        warnings: list[Warning] = []
 
         if score == 0:
             warnings.append(
-                "The 4% estimate for score 0 comes from the Sec 4.1.1 prose "
-                "only; Table 6 prints no score-0 row. It sits unusually close "
-                "to the 6.0% the same guideline gives for score 1, and is far "
-                "above the rate usually quoted for patients with no RCRI "
-                "criteria, so treat it as the least reliable number in the "
-                "model."
+                Warning(
+                    code="guideline_gap",
+                    message=(
+                        "The 4% estimate for score 0 comes from the Sec 4.1.1 prose "
+                        "only; Table 6 prints no score-0 row. It sits unusually close "
+                        "to the 6.0% the same guideline gives for score 1, and is far "
+                        "above the rate usually quoted for patients with no RCRI "
+                        "criteria, so treat it as the least reliable number in the "
+                        "model."
+                    ),
+                )
             )
 
         creatinine_mg_dl = validated_input.serum_creatinine_mg_dl
         if creatinine_mg_dl is not None and creatinine_mg_dl == CREATININE_THRESHOLD_MG_DL:
             warnings.append(
-                "serum_creatinine_mg_dl is exactly 2.0, the threshold. ESC "
-                "Table 6 says '>=2 mg/dL' and the point was awarded, but Lee "
-                "1999 and MDCalc define the criterion as '>2 mg/dL (177 "
-                "umol/L)', which would not award it. One point either way."
+                Warning(
+                    code="boundary_inclusiveness_disagrees",
+                    message=(
+                        "serum_creatinine_mg_dl is exactly 2.0, the threshold. ESC "
+                        "Table 6 says '>=2 mg/dL' and the point was awarded, but Lee "
+                        "1999 and MDCalc define the criterion as '>2 mg/dL (177 "
+                        "umol/L)', which would not award it. One point either way."
+                    ),
+                )
             )
         umol = validated_input.serum_creatinine_umol_l
         if umol is not None and CREATININE_THRESHOLD_MG_DL * 88.4 - 0.5 <= umol <= CREATININE_THRESHOLD_MG_DL * 88.4 + 0.5:
             warnings.append(
-                f"serum_creatinine_umol_l={umol} sits on the 176.8 umol/L "
-                "threshold (2.0 mg/dL). ESC Table 6 says '>=2 mg/dL' and the "
-                "point was awarded, but Lee 1999 and MDCalc say '>2 mg/dL "
-                "(177 umol/L)'. Note also that 177 and 176.8 umol/L are the "
-                "same threshold rounded differently."
+                Warning(
+                    code="boundary_inclusiveness_disagrees",
+                    message=(
+                        f"serum_creatinine_umol_l={umol} sits on the 176.8 umol/L "
+                        "threshold (2.0 mg/dL). ESC Table 6 says '>=2 mg/dL' and the "
+                        "point was awarded, but Lee 1999 and MDCalc say '>2 mg/dL "
+                        "(177 umol/L)'. Note also that 177 and 176.8 umol/L are the "
+                        "same threshold rounded differently."
+                    ),
+                )
             )
 
         if validated_input.surgery_category is SurgeryCategory.OTHER:
             warnings.append(
-                "surgery_category='other' scores 0 for the surgery criterion. "
-                "The RCRI counts only intraperitoneal, intrathoracic and "
-                "suprainguinal vascular surgery as high-risk. That is not the "
-                "same list as the 2022 ESC Table 5 'high surgical risk (>5%)' "
-                "column, which also includes oesophagectomy, pneumonectomy, "
-                "liver resection and symptomatic carotid stenting among "
-                "others - a patient can be RCRI 0 and still be having >5% "
-                "risk surgery."
+                Warning(
+                    code="guideline_gap",
+                    message=(
+                        "surgery_category='other' scores 0 for the surgery criterion. "
+                        "The RCRI counts only intraperitoneal, intrathoracic and "
+                        "suprainguinal vascular surgery as high-risk. That is not the "
+                        "same list as the 2022 ESC Table 5 'high surgical risk (>5%)' "
+                        "column, which also includes oesophagectomy, pneumonectomy, "
+                        "liver resection and symptomatic carotid stenting among "
+                        "others - a patient can be RCRI 0 and still be having >5% "
+                        "risk surgery."
+                    ),
+                )
             )
 
         return warnings

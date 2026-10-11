@@ -32,6 +32,7 @@ MIGRATED_IDS: list[str] = [
     "life_preserved",
     "pah_risk_3strata",
     "pah_risk_4strata",
+    "rcri",
 ]
 
 SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
@@ -471,6 +472,48 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "who_functional_class": 4,
             "six_minute_walk_distance_m": 120,
             "bnp_ng_l": 1200,
+        },
+    ],
+    "rcri": [
+        # The no-criteria baseline every pre-migration test pinned (`BASELINE`),
+        # which `TestRiskEstimates::test_risk_per_score` pins to score 0 and the
+        # Sec 4.1.1 prose's 4.0% with no confidence interval. It exercises the
+        # shared `NoBandsPublished` reason (one §6.6 warning naming both keys),
+        # the `guideline_gap` pair for the missing score-0 row and the narrow
+        # surgery list, and a null `audit.mace_risk_ci`.
+        {
+            "history_of_ischaemic_heart_disease": False,
+            "history_of_congestive_heart_failure": False,
+            "history_of_cerebrovascular_disease": False,
+            "insulin_treated_diabetes": False,
+            "serum_creatinine_mg_dl": 0.9,
+            "surgery_category": "other",
+        },
+        # The hand-checked Table 6 case `TestPublishedWorkedExample` pins: five
+        # criteria, score 5, 15.0% with CI "11.1-20.0", and no surgery or
+        # boundary caveat, so the contract suite also sees a response whose only
+        # warning is the standing one.
+        {
+            "history_of_ischaemic_heart_disease": True,
+            "history_of_congestive_heart_failure": False,
+            "history_of_cerebrovascular_disease": True,
+            "insulin_treated_diabetes": True,
+            "serum_creatinine_mg_dl": 2.3,
+            "surgery_category": "intraperitoneal",
+        },
+        # `TestCreatinineThreshold::test_mg_dl_threshold_is_inclusive`'s 2.0 case:
+        # the point is awarded on the ESC ">=2 mg/dL" reading, so the
+        # `boundary_inclusiveness_disagrees` warning is covered by the invariants
+        # as well as by this calculator's own file. `rcri` cannot produce a null
+        # measure value - every score 0-6 has a published rate and all six
+        # criteria are required - so no null-triggering sample is required.
+        {
+            "history_of_ischaemic_heart_disease": False,
+            "history_of_congestive_heart_failure": False,
+            "history_of_cerebrovascular_disease": False,
+            "insulin_treated_diabetes": False,
+            "serum_creatinine_mg_dl": 2.0,
+            "surgery_category": "intrathoracic",
         },
     ],
 }

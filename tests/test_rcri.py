@@ -3,6 +3,15 @@
 Every expected value comes from `tbl_ehac270-T6` (criteria, per-score event
 rates with their confidence intervals, AUC, outcome) plus the Sec 4.1.1 prose
 (chunk `chk_028_02_d096a019`) for the score-0 estimate, which Table 6 omits.
+
+Every expected number carries over verbatim from the pre-envelope assertions
+(design §17.1). The score is the `rcri_points` measure and the event rate is
+`mace_risk_30d`; the criterion breakdown, the confidence interval printed beside
+that rate, and the outcome and AUC strings are `RcriAudit` fields. Neither
+measure is ever banded: Table 6 publishes an event rate per score rather than
+named strata, so both are declared `NoBandsPublished` and the base emits the
+standing warning (design §6.6). The old `"Not available"` risk level and the old
+hand-written warning sentence about it are both gone.
 """
 
 from itertools import product
@@ -14,17 +23,31 @@ from cardioriskmcp.calculators.rcri import (
     CREATININE_THRESHOLD_MG_DL,
     CREATININE_THRESHOLD_UMOL_L,
     CRITERION_KEYS,
+    MACE_RISK_30D,
     MAX_SCORE,
     MODEL_AUC,
     OUTCOME_DEFINITION,
+    RCRI_POINTS,
     RISK_BY_SCORE,
     SurgeryCategory,
+    RcriAudit,
     RcriCalculator,
     RcriInput,
-    RcriResult,
+    _NO_BANDS_REASON,
 )
-from cardioriskmcp.core.base import CalculatorResult
+from cardioriskmcp.core.envelope import RiskResult
+from cardioriskmcp.core.warning_codes import WARNING_CODES
+from tests.helpers.envelope import (
+    assert_headline,
+    assert_no_band,
+    assert_value,
+    assert_warning,
+    get_measure,
+)
 
+# The two measure keys this calculator declares (design §13).
+POINTS_KEY = "rcri_points"
+MACE_KEY = "mace_risk_30d"
 
 # A patient with no RCRI criteria undergoing a low-risk operation.
 BASELINE = {
@@ -34,6 +57,16 @@ BASELINE = {
     "insulin_treated_diabetes": False,
     "serum_creatinine_mg_dl": 0.9,
     "surgery_category": "other",
+}
+
+# The five-criteria patient `TestPublishedWorkedExample` pins by hand against
+# Table 6: score 5, so the >=3 row - 15.0% (11.1-20.0).
+WORKED_EXAMPLE_OVERRIDES = {
+    "history_of_ischaemic_heart_disease": True,
+    "history_of_cerebrovascular_disease": True,
+    "insulin_treated_diabetes": True,
+    "serum_creatinine_mg_dl": 2.3,
+    "surgery_category": "intraperitoneal",
 }
 
 
@@ -140,6 +173,17 @@ class TestCalculatorMetadata:
     def test_description_points_to_cardiac_surgery_alternative(self, calculator):
         assert "euroscore_ii" in calculator.description
 
+    def test_description_does_not_promise_the_deleted_fields(self, calculator):
+        """The old description named `risk_level` and `estimated_mace_risk_pct`.
+
+        Neither exists any more, so the discovery text has to point at the
+        measures and the standing warning instead of at a sentinel string.
+        """
+        description = calculator.description
+        for gone in ("risk_level", "estimated_mace_risk_pct", "Not available"):
+            assert gone not in description
+        assert "mace_risk_30d" in description
+
     def test_schema_lists_all_fields(self, calculator):
         properties = calculator.get_input_schema()["properties"]
         assert set(BASELINE) <= set(properties)
@@ -160,9 +204,9 @@ class TestCriteria:
     )
     def test_history_criterion_alone(self, calculator, field, criterion_key):
         result = calculator.calculate(make_input(**{field: True}))
-        assert result.score == 1.0
-        assert result.criteria_present[criterion_key] == 1
-        assert sum(result.criteria_present.values()) == 1
+        assert_value(result, POINTS_KEY, 1.0)
+        assert result.audit.criteria_present[criterion_key] == 1
+        assert sum(result.audit.criteria_present.values()) == 1
 
     @pytest.mark.parametrize(
         "category",
@@ -170,22 +214,22 @@ class TestCriteria:
     )
     def test_high_risk_surgery_categories(self, calculator, category):
         result = calculator.calculate(make_input(surgery_category=category))
-        assert result.score == 1.0
-        assert result.criteria_present["high_risk_surgery"] == 1
+        assert_value(result, POINTS_KEY, 1.0)
+        assert result.audit.criteria_present["high_risk_surgery"] == 1
 
     def test_other_surgery_scores_nothing(self, calculator):
         result = calculator.calculate(make_input(surgery_category="other"))
-        assert result.score == 0.0
-        assert result.criteria_present["high_risk_surgery"] == 0
+        assert_value(result, POINTS_KEY, 0.0)
+        assert result.audit.criteria_present["high_risk_surgery"] == 0
 
     def test_criteria_keys_are_in_table_order(self, calculator):
         result = calculator.calculate(make_input())
-        assert tuple(result.criteria_present.keys()) == CRITERION_KEYS
+        assert tuple(result.audit.criteria_present.keys()) == CRITERION_KEYS
 
     def test_non_insulin_diabetes_scores_nothing(self, calculator):
         """The criterion is insulin therapy, not diabetes."""
         result = calculator.calculate(make_input(insulin_treated_diabetes=False))
-        assert result.criteria_present["insulin_treated_diabetes"] == 0
+        assert result.audit.criteria_present["insulin_treated_diabetes"] == 0
 
 
 class TestCreatinineThreshold:
@@ -197,7 +241,8 @@ class TestCreatinineThreshold:
     )
     def test_mg_dl_threshold_is_inclusive(self, calculator, creatinine, expected):
         result = calculator.calculate(make_input(serum_creatinine_mg_dl=creatinine))
-        assert result.criteria_present["creatinine_threshold_met"] == expected
+        assert result.audit.criteria_present["creatinine_threshold_met"] == expected
+        assert_value(result, POINTS_KEY, float(expected))
 
     @pytest.mark.parametrize(
         ("creatinine", "expected"),
@@ -207,7 +252,8 @@ class TestCreatinineThreshold:
         data = {k: v for k, v in BASELINE.items() if k != "serum_creatinine_mg_dl"}
         data["serum_creatinine_umol_l"] = creatinine
         result = calculator.calculate(data)
-        assert result.criteria_present["creatinine_threshold_met"] == expected
+        assert result.audit.criteria_present["creatinine_threshold_met"] == expected
+        assert_value(result, POINTS_KEY, float(expected))
 
     def test_unit_conversion_is_consistent(self):
         assert round(CREATININE_THRESHOLD_MG_DL * 88.4, 1) == CREATININE_THRESHOLD_UMOL_L
@@ -230,21 +276,28 @@ class TestRiskEstimates:
     )
     def test_risk_per_score(self, calculator, score, risk_pct, risk_ci):
         result = calculator.calculate(_input_for_score(score))
-        assert result.score == float(score)
-        assert result.estimated_mace_risk_pct == risk_pct
-        assert result.estimated_mace_risk_ci == risk_ci
+        assert_value(result, POINTS_KEY, float(score))
+        assert_value(result, MACE_KEY, risk_pct)
+        assert result.audit.mace_risk_ci == risk_ci
         assert RISK_BY_SCORE[score] == (risk_pct, risk_ci)
 
     def test_outcome_and_auc_are_reported(self, calculator):
         result = calculator.calculate(make_input())
-        assert result.outcome_definition == OUTCOME_DEFINITION
-        assert result.outcome_definition == "30-day myocardial infarction, cardiac arrest, or death"
-        assert result.model_auc == MODEL_AUC == "0.68-0.76"
+        assert result.audit.outcome_definition == OUTCOME_DEFINITION
+        assert result.audit.outcome_definition == "30-day myocardial infarction, cardiac arrest, or death"
+        assert result.audit.model_auc == MODEL_AUC == "0.68-0.76"
 
-    def test_risk_level_is_not_available(self, calculator):
-        """The guideline defines no named RCRI categories."""
+    def test_neither_measure_is_ever_banded(self, calculator):
+        """The guideline defines no RCRI categories, for any score 0-6.
+
+        This replaces the pre-migration assertion that `risk_level` was the
+        string "Not available"; the envelope's answer is a null band triple on
+        both measures plus the standing warning the base emits (design §6.6).
+        """
         for score in range(MAX_SCORE + 1):
-            assert calculator.calculate(_input_for_score(score)).risk_level == "Not available"
+            result = calculator.calculate(_input_for_score(score))
+            assert_no_band(result, POINTS_KEY)
+            assert_no_band(result, MACE_KEY)
 
 
 class TestExhaustiveEnumeration:
@@ -272,16 +325,23 @@ class TestExhaustiveEnumeration:
     def test_score_equals_the_criterion_count(self, calculator):
         for data in self._all_inputs():
             result = calculator.calculate(data)
-            assert result.score == float(sum(result.criteria_present.values()))
+            assert_value(
+                result, POINTS_KEY, float(sum(result.audit.criteria_present.values()))
+            )
 
     def test_every_score_0_to_6_is_reachable(self, calculator):
-        seen = {calculator.calculate(data).score for data in self._all_inputs()}
+        seen = {
+            get_measure(calculator.calculate(data), POINTS_KEY).value
+            for data in self._all_inputs()
+        }
         assert seen == {float(i) for i in range(0, 7)}
 
     def test_risk_estimate_is_monotone_non_decreasing(self, calculator):
         previous = None
         for score in range(MAX_SCORE + 1):
-            risk = calculator.calculate(_input_for_score(score)).estimated_mace_risk_pct
+            risk = get_measure(
+                calculator.calculate(_input_for_score(score)), MACE_KEY
+            ).value
             if previous is not None:
                 assert risk >= previous
             previous = risk
@@ -289,39 +349,56 @@ class TestExhaustiveEnumeration:
 
 class TestWarnings:
     def test_no_categories_warning_always_present(self, calculator):
+        """The base emits it from the declarations, once, naming both keys."""
         for score in range(MAX_SCORE + 1):
             result = calculator.calculate(_input_for_score(score))
-            assert any("no named risk categories" in w for w in result.warnings)
+            warnings = assert_warning(result, "no_published_risk_categories")
+            assert len(warnings) == 1
+            assert _NO_BANDS_REASON in warnings[0].message
+            for key in (POINTS_KEY, MACE_KEY):
+                assert key in warnings[0].message
 
     def test_score_zero_warning(self, calculator):
         result = calculator.calculate(make_input())
-        assert any("Table 6 prints no score-0 row" in w for w in result.warnings)
+        warnings = assert_warning(result, "guideline_gap")
+        assert any("Table 6 prints no score-0 row" in w.message for w in warnings)
 
     def test_score_one_has_no_score_zero_warning(self, calculator):
         result = calculator.calculate(make_input(history_of_ischaemic_heart_disease=True))
-        assert not any("Table 6 prints no score-0 row" in w for w in result.warnings)
+        assert not any(
+            "Table 6 prints no score-0 row" in w.message for w in result.warnings
+        )
 
     def test_creatinine_exactly_at_threshold_warns(self, calculator):
         result = calculator.calculate(make_input(serum_creatinine_mg_dl=2.0))
-        assert any("exactly 2.0" in w for w in result.warnings)
+        warnings = assert_warning(result, "boundary_inclusiveness_disagrees")
+        assert len(warnings) == 1
+        assert "exactly 2.0" in warnings[0].message
 
     def test_creatinine_above_threshold_does_not_warn(self, calculator):
         result = calculator.calculate(make_input(serum_creatinine_mg_dl=2.4))
-        assert not any("exactly 2.0" in w for w in result.warnings)
+        assert not any(
+            "exactly 2.0" in w.message for w in result.warnings
+        )
 
     def test_creatinine_umol_on_threshold_warns(self, calculator):
         data = {k: v for k, v in BASELINE.items() if k != "serum_creatinine_mg_dl"}
         data["serum_creatinine_umol_l"] = 177.0
         result = calculator.calculate(data)
-        assert any("176.8 umol/L" in w for w in result.warnings)
+        warnings = assert_warning(result, "boundary_inclusiveness_disagrees")
+        assert len(warnings) == 1
+        assert "176.8 umol/L" in warnings[0].message
 
     def test_other_surgery_warns_about_table_5(self, calculator):
         result = calculator.calculate(make_input(surgery_category="other"))
-        assert any("Table 5 'high surgical risk (>5%)'" in w for w in result.warnings)
+        warnings = assert_warning(result, "guideline_gap")
+        assert any(
+            "Table 5 'high surgical risk (>5%)'" in w.message for w in warnings
+        )
 
     def test_high_risk_surgery_has_no_surgery_warning(self, calculator):
         result = calculator.calculate(make_input(surgery_category="intraperitoneal"))
-        assert not any("Table 5" in w for w in result.warnings)
+        assert not any("Table 5" in w.message for w in result.warnings)
 
     def test_clean_high_risk_patient_has_only_the_categories_warning(self, calculator):
         result = calculator.calculate(
@@ -332,6 +409,25 @@ class TestWarnings:
             )
         )
         assert len(result.warnings) == 1
+        assert_warning(result, "no_published_risk_categories")
+
+    def test_every_warning_is_a_registered_code_and_message_pair(self, calculator):
+        """The old `list[str]` of notes is a coded vocabulary now (design §9.2)."""
+        for data in (
+            make_input(),
+            make_input(serum_creatinine_mg_dl=2.0),
+            make_input(WORKED_EXAMPLE_OVERRIDES),
+        ):
+            result = calculator.calculate(data)
+            assert all(warning.code and warning.message for warning in result.warnings)
+            assert {warning.code for warning in result.warnings} <= WARNING_CODES
+        assert {w.code for w in calculator.calculate(make_input()).warnings} == {
+            "guideline_gap",
+            "no_published_risk_categories",
+        }
+        assert {w.code for w in calculator.calculate(
+            make_input(WORKED_EXAMPLE_OVERRIDES)
+        ).warnings} == {"no_published_risk_categories"}
 
 
 class TestPublishedWorkedExample:
@@ -343,40 +439,122 @@ class TestPublishedWorkedExample:
     """
 
     def test_five_criteria(self, calculator):
-        result = calculator.calculate(
-            make_input(
-                history_of_ischaemic_heart_disease=True,
-                history_of_cerebrovascular_disease=True,
-                insulin_treated_diabetes=True,
-                serum_creatinine_mg_dl=2.3,
-                surgery_category="intraperitoneal",
-            )
-        )
-        assert result.score == 5.0
-        assert result.estimated_mace_risk_pct == 15.0
-        assert result.estimated_mace_risk_ci == "11.1-20.0"
-        assert result.risk_level == "Not available"
+        result = calculator.calculate(make_input(WORKED_EXAMPLE_OVERRIDES))
+        assert_value(result, POINTS_KEY, 5.0)
+        assert_value(result, MACE_KEY, 15.0)
+        assert result.audit.mace_risk_ci == "11.1-20.0"
+        assert_no_band(result, POINTS_KEY)
+        assert_no_band(result, MACE_KEY)
 
 
-class TestResultShape:
-    def test_result_is_a_calculator_result_subclass(self, calculator):
+class TestMeasureDeclarations:
+    """What the base assembles from, pinned as data rather than as behaviour.
+
+    The identity fields are the Appendix A row for `rcri`: `rcri_points` on the
+    integer grid at `30d`, `mace_risk_30d` at 1 dp, both `NO_BANDS_PUBLISHED`.
+    """
+
+    def test_both_measures_are_declared(self, calculator):
+        assert calculator.measures == (RCRI_POINTS, MACE_RISK_30D)
+        assert calculator.headline == POINTS_KEY
+
+    def test_points_measure_identity(self):
+        assert RCRI_POINTS.unit == "points"
+        assert RCRI_POINTS.direction == "higher_is_worse"
+        assert RCRI_POINTS.horizon == "30d"
+        assert RCRI_POINTS.outcome == "mi_cardiac_arrest_or_death"
+        assert RCRI_POINTS.precision == 0
+
+    def test_mace_measure_identity(self):
+        assert MACE_RISK_30D.unit == "percent"
+        assert MACE_RISK_30D.direction == "higher_is_worse"
+        assert MACE_RISK_30D.horizon == "30d"
+        assert MACE_RISK_30D.outcome == "mi_cardiac_arrest_or_death"
+        assert MACE_RISK_30D.precision == 1
+
+    def test_both_measures_declare_the_same_unbanded_reason(self):
+        """One reason string, so the base emits one §6.6 warning naming both keys."""
+        for spec in (RCRI_POINTS, MACE_RISK_30D):
+            assert spec.bands.reason == _NO_BANDS_REASON
+
+    def test_no_measure_declares_actions(self):
+        """Design §7: no source node attaches an action to an RCRI threshold."""
+        for measure in RcriCalculator.measures:
+            assert measure.actions is None
+
+    def test_guideline_is_anchored_to_table_6(self, calculator):
+        guideline = calculator.guideline
+        assert guideline.episode == "ehac270"
+        assert guideline.definition == "tbl_ehac270-T6"
+        # Table 6 publishes event rates, not categories, so there is no band
+        # node to cite; Sec 3.3.1 Table 2 carries the Class I for pre-operative
+        # assessment, which the guideline does not attach to the RCRI by name.
+        assert guideline.bands is None
+        assert guideline.recommendation.startswith("tbl_ehac270-ILT2 (Class I, Level B")
+        assert "Lee TH" in guideline.primary_publication
+
+
+class TestEnvelopeShape:
+    """The shape every migrated calculator must produce (design §17.2)."""
+
+    def test_result_is_a_risk_result(self, calculator):
         result = calculator.calculate(make_input())
-        assert isinstance(result, RcriResult)
-        assert isinstance(result, CalculatorResult)
-
-    def test_model_dump_keys(self, calculator):
-        dumped = calculator.calculate(make_input()).model_dump()
-        assert set(dumped) >= {
-            "score",
-            "score_type",
-            "risk_level",
-            "criteria_present",
-            "estimated_mace_risk_pct",
-            "estimated_mace_risk_ci",
-            "outcome_definition",
-            "model_auc",
-            "warnings",
+        assert isinstance(result, RiskResult)
+        assert result.calculator_id == "rcri"
+        assert set(result.model_dump().keys()) == {
+            "calculator_id", "guideline", "headline", "scores",
+            "audit", "assumptions", "warnings",
         }
+
+    def test_headline_is_the_points_measure_on_every_call(self, calculator):
+        for score in range(MAX_SCORE + 1):
+            assert_headline(calculator.calculate(_input_for_score(score)), POINTS_KEY)
+
+    def test_both_measures_are_present_and_unique(self, calculator):
+        """Compared as a set: `scores[]` position carries no meaning (design §5.1)."""
+        keys = [measure.key for measure in calculator.calculate(make_input()).scores]
+        assert len(keys) == len(set(keys)) == 2
+
+    def test_audit_is_the_criterion_breakdown_and_the_table_strings(self, calculator):
+        result = calculator.calculate(make_input(WORKED_EXAMPLE_OVERRIDES))
+        assert isinstance(result.audit, RcriAudit)
+        assert result.audit.model_dump() == {
+            "criteria_present": {
+                "ischaemic_heart_disease": 1,
+                "cerebrovascular_disease": 1,
+                "congestive_heart_failure": 0,
+                "insulin_treated_diabetes": 1,
+                "creatinine_threshold_met": 1,
+                "high_risk_surgery": 1,
+            },
+            "mace_risk_ci": "11.1-20.0",
+            "outcome_definition": OUTCOME_DEFINITION,
+            "model_auc": MODEL_AUC,
+        }
+
+    def test_both_interpretations_use_the_no_categories_template(self, calculator):
+        """Design §8.2: label, value in the measure's own unit, then the fixed clause."""
+        result = calculator.calculate(_input_for_score(2))
+        assert get_measure(result, POINTS_KEY).interpretation == (
+            "Revised Cardiac Risk Index points: 2.0 points. No published risk "
+            "categories — do not categorise."
+        )
+        assert get_measure(result, MACE_KEY).interpretation == (
+            "30-day risk of myocardial infarction, cardiac arrest or death: "
+            "10.1%. No published risk categories — do not categorise."
+        )
+
+    def test_values_are_reported_on_the_declared_grids(self, calculator):
+        """The base rounds to 0 dp and 1 dp; every published rate is already there."""
+        result = calculator.calculate(_input_for_score(2))
+        assert get_measure(result, POINTS_KEY).value == 2.0
+        assert get_measure(result, MACE_KEY).value == 10.1
+
+    def test_no_assumptions_are_recorded(self, calculator):
+        """Every input is required, nothing is defaulted or imputed, and no
+        context-keyed ladder exists, so there is nothing to record (design §9.3)."""
+        for data in (make_input(), make_input(WORKED_EXAMPLE_OVERRIDES)):
+            assert calculator.calculate(data).assumptions == []
 
 
 # ── Helper: build an input that lands on a chosen score ──────────────────────

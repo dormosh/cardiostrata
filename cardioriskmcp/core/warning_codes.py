@@ -23,6 +23,14 @@ WARNING_CODES: frozenset[str] = frozenset(
         # A scored item requires several findings together and only some were
         # supplied, so the item was not awarded (`geneva` deep-venous conjunction).
         "conjunction_not_satisfied",
+        # Two published sources for one cut-off disagree about whether it is
+        # inclusive, so an input sitting exactly on it is scored one way by the
+        # guideline and the other by the primary publication; the message names
+        # both and the size of the difference (`rcri`: ESC Table 6 ">=2 mg/dL"
+        # against Lee 1999 / MDCalc ">2 mg/dL"). Not `boundary_is_exclusive`: a
+        # measure with this code awards the point, so the threshold is not
+        # exclusive in the contract the calculator implements.
+        "boundary_inclusiveness_disagrees",
         # Score-specific usage guidance.
         "saturation_risk",
         "do_not_sum_with_score2_cvd",
