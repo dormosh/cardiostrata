@@ -27,6 +27,7 @@ MIGRATED_IDS: list[str] = [
     "grace2",
     "prevent_cvd_base10y",
     "life_hf",
+    "score2_hf",
 ]
 
 SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
@@ -196,6 +197,44 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "egfr": 90,
             "bmi": 35,
             "chol_unit": "mmol/l",
+        },
+    ],
+    "score2_hf": [
+        # The official Appendix S1 workbook's default patient, the input
+        # `tests/test_score2_hf.py::TestOfficialExcelParity::
+        # test_calculator_end_to_end_matches_workbook` and `TestExpectedValues`
+        # E1 pin to 2.71% / 15.90%. Both measures are `NoBandsPublished` with one
+        # shared reason, so the base emits a single §6.6 warning naming both keys.
+        {
+            "age": 55, "sex": "male", "systolic_bp": 120, "bmi": 25,
+            "current_smoking": True, "antihypertensive_medication": False,
+            "egfr": 90, "diabetes": False, "region": "low",
+        },
+        # The null-triggering sample (migration-guard rule for `score2_hf`):
+        # E6, age 62, which `test_expected_values` pins with `expected_30y=None`.
+        # `hf_risk_30y` is null with its declared reason while the 10-year
+        # headline stays numeric, so a null headline stays unreachable.
+        {
+            "age": 62, "sex": "male", "systolic_bp": 125, "bmi": 27,
+            "current_smoking": False, "antihypertensive_medication": True,
+            "egfr": 88, "diabetes": False, "region": "low",
+        },
+        # The T2DM imputation case `test_imputation_warning_names_the_values`
+        # pins: diabetic with neither T2DM-only predictor supplied, so the
+        # contract suite sees the two `imputed_input` Assumption records and the
+        # matching coded warning.
+        {
+            "age": 55, "sex": "male", "systolic_bp": 120, "bmi": 25,
+            "current_smoking": True, "antihypertensive_medication": False,
+            "egfr": 90, "diabetes": True, "region": "low",
+        },
+        # `test_ignored_details_warning_for_non_diabetic`'s input: HbA1c supplied
+        # for a non-diabetic, so the `predictor_ignored` warning is covered by the
+        # invariants as well as by this calculator's own file.
+        {
+            "age": 55, "sex": "male", "systolic_bp": 120, "bmi": 25,
+            "current_smoking": True, "antihypertensive_medication": False,
+            "egfr": 90, "diabetes": False, "hba1c": 60.0, "region": "low",
         },
     ],
     "life_hf": [

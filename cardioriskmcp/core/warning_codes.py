@@ -47,6 +47,12 @@ WARNING_CODES: frozenset[str] = frozenset(
         # A lifetable interval ran out of event-free survival and was clamped, so
         # longer horizons return the same value (LIFE-HF saturation).
         "lifetable_interval_clamped",
+        # The caller supplied a predictor the model cannot use for this patient
+        # profile, so it was dropped rather than imputed (`score2_hf`: age at
+        # diabetes diagnosis and HbA1c when `diabetes` is False). The message
+        # names the fields; the code is generic so the next calculator with an
+        # inapplicable optional predictor reuses it.
+        "predictor_ignored",
         # A median event-free/overall-survival age never crosses 50% inside the
         # published age range, so the ceiling value is reported (LIFE-HF).
         "median_age_censored",

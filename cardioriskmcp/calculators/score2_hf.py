@@ -88,10 +88,11 @@ from pydantic import BeforeValidator, Field, model_validator
 from cardioriskmcp.core.base import (
     BaseCalculator,
     CalculatorInput,
-    CalculatorResult,
-    ScoreType,
+    Computation,
     normalize_sex,
 )
+from cardioriskmcp.core.declaration import MeasureSpec, NoBandsPublished
+from cardioriskmcp.core.envelope import Assumption, Guideline, Warning
 
 
 # =========================================================
@@ -279,7 +280,7 @@ class Score2HfInput(CalculatorInput):
     that SCORE2-HF uses only in people with type 2 diabetes
     (`age_at_diabetes_diagnosis`, `hba1c`); when the patient has type 2
     diabetes and either is missing it is imputed at the derivation-cohort
-    median and reported in `imputed_fields`.
+    median and reported as an `imputed_input` assumption in the result.
 
     There is deliberately no cholesterol field (SCORE2-HF uses neither total
     nor HDL cholesterol) and no atrial fibrillation field (that predictor
@@ -363,8 +364,8 @@ class Score2HfInput(CalculatorInput):
             "Age at type 2 diabetes diagnosis in years (20 to current age). "
             "Used only when diabetes is True; when it is missing for a "
             "diabetic patient it is imputed at the derivation-cohort median "
-            "(54 years men, 55 years women) and reported in imputed_fields. "
-            "Longer duration of diabetes raises predicted HF risk."
+            "(54 years men, 55 years women) and reported as an `imputed_input` "
+            "assumption. Longer duration of diabetes raises predicted HF risk."
         ),
     )
     hba1c: float | None = Field(
@@ -375,7 +376,8 @@ class Score2HfInput(CalculatorInput):
             "Glycated haemoglobin in mmol/mol (IFCC units), range 10-250. "
             "Used only when diabetes is True; when it is missing for a "
             "diabetic patient it is imputed at the derivation-cohort median "
-            "(51 mmol/mol men, 52 women) and reported in imputed_fields."
+            "(51 mmol/mol men, 52 women) and reported as an `imputed_input` "
+            "assumption."
         ),
     )
     region: Annotated[
@@ -439,6 +441,53 @@ class Score2HfInput(CalculatorInput):
                 f"({self.age_at_diabetes_diagnosis} > {self.age})"
             )
         return self
+
+
+# =========================================================
+# MEASURE DECLARATIONS (design §6.1, plan Appendix A)
+# =========================================================
+
+# The reason the base writes into the design §6.6 standing warning. Both measures
+# share it, so one warning names both keys rather than two warnings saying the
+# same thing (design §6.6). The wording is the one spec §6.6 cites this module
+# for, taken from the prose this module has always carried.
+_NO_BANDS_REASON = (
+    "neither the SCORE2-HF publication nor the 2026 ESC HF / CKD guidelines "
+    "define cut-offs"
+)
+
+# Why `hf_risk_30y` can be null. Declared on the measure rather than carried per
+# call because the published age domain is a property of the model, not of the
+# patient in front of the calculator (design §5.4).
+_NULL_30Y_REASON = "the 30-year calibration is published only for ages 40-59"
+
+# Neither measure declares `actions`. 2026 HF Table ILT1 assigns no recommendation
+# to HF risk scores, and the paper's >=10% 10-year HF figure is used descriptively
+# when characterising populations, with no clinical action attached to it, so
+# design §7's rule (no action string without a source node behind it) leaves
+# `actions` null here.
+HF_RISK_10Y = MeasureSpec(
+    key="hf_risk_10y",
+    label="10-year risk of incident heart failure",
+    unit="percent",
+    direction="higher_is_worse",
+    horizon="10y",
+    outcome="incident_heart_failure",
+    precision=2,
+    bands=NoBandsPublished(_NO_BANDS_REASON),
+)
+
+HF_RISK_30Y = MeasureSpec(
+    key="hf_risk_30y",
+    label="30-year risk of incident heart failure",
+    unit="percent",
+    direction="higher_is_worse",
+    horizon="30y",
+    outcome="incident_heart_failure",
+    precision=2,
+    bands=NoBandsPublished(_NO_BANDS_REASON),
+    null_reason=_NULL_30Y_REASON,
+)
 
 
 # =========================================================
@@ -558,36 +607,9 @@ def _resolve_t2dm_predictors(
 
 
 # =========================================================
-# Result model
-# =========================================================
-
-class Score2HfResult(CalculatorResult):
-    """Result of the SCORE2-HF incident heart failure risk calculation.
-
-    Extends the shared CalculatorResult with the two things a single `score`
-    cannot carry: the second published horizon, and an explicit record of which
-    type 2 diabetes predictors were assumed rather than measured.
-    """
-
-    """Calibrated 30-year incident HF risk in percent.
-
-    None (with a warning) at age 60 and above: SCORE2-HF estimates 30-year
-    risk only for individuals aged 40-59.
-    """
-    risk_30y_pct: float | None
-    """T2DM-only predictors that were imputed, and the value used, e.g.
-    {"hba1c": 52.0, "age_at_diabetes_diagnosis": 55.0}. Empty when nothing was
-    imputed."""
-    imputed_fields: Dict[str, float] = {}
-    """Non-blocking notes: imputed T2DM details, T2DM details ignored for a
-    non-diabetic, 30-year horizon unavailable at age >=60, implausibly high
-    result, do-not-sum-with-SCORE2."""
-    warnings: list[str] = []
-
-
-# =========================================================
 # Calculator
 # =========================================================
+
 
 class Score2HfCalculator(BaseCalculator[Score2HfInput]):
     """SCORE2-HF risk calculator for incident heart failure in primary prevention.
@@ -597,7 +619,36 @@ class Score2HfCalculator(BaseCalculator[Score2HfInput]):
     applies the region- and horizon-specific recalibration. The competing risk
     of non-HF death is already handled inside the subdistribution coefficients
     and the recalibration, so no lifetable is needed at use time.
+
+    Both published horizons are measures on every call (design §5.2). Only the
+    10-year one is always a number: `hf_risk_30y` is null at ages 60 and above,
+    because the 30-year calibration is published only for ages 40-59, and that
+    reason is declared on the measure so the base can render it (design §5.4).
+    Neither measure is banded; the `NoBandsPublished` declaration makes the base
+    emit the design §6.6 standing warning, which retires the sentinel string this
+    module used to write itself.
     """
+
+    # 2026 ESC HF guideline (ehag100) Sec 4.1.2 names SCORE2-HF without
+    # assigning it a recommendation class, and 2026 ESC/ERA CKD Table 4
+    # (tbl_ehag098-T4) lists it among the scores that incorporate eGFR; that
+    # table's footnote is the source of the do-not-sum warning below. There is
+    # no band node to cite, so `bands` stays null and `primary_publication`
+    # carries the model's own source (audit §3: definition node is the PMID).
+    # Task 29 re-runs the design §16 procedure over every calculator.
+    guideline = Guideline(
+        episode="ehag100",
+        recommendation="tbl_ehag098-T4 (no recommendation class assigned)",
+        primary_publication=(
+            "SCORE2-HF Writing Group and European Society of Cardiology's "
+            "Cardiovascular Risk Collaboration. Prediction of incident heart "
+            "failure in individuals without prior cardiovascular disease: the "
+            "SCORE2-HF risk model. Eur Heart J 2026;47(34):4758-4772. "
+            "doi:10.1093/eurheartj/ehag154. PMID 41810943, PMC13549722."
+        ),
+    )
+    measures = (HF_RISK_10Y, HF_RISK_30Y)
+    headline = "hf_risk_10y"
 
     @property
     def name(self) -> str:
@@ -619,23 +670,28 @@ class Score2HfCalculator(BaseCalculator[Score2HfInput]):
             "diagnosis and HbA1c are used when available and otherwise imputed "
             "at cohort medians. No cholesterol input. Do not sum the HF risk "
             "with a SCORE2 CVD risk. No guideline risk categories exist, so "
-            "risk_level is 'Not available'; the publication discusses a "
-            "descriptive 10% 10-year HF risk threshold without attaching an "
-            "action to it."
+            "both measures carry a null band and a standing warning says so; "
+            "the publication discusses a descriptive 10% 10-year HF risk "
+            "threshold without attaching an action to it."
         )
 
     @property
-    def score_unit(self) -> ScoreType:
+    def score_unit(self) -> Literal["points", "percentage"]:
         return "percentage"
 
     def get_input_model(self) -> type[Score2HfInput]:
         return Score2HfInput
 
-    def _calculate_from_validated(
-        self, validated_input: Score2HfInput
-    ) -> Score2HfResult:
-        """Compute the SCORE2-HF risk from validated input."""
-        p = validated_input
+    def _compute(self, p: Score2HfInput) -> Computation:
+        """Compute both SCORE2-HF horizons from validated input.
+
+        The arithmetic is untouched by the migration: the same linear
+        predictor, the same power-not-product baseline-survival step, the same
+        recalibration that consumes a probability, the same 30-year calibration
+        taken from the uncalibrated 10-year risk, and the same `* 100`. Only
+        the two `round(..., 2)` calls leave, because the base rounds each
+        measure to its declared 2 dp precision (design §10.1).
+        """
         age_at_diagnosis, hba1c, imputed_fields = _resolve_t2dm_predictors(p)
 
         lp = _linear_predictor(
@@ -661,14 +717,36 @@ class Score2HfCalculator(BaseCalculator[Score2HfInput]):
                 uncalibrated, region=str(p.region), sex=p.sex, horizon="30"
             ) * 100
 
-        return Score2HfResult(
-            score=round(risk_10y, 2),
-            score_type=self.score_unit,
-            risk_level=self._get_risk_level(risk_10y, validated_input=p),
-            risk_30y_pct=round(risk_30y, 2) if risk_30y is not None else None,
-            imputed_fields=imputed_fields,
+        return Computation(
+            values={"hf_risk_10y": risk_10y, "hf_risk_30y": risk_30y},
+            assumptions=self._imputation_assumptions(imputed_fields),
             warnings=self._build_warnings(p, risk_10y, risk_30y, imputed_fields),
         )
+
+    @staticmethod
+    def _imputation_assumptions(imputed_fields: Dict[str, float]) -> list[Assumption]:
+        """One record per imputed predictor (design §9.1, §9.3).
+
+        `imputed_fields` was a bespoke result field; the contract's typed
+        `assumptions` list replaces it, one record per predictor rather than one
+        dict, so a caller can see exactly which number was assumed and what the
+        model used in its place. The age-at-diagnosis median is capped at the
+        patient's current age, which is why the record states the value used
+        rather than the median alone.
+        """
+        return [
+            Assumption(
+                kind="imputed_input",
+                field=field,
+                value=value,
+                reason=(
+                    f"'{field}' was not supplied for a patient with type 2 "
+                    "diabetes, so the derivation-cohort median was used "
+                    f"instead: {value:g}."
+                ),
+            )
+            for field, value in sorted(imputed_fields.items())
+        ]
 
     def _build_warnings(
         self,
@@ -676,9 +754,17 @@ class Score2HfCalculator(BaseCalculator[Score2HfInput]):
         risk_10y: float,
         risk_30y: float | None,
         imputed_fields: Dict[str, float],
-    ) -> list[str]:
-        """Non-blocking notes about the prediction (never exceptions)."""
-        warnings: list[str] = []
+    ) -> list[Warning]:
+        """Non-blocking notes about the prediction (never exceptions).
+
+        The prose is the same as before the migration; only the container
+        changes, from a bare string to a registered code plus that message, so
+        the contract suite can assert a disclosure by code instead of matching
+        text (design §9.2). The `no_published_risk_categories` warning is absent
+        here on purpose: the base emits it from the two `NoBandsPublished`
+        declarations.
+        """
+        warnings: list[Warning] = []
 
         if imputed_fields:
             details = ", ".join(
@@ -686,53 +772,66 @@ class Score2HfCalculator(BaseCalculator[Score2HfInput]):
                 for field, value in sorted(imputed_fields.items())
             )
             warnings.append(
-                f"Type 2 diabetes details were not supplied and were imputed "
-                f"at derivation-cohort medians ({details}). Supply "
-                f"age_at_diabetes_diagnosis and hba1c for a patient-specific "
-                f"estimate; imputation can understate risk by several "
-                f"percentage points in long-duration or poorly controlled "
-                f"diabetes."
+                Warning(
+                    code="imputed_input",
+                    message=(
+                        f"Type 2 diabetes details were not supplied and were imputed "
+                        f"at derivation-cohort medians ({details}). Supply "
+                        f"age_at_diabetes_diagnosis and hba1c for a patient-specific "
+                        f"estimate; imputation can understate risk by several "
+                        f"percentage points in long-duration or poorly controlled "
+                        f"diabetes."
+                    ),
+                )
             )
 
         if not p.diabetes and (
             p.age_at_diabetes_diagnosis is not None or p.hba1c is not None
         ):
             warnings.append(
-                "Diabetes is False, so the supplied type 2 diabetes details "
-                "(age_at_diabetes_diagnosis, hba1c) were ignored."
+                Warning(
+                    code="predictor_ignored",
+                    message=(
+                        "Diabetes is False, so the supplied type 2 diabetes details "
+                        "(age_at_diabetes_diagnosis, hba1c) were ignored."
+                    ),
+                )
             )
 
         if risk_30y is None:
             warnings.append(
-                "No 30-year estimate: SCORE2-HF reports 30-year heart failure "
-                "risk only for individuals aged 40-59."
+                Warning(
+                    code="value_not_available",
+                    message=(
+                        "No 30-year estimate: SCORE2-HF reports 30-year heart failure "
+                        "risk only for individuals aged 40-59."
+                    ),
+                )
             )
 
         if risk_10y >= _SATURATION_WARNING_PCT:
             warnings.append(
-                "Predicted 10-year risk is at or near the ceiling of the "
-                "scale, which indicates an input combination outside the "
-                "model's plausible range; at this level the 30-year estimate "
-                "can fall below the 10-year one and region ordering can "
-                "invert."
+                Warning(
+                    code="saturation_risk",
+                    message=(
+                        "Predicted 10-year risk is at or near the ceiling of the "
+                        "scale, which indicates an input combination outside the "
+                        "model's plausible range; at this level the 30-year estimate "
+                        "can fall below the 10-year one and region ordering can "
+                        "invert."
+                    ),
+                )
             )
 
         warnings.append(
-            "Do not sum this heart failure risk with a SCORE2, SCORE2-OP or "
-            "SCORE2-Diabetes CVD risk: the 2026 ESC/ERA CKD guideline Table 4 "
-            "and the SCORE2-HF paper both warn that combined estimates from "
-            "separate equations could be inflated."
+            Warning(
+                code="do_not_sum_with_score2_cvd",
+                message=(
+                    "Do not sum this heart failure risk with a SCORE2, SCORE2-OP or "
+                    "SCORE2-Diabetes CVD risk: the 2026 ESC/ERA CKD guideline Table 4 "
+                    "and the SCORE2-HF paper both warn that combined estimates from "
+                    "separate equations could be inflated."
+                ),
+            )
         )
         return warnings
-
-    def _get_risk_level(
-        self, score: float, *, validated_input: Score2HfInput | None = None
-    ) -> str:
-        """No risk categories are defined for SCORE2-HF.
-
-        Neither the publication nor the 2026 ESC HF / CKD guidelines define
-        cut-offs, and 2026 HF Table ILT1 assigns no recommendation to HF risk
-        scores. The paper uses a >=10% 10-year HF risk descriptively when
-        characterising populations, without attaching a clinical action to it.
-        """
-        return "Not available"

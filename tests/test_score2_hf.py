@@ -1,4 +1,5 @@
-"""Tests for the SCORE2-HF incident heart failure risk calculator.
+"""Tests for the SCORE2-HF incident heart failure risk calculator, migrated to
+the result envelope.
 
 The reference values come from three places, in decreasing order of authority:
 
@@ -12,6 +13,20 @@ The reference values come from three places, in decreasing order of authority:
 3. The paper's narrative risk examples and the derived properties of the
    published parameters (region ordering, the 30-year horizon rule, the
    non-monotonicity noted in docs/plans/score2-hf-risk.md Sec 1.3).
+
+Every expected number carries over verbatim from the pre-envelope assertions
+(design §17.1): `result.score` becomes `hf_risk_10y` and `result.risk_30y_pct`
+becomes `hf_risk_30y`, both read through `get_measure`, at the same 2 dp the old
+`round(..., 2)` produced. The arithmetic in `_compute` is the arithmetic the
+module ran before, so a mismatch below is a migration bug, not a test to update.
+
+What changed is the shape. `risk_level == "Not available"` becomes a null band
+triple on both measures plus the design §6.6 standing warning the base emits from
+the shared `NoBandsPublished` reason; `imputed_fields` becomes one
+`Assumption(kind="imputed_input")` per imputed predictor (design §9.3); and the
+free-text notes become warnings with registered codes. `hf_risk_30y` is the
+corpus's second genuine `value: null` (design §5.4) and is never the headline,
+which is what keeps a null headline unreachable here.
 """
 
 import math
@@ -20,17 +35,33 @@ import pytest
 from pydantic import ValidationError
 
 from cardioriskmcp.calculators.score2_hf import (
+    HF_RISK_10Y,
+    HF_RISK_30Y,
     Score2HfCalculator,
     Score2HfInput,
     _BASELINE_SURVIVAL,
     _MODEL_COEFFICIENTS,
+    _NO_BANDS_REASON,
+    _NULL_30Y_REASON,
     _REGION_CALIBRATION,
     _calibrated_risk,
     _linear_predictor,
     _resolve_t2dm_predictors,
     _uncalibrated_risk,
 )
-from cardioriskmcp.core.base import CalculatorResult
+from cardioriskmcp.core.envelope import RiskResult
+from tests.helpers.envelope import (
+    assert_headline,
+    assert_no_band,
+    assert_value,
+    assert_warning,
+    get_measure,
+)
+
+# The two measure keys this calculator declares (plan Appendix A, Task 12).
+HF_10Y = "hf_risk_10y"
+HF_30Y = "hf_risk_30y"
+MEASURE_KEYS = (HF_10Y, HF_30Y)
 
 
 # ── Reference profiles ───────────────────────────────────────────────────────
@@ -119,6 +150,16 @@ def as_input(overrides=None):
     return Score2HfInput.model_validate(data)
 
 
+def value_of(result: RiskResult, key: str) -> float | None:
+    """The measure's value, for range and ordering assertions.
+
+    Exact numbers are pinned with `assert_value`; this is for the comparisons the
+    pre-migration file wrote against `result.score` / `result.risk_30y_pct` and
+    that have no single expected literal (`0 < score <= 100`, monotone in age).
+    """
+    return get_measure(result, key).value
+
+
 # ── Golden test: bit-for-bit parity with the official Appendix S1 workbook ───
 
 class TestOfficialExcelParity:
@@ -187,8 +228,8 @@ class TestOfficialExcelParity:
     def test_calculator_end_to_end_matches_workbook(self, calculator, region):
         """The public result matches the workbook to its reported precision."""
         result = calculator.calculate({**EXCEL_PATIENT, "region": region})
-        assert result.score == pytest.approx(EXCEL_10Y["male"][region], abs=0.005)
-        assert result.risk_30y_pct == pytest.approx(EXCEL_30Y["male"][region], abs=0.005)
+        assert value_of(result, HF_10Y) == pytest.approx(EXCEL_10Y["male"][region], abs=0.005)
+        assert value_of(result, HF_30Y) == pytest.approx(EXCEL_30Y["male"][region], abs=0.005)
 
 
 # ── One test per published coefficient ───────────────────────────────────────
@@ -418,12 +459,14 @@ class TestCalibration:
         """
         moderate = calculator.calculate({**E3_PATIENT, "region": "moderate"})
         high = calculator.calculate({**E3_PATIENT, "region": "high"})
-        assert moderate.score == pytest.approx(20.6021, abs=0.005)
-        assert high.score == pytest.approx(33.2726, abs=0.005)
-        assert moderate.score < high.score, "10-year region ordering must hold"
-        assert moderate.risk_30y_pct == pytest.approx(79.5840, abs=0.005)
-        assert high.risk_30y_pct == pytest.approx(79.0631, abs=0.005)
-        assert moderate.risk_30y_pct > high.risk_30y_pct, (
+        assert value_of(moderate, HF_10Y) == pytest.approx(20.6021, abs=0.005)
+        assert value_of(high, HF_10Y) == pytest.approx(33.2726, abs=0.005)
+        assert value_of(moderate, HF_10Y) < value_of(high, HF_10Y), (
+            "10-year region ordering must hold"
+        )
+        assert value_of(moderate, HF_30Y) == pytest.approx(79.5840, abs=0.005)
+        assert value_of(high, HF_30Y) == pytest.approx(79.0631, abs=0.005)
+        assert value_of(moderate, HF_30Y) > value_of(high, HF_30Y), (
             "published 30-year inversion: moderate must exceed high for E3"
         )
 
@@ -565,7 +608,8 @@ class TestInputModel:
             {**self._valid_data(), "total_cholesterol": 5.5, "hdl_cholesterol": 1.2}
         )
         plain = calculator.calculate(self._valid_data())
-        assert with_cholesterol.score == plain.score
+        for key in MEASURE_KEYS:
+            assert value_of(with_cholesterol, key) == value_of(plain, key)
 
     def test_no_cholesterol_or_af_fields(self):
         fields = set(Score2HfInput.model_fields)
@@ -622,17 +666,37 @@ class TestReducedMode:
         age_at_diagnosis, _, _ = _resolve_t2dm_predictors(model)
         assert age_at_diagnosis <= 41
 
+    def test_imputed_predictors_are_recorded_as_assumptions(self, calculator):
+        """design §9.3: `imputed_fields` becomes one Assumption per predictor.
+
+        One record per imputed field, in sorted field order, each naming the
+        value the model actually used — the age-at-diagnosis median is capped at
+        the patient's current age, so the record cannot just restate the median.
+        """
+        result = calculator.calculate({**EXCEL_PATIENT, "diabetes": True, "region": "low"})
+        imputed = [a for a in result.assumptions if a.kind == "imputed_input"]
+        assert [(a.field, a.value) for a in imputed] == [
+            ("age_at_diabetes_diagnosis", 54.0),
+            ("hba1c", 51.0),
+        ]
+        for assumption in imputed:
+            assert "derivation-cohort median" in assumption.reason
+
     def test_imputation_warning_names_the_values(self, calculator):
         result = calculator.calculate({**EXCEL_PATIENT, "diabetes": True, "region": "low"})
-        assert result.imputed_fields == {"age_at_diabetes_diagnosis": 54.0, "hba1c": 51.0}
-        text = " ".join(result.warnings)
+        warnings = assert_warning(result, "imputed_input")
+        assert len(warnings) == 1
+        text = warnings[0].message
         assert "imputed" in text and "54" in text and "51" in text
 
     def test_ignored_details_warning_for_non_diabetic(self, calculator):
         result = calculator.calculate(
             {**EXCEL_PATIENT, "diabetes": False, "hba1c": 60.0, "region": "low"}
         )
-        assert any("were ignored" in w for w in result.warnings)
+        warnings = assert_warning(result, "predictor_ignored")
+        assert len(warnings) == 1
+        assert "were ignored" in warnings[0].message
+        assert not [a for a in result.assumptions if a.kind == "imputed_input"]
 
     def test_impossible_t2dm_details_do_not_block_a_non_diabetic(self, calculator):
         """A stray, impossible age at diagnosis on a non-diabetic is dropped.
@@ -652,9 +716,11 @@ class TestReducedMode:
             if k not in ("age_at_diabetes_diagnosis", "hba1c")
         }
         result = calculator.calculate(stray)
-        assert result.score == calculator.calculate(clean).score
-        assert result.imputed_fields == {}
-        assert any("were ignored" in w for w in result.warnings)
+        clean_result = calculator.calculate(clean)
+        for key in MEASURE_KEYS:
+            assert value_of(result, key) == value_of(clean_result, key)
+        assert not [a for a in result.assumptions if a.kind == "imputed_input"]
+        assert_warning(result, "predictor_ignored")
 
     def test_reduced_mode_understates_a_severe_diabetic_profile(self, calculator):
         """Plan Sec 5: E3 loses about 7.8 pp of 10-year risk under imputation."""
@@ -664,8 +730,8 @@ class TestReducedMode:
         )
         full = calculator.calculate({**e3, "age_at_diabetes_diagnosis": 45, "hba1c": 69})
         reduced = calculator.calculate(e3)
-        assert full.score == pytest.approx(33.27, abs=0.01)
-        assert reduced.score == pytest.approx(25.52, abs=0.01)
+        assert value_of(full, HF_10Y) == pytest.approx(33.27, abs=0.01)
+        assert value_of(reduced, HF_10Y) == pytest.approx(25.52, abs=0.01)
 
     def test_zero_contribution_would_be_lower_than_median_imputation(self, calculator):
         """The documented reason medians beat centring values (plan Sec 0.5)."""
@@ -677,8 +743,8 @@ class TestReducedMode:
         centred = calculator.calculate(
             {**base, "age_at_diabetes_diagnosis": 50, "hba1c": 31}
         )
-        assert medians.score == pytest.approx(9.75, abs=0.01)
-        assert centred.score == pytest.approx(8.47, abs=0.01)
+        assert value_of(medians, HF_10Y) == pytest.approx(9.75, abs=0.01)
+        assert value_of(centred, HF_10Y) == pytest.approx(8.47, abs=0.01)
 
 
 # ── 30-year horizon availability ─────────────────────────────────────────────
@@ -689,23 +755,53 @@ class TestHorizonAvailability:
     @pytest.mark.parametrize("age", [40, 45, 55, 59])
     def test_available_up_to_59(self, calculator, age):
         result = calculator.calculate({**EXCEL_PATIENT, "age": age, "region": "low"})
-        assert result.risk_30y_pct is not None
+        assert value_of(result, HF_30Y) is not None
 
     @pytest.mark.parametrize("age", [60, 70, 84])
     def test_none_above_59_with_warning(self, calculator, age):
         result = calculator.calculate({**EXCEL_PATIENT, "age": age, "region": "low"})
-        assert result.risk_30y_pct is None
-        assert any("40-59" in w for w in result.warnings)
+        assert_value(result, HF_30Y, None)
+        warnings = assert_warning(result, "value_not_available")
+        assert len(warnings) == 1
+        assert "40-59" in warnings[0].message
+
+    def test_a_null_measure_is_unbanded_and_states_its_declared_reason(self, calculator):
+        """design §5.4 and §8.2, and the `score2_hf` half of Review Focus 1.
+
+        The null measure keeps a null band triple and renders the reason declared
+        on its `MeasureSpec`; the 10-year measure stays numeric and stays the
+        headline, because `score2_hf`'s nullable measure is never the headline and
+        no other measure is promoted into that slot.
+        """
+        result = calculator.calculate({**EXCEL_PATIENT, "age": 70, "region": "low"})
+        assert_headline(result, HF_10Y)
+
+        measure = get_measure(result, HF_30Y)
+        assert measure.value is None
+        assert (measure.band, measure.band_scale, measure.band_thresholds) == (
+            None,
+            None,
+            None,
+        )
+        assert measure.interpretation == (
+            f"{measure.label}: not available — {_NULL_30Y_REASON}."
+        )
+        assert value_of(result, HF_10Y) is not None
+        assert_headline(result, HF_10Y)
 
     def test_ten_year_always_present(self, calculator):
         for age in (40, 59, 60, 84):
             result = calculator.calculate({**EXCEL_PATIENT, "age": age, "region": "moderate"})
-            assert result.score is not None and result.score > 0
+            score = value_of(result, HF_10Y)
+            assert score is not None and score > 0
 
     def test_risk_increases_with_age(self, calculator):
         previous = 0.0
         for age in range(40, 85):
-            score = calculator.calculate({**EXCEL_PATIENT, "age": age, "region": "low"}).score
+            score = value_of(
+                calculator.calculate({**EXCEL_PATIENT, "age": age, "region": "low"}),
+                HF_10Y,
+            )
             assert score > previous
             previous = score
 
@@ -737,9 +833,10 @@ class TestSaturation:
         assert len(corners) == 64
         for case in corners:
             result = calculator.calculate(case)
-            assert 0.0 < result.score <= 100.0, case
-            if result.risk_30y_pct is not None:
-                assert 0.0 < result.risk_30y_pct <= 100.0, case
+            assert 0.0 < value_of(result, HF_10Y) <= 100.0, case
+            risk_30y = value_of(result, HF_30Y)
+            if risk_30y is not None:
+                assert 0.0 < risk_30y <= 100.0, case
 
     def test_most_extreme_profile_saturates_and_warns(self, calculator):
         result = calculator.calculate(
@@ -750,8 +847,10 @@ class TestSaturation:
                 "age_at_diabetes_diagnosis": 20, "hba1c": 250, "region": "low",
             }
         )
-        assert result.score > 99.0
-        assert any("ceiling of the scale" in w for w in result.warnings)
+        assert value_of(result, HF_10Y) > 99.0
+        warnings = assert_warning(result, "saturation_risk")
+        assert len(warnings) == 1
+        assert "ceiling of the scale" in warnings[0].message
 
     def test_lowest_risk_profile_is_numerically_safe(self, calculator):
         result = calculator.calculate(
@@ -761,8 +860,9 @@ class TestSaturation:
                 "egfr": 150, "diabetes": False, "region": "low",
             }
         )
-        assert 0.0 < result.score < 0.2
-        assert result.risk_30y_pct is not None and result.risk_30y_pct < 2.0
+        assert 0.0 < value_of(result, HF_10Y) < 0.2
+        risk_30y = value_of(result, HF_30Y)
+        assert risk_30y is not None and risk_30y < 2.0
 
 
 # ── Published expected values ────────────────────────────────────────────────
@@ -804,11 +904,11 @@ class TestExpectedValues:
     )
     def test_expected_values(self, calculator, label, patient, region, expected_10y, expected_30y):
         result = calculator.calculate({**patient, "region": region})
-        assert result.score == pytest.approx(expected_10y, abs=0.005), label
+        assert value_of(result, HF_10Y) == pytest.approx(expected_10y, abs=0.005), label
         if expected_30y is None:
-            assert result.risk_30y_pct is None, label
+            assert value_of(result, HF_30Y) is None, label
         else:
-            assert result.risk_30y_pct == pytest.approx(expected_30y, abs=0.005), label
+            assert value_of(result, HF_30Y) == pytest.approx(expected_30y, abs=0.005), label
 
     @pytest.mark.parametrize(
         "region,expected",
@@ -816,7 +916,7 @@ class TestExpectedValues:
     )
     def test_e1_across_regions(self, calculator, region, expected):
         result = calculator.calculate({**EXCEL_PATIENT, "region": region})
-        assert result.score == pytest.approx(expected, abs=0.005)
+        assert value_of(result, HF_10Y) == pytest.approx(expected, abs=0.005)
 
     def test_paper_narrative_seventy_year_old_reference_profile(self, calculator):
         """Results text: 70-year-olds, low region, no adverse factors ~8% M / 6% F.
@@ -827,8 +927,10 @@ class TestExpectedValues:
         """
         profile = dict(systolic_bp=120, bmi=25, current_smoking=False,
                        antihypertensive_medication=False, egfr=90, diabetes=False, age=70)
-        men = calculator.calculate({**profile, "sex": "male", "region": "low"}).score
-        women = calculator.calculate({**profile, "sex": "female", "region": "low"}).score
+        men = value_of(calculator.calculate({**profile, "sex": "male", "region": "low"}), HF_10Y)
+        women = value_of(
+            calculator.calculate({**profile, "sex": "female", "region": "low"}), HF_10Y
+        )
         assert 4.0 < men < 10.0
         assert 3.0 < women < 8.0
         assert women < men
@@ -838,7 +940,9 @@ class TestExpectedValues:
         profile = dict(systolic_bp=145, bmi=32, current_smoking=True,
                        antihypertensive_medication=True, egfr=90, diabetes=True,
                        age_at_diabetes_diagnosis=60, hba1c=51, age=70)
-        men = calculator.calculate({**profile, "sex": "male", "region": "low"}).score
+        men = value_of(
+            calculator.calculate({**profile, "sex": "male", "region": "low"}), HF_10Y
+        )
         assert 15.0 < men < 30.0
 
     def test_paper_narrative_very_high_region(self, calculator):
@@ -847,7 +951,7 @@ class TestExpectedValues:
                        antihypertensive_medication=True, egfr=90, diabetes=True,
                        age_at_diabetes_diagnosis=60, hba1c=51, age=70)
         result = calculator.calculate({**profile, "sex": "male", "region": "very_high"})
-        assert 45.0 < result.score < 65.0
+        assert 45.0 < value_of(result, HF_10Y) < 65.0
 
 
 # ── Metadata ─────────────────────────────────────────────────────────────────
@@ -879,42 +983,195 @@ class TestCalculatorMetadata:
             "antihypertensive",
             "No cholesterol input",
             "Do not sum",
-            "Not available",
+            "No guideline risk categories exist",
         ):
             assert phrase in description, phrase
 
+    def test_guideline_records_the_esc_anchor_and_the_publication(self, calculator):
+        """Audit §3: episode `ehag100` §4.1.2, no band node, `ehag098-T4` for use.
 
-# ── Result contract (ADR-0002) ───────────────────────────────────────────────
+        `bands` stays null because no guideline table publishes risk categories
+        for this score; the primary publication carries the model's own source.
+        Task 29 re-runs the design §16 procedure over every calculator.
+        """
+        guideline = calculator.calculate({**EXCEL_PATIENT, "region": "low"}).guideline
+        assert guideline.episode == "ehag100"
+        assert guideline.definition is None
+        assert guideline.bands is None
+        assert "tbl_ehag098-T4" in guideline.recommendation
+        assert "PMID 41810943" in guideline.primary_publication
 
-class TestResultContract:
-    def test_result_is_a_calculator_result(self, calculator):
+
+# ── Measure declarations (plan Appendix A, Task 12) ──────────────────────────
+
+class TestMeasureDeclarations:
+    """What the base assembles from, pinned as data rather than as behaviour."""
+
+    def test_both_measures_are_declared(self, calculator):
+        assert calculator.measures == (HF_RISK_10Y, HF_RISK_30Y)
+        assert calculator.headline == HF_10Y
+
+    def test_keys_horizons_units_directions_and_precisions(self, calculator):
+        declared = {spec.key: spec for spec in calculator.measures}
+        assert set(declared) == set(MEASURE_KEYS)
+        assert declared[HF_10Y].horizon == "10y"
+        assert declared[HF_30Y].horizon == "30y"
+        for measure in calculator.measures:
+            assert measure.unit == "percent"
+            assert measure.direction == "higher_is_worse"
+            assert measure.outcome == "incident_heart_failure"
+            # Appendix A: percent measures are 2 dp unless stated, and the old
+            # code rounded both horizons to 2 dp, so nothing moves.
+            assert measure.precision == 2
+
+    def test_both_measures_publish_no_bands_and_share_one_reason(self, calculator):
+        """One shared reason, so the base emits ONE §6.6 warning naming both keys."""
+        reasons = {measure.bands.reason for measure in calculator.measures}
+        assert reasons == {_NO_BANDS_REASON}
+
+    def test_no_measure_declares_actions(self, calculator):
+        """Design §7: no source node attaches an action to a SCORE2-HF threshold."""
+        for measure in calculator.measures:
+            assert measure.actions is None
+
+    def test_only_the_thirty_year_measure_declares_a_null_reason(self, calculator):
+        assert HF_RISK_30Y.null_reason == _NULL_30Y_REASON
+        assert HF_RISK_10Y.null_reason is None
+
+
+# ── Result envelope ──────────────────────────────────────────────────────────
+
+class TestEnvelopeShape:
+    """The shape every migrated calculator must produce (design §17.2)."""
+
+    def test_result_is_a_risk_result(self, calculator):
         result = calculator.calculate({**EXCEL_PATIENT, "region": "low"})
-        assert isinstance(result, CalculatorResult)
+        assert isinstance(result, RiskResult)
+        assert result.calculator_id == "score2_hf"
 
-    def test_base_fields(self, calculator):
-        result = calculator.calculate({**EXCEL_PATIENT, "region": "low"})
-        assert result.score_type == "percentage"
-        assert result.risk_level == "Not available"
-        assert isinstance(result.score, float)
-
-    def test_dumped_keys_are_exactly_base_plus_declared_extras(self, calculator):
+    def test_dumped_keys_are_the_envelope(self, calculator):
         result = calculator.calculate({**EXCEL_PATIENT, "region": "low"})
         assert set(result.model_dump().keys()) == {
-            "score", "score_type", "risk_level", "risk_30y_pct",
-            "imputed_fields", "warnings",
+            "calculator_id", "guideline", "headline", "scores",
+            "audit", "assumptions", "warnings",
         }
 
-    def test_do_not_sum_warning_is_always_present(self, calculator):
-        result = calculator.calculate({**EXCEL_PATIENT, "region": "low"})
-        assert any("Do not sum" in w for w in result.warnings)
+    def test_both_horizons_are_measures_on_every_call(self, calculator):
+        """design §5.2: the null horizon is still a measure, with a null value.
 
-    def test_warnings_are_strings_not_exceptions(self, calculator):
-        result = calculator.calculate({**EXCEL_PATIENT, "region": "low"})
-        assert all(isinstance(w, str) for w in result.warnings)
+        Compared as a set: `scores[]` position carries no meaning (design §5.1),
+        so the contract cannot be pinned to an array order.
+        """
+        for age in (45, 75):
+            keys = [
+                measure.key
+                for measure in calculator.calculate(
+                    {**EXCEL_PATIENT, "age": age, "region": "low"}
+                ).scores
+            ]
+            assert len(keys) == len(set(keys)) == 2
+            assert set(keys) == set(MEASURE_KEYS)
 
-    def test_score_is_the_10_year_estimate(self, calculator):
-        """`score` never changes meaning with age or horizon availability."""
+    def test_headline_is_the_ten_year_estimate_whatever_the_age(self, calculator):
+        """The headline never changes meaning, and never moves to the null measure."""
+        for age in (40, 59, 60, 84):
+            assert_headline(
+                calculator.calculate({**EXCEL_PATIENT, "age": age, "region": "low"}),
+                HF_10Y,
+            )
+
+    def test_hf_risk_10y_is_the_10_year_estimate(self, calculator):
+        """Both calls report a 10-year risk, so they are comparable across ages."""
         young = calculator.calculate({**EXCEL_PATIENT, "age": 45, "region": "low"})
         old = calculator.calculate({**EXCEL_PATIENT, "age": 75, "region": "low"})
-        assert young.risk_30y_pct is not None and old.risk_30y_pct is None
-        assert old.score > young.score  # both are 10-year risks
+        assert value_of(young, HF_30Y) is not None and value_of(old, HF_30Y) is None
+        assert value_of(old, HF_10Y) > value_of(young, HF_10Y)
+
+    @pytest.mark.parametrize(
+        "input_data",
+        [
+            {**EXCEL_PATIENT, "region": "low"},
+            {**EXCEL_PATIENT, "age": 84, "region": "very_high"},
+            {**E3_PATIENT, "region": "moderate"},
+            {**EXCEL_PATIENT, "diabetes": True, "region": "high"},
+        ],
+    )
+    def test_neither_measure_is_ever_banded(self, calculator, input_data):
+        result = calculator.calculate(input_data)
+        for key in MEASURE_KEYS:
+            assert_no_band(result, key)
+
+    def test_one_standing_warning_names_both_unbanded_keys(self, calculator):
+        """design §6.6: one warning per distinct reason, naming every key that shares it."""
+        warnings = assert_warning(calculator.calculate({**EXCEL_PATIENT, "region": "low"}),
+                                  "no_published_risk_categories")
+        assert len(warnings) == 1
+        message = warnings[0].message
+        assert _NO_BANDS_REASON in message
+        for key in MEASURE_KEYS:
+            assert key in message
+        assert "Do not assign a risk category" in message
+
+    def test_the_banded_template_is_the_no_categories_one(self, calculator):
+        """design §8.2: label, value in the measure's own unit, then the fixed clause."""
+        result = calculator.calculate({**EXCEL_PATIENT, "region": "low"})
+        assert get_measure(result, HF_10Y).interpretation == (
+            "10-year risk of incident heart failure: 2.71%. No published risk "
+            "categories — do not categorise."
+        )
+        assert get_measure(result, HF_30Y).interpretation == (
+            "30-year risk of incident heart failure: 15.9%. No published risk "
+            "categories — do not categorise."
+        )
+
+    def test_values_are_reported_on_the_declared_grid(self, calculator):
+        """The base rounds to 2 dp, which is what the deleted `round(..., 2)` did."""
+        result = calculator.calculate({**EXCEL_PATIENT, "region": "low"})
+        assert_value(result, HF_10Y, 2.71)
+        assert_value(result, HF_30Y, 15.9)
+
+    def test_do_not_sum_warning_is_always_present(self, calculator):
+        for input_data in (
+            {**EXCEL_PATIENT, "region": "low"},
+            {**EXCEL_PATIENT, "age": 84, "region": "very_high"},
+        ):
+            warnings = assert_warning(calculator.calculate(input_data),
+                                      "do_not_sum_with_score2_cvd")
+            assert len(warnings) == 1
+            assert "Do not sum" in warnings[0].message
+
+    def test_warnings_are_code_and_message_pairs(self, calculator):
+        result = calculator.calculate({**EXCEL_PATIENT, "region": "low"})
+        assert all(warning.code and warning.message for warning in result.warnings)
+        assert {warning.code for warning in result.warnings} == {
+            "no_published_risk_categories",
+            "do_not_sum_with_score2_cvd",
+        }
+
+    def test_no_selector_default_or_ladder_choice_is_recorded(self, calculator):
+        """Every input is required and no ladder is context-keyed, so nothing to record.
+
+        The only `assumptions` this calculator can produce are the T2DM
+        imputations (design §9.3).
+        """
+        result = calculator.calculate({**EXCEL_PATIENT, "region": "low"})
+        assert result.assumptions == []
+
+    def test_audit_is_empty_for_this_calculator(self, calculator):
+        """design §18 decision 12 / §13: SCORE2-HF has no per-item breakdown.
+
+        The three fields `Score2HfResult` added were the second horizon (now a
+        measure), the imputation record (now an `Assumption`) and the notes (now
+        coded warnings), so nothing is left for an audit payload to carry.
+        """
+        assert calculator.calculate({**EXCEL_PATIENT, "region": "low"}).audit is None
+
+    def test_no_pre_envelope_field_or_sentinel_survives(self, calculator):
+        for age in (45, 75):
+            result = calculator.calculate({**EXCEL_PATIENT, "age": age, "region": "low"})
+            for retired in ("score", "score_type", "risk_level", "risk_30y_pct",
+                            "imputed_fields"):
+                assert retired not in result.model_dump()
+            dumped = result.model_dump_json()
+            for sentinel in ("Not available", "Not applicable"):
+                assert sentinel not in dumped
