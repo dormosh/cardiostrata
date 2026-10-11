@@ -48,6 +48,30 @@ WARNING_CODES: frozenset[str] = frozenset(
         # the NT-proBNP 650 ng/L split was derived inside the COMPERA database, while
         # the 6MWD and BNP cut-offs were adopted from REVEAL).
         "cut_off_provenance",
+        # The score's published cut-offs are defined for one measurement convention
+        # and the calculator cannot tell whether the caller's value was taken that
+        # way; the message names the convention, where it fails and what must be
+        # excluded before the number is read as the disease (`lqts_diagnostic_score`:
+        # QTc assumed Bazett-corrected, secondary causes of QT prolongation).
+        "measurement_convention_assumed",
+        # A scored row is defined for part of the input space only, so a finding
+        # that would score under another value of that field awards nothing here;
+        # the message names the row and the value that would score
+        # (`lqts_diagnostic_score`: the 450-459 ms QTc row is specified 'in males').
+        # Not `boundary_is_exclusive`: nothing sits on a threshold, the row's own
+        # definition excludes this patient.
+        "criterion_limited_by_input",
+        # A diagnostic rule has more than one route and only the score route is
+        # satisfied, so the conclusion rests on the score rather than on a
+        # confirming measurement; legitimate under the source, and the branch a
+        # reader is most likely to doubt (`lqts_diagnostic_score`: score >3 with
+        # resting QTc below 480 ms).
+        "diagnosis_without_confirming_measurement",
+        # A genetic finding in the score carries consequences outside the patient
+        # the score was run on, which the number alone does not show
+        # (`lqts_diagnostic_score`: relatives carrying a pathogenic mutation without
+        # QT prolongation still receive a diagnosis of LQTS).
+        "genetic_finding_implications",
         "value_not_available",
         # A predictor sits outside the range where the published model shape is
         # trustworthy (LIFE-HF LVEF/NT-proBNP turnover, eGFR below the derivation

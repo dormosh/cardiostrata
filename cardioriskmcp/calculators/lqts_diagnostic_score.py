@@ -35,23 +35,30 @@ Three implementation decisions worth knowing:
    booleans would let one syncope score 3.0.
 3. **Three thresholds coexist** and are reported separately rather than
    collapsed: the Schwartz probability bands (<=1 low, 1.5-3 intermediate,
-   >=3.5 high), the ESC diagnostic rule (score >3, or QTc >=480 ms), and the
-   commonly used >=3.0 threshold for referring a patient for genetic testing.
-   They disagree at exactly 3.0.
+   >=3.5 high), which are the declared band ladder on the one measure; the ESC
+   diagnostic rule (score >3, or QTc >=480 ms), which is three audit booleans;
+   and the commonly used >=3.0 threshold for referring a patient for genetic
+   testing, which is a fourth. They disagree at exactly 3.0, and the envelope
+   keeps all four visible instead of collapsing them into one field.
+
+The probability bands are declared data (`LQTS_DIAGNOSTIC_POINTS`), not a band
+function: the base resolves the rung, so the deleted `_probability_band` and
+`_get_risk_level` leave no second copy of the edges behind.
 """
 
 from enum import StrEnum
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
-from pydantic import BeforeValidator, Field
+from pydantic import BaseModel, BeforeValidator, Field
 
 from cardioriskmcp.core.base import (
     BaseCalculator,
     CalculatorInput,
-    CalculatorResult,
-    ScoreType,
+    Computation,
     normalize_sex,
 )
+from cardioriskmcp.core.declaration import Band, BandLadder, MeasureSpec
+from cardioriskmcp.core.envelope import Guideline, Warning
 
 
 # ── Enums ────────────────────────────────────────────────────────────────────
@@ -85,7 +92,7 @@ def _normalize_syncope(v: Any) -> SyncopeCategory:
 # ── Point tables (Table 10, verbatim) ────────────────────────────────────────
 
 # Canonical criterion keys, in Table 10 order. Keys of
-# LqtsDiagnosticScoreResult.criteria_points.
+# LqtsDiagnosticScoreAudit.criteria_points.
 CRITERION_KEYS: tuple[str, ...] = (
     "qtc_ge_480_ms",
     "qtc_460_to_479_ms",
@@ -147,15 +154,6 @@ ESC_DIAGNOSTIC_QTC_THRESHOLD_MS = 480.0
 # Referral threshold for genetic testing used in the LQTS literature.
 GENETIC_TESTING_SCORE_THRESHOLD = 3.0
 
-# Schwartz (1993) probability bands, on the reachable 0.5-point grid:
-# <=1 low, 1.5-3 intermediate, >=3.5 high.
-PROBABILITY_BANDS: tuple[tuple[str, float, float | None], ...] = (
-    ("low", 0.0, 1.0),
-    ("intermediate", 1.5, 3.0),
-    ("high", 3.5, None),
-)
-
-
 # ── Graders ──────────────────────────────────────────────────────────────────
 
 def _qtc_criterion_keys(qtc_ms: float, sex: str) -> tuple[str, ...]:
@@ -171,14 +169,6 @@ def _qtc_criterion_keys(qtc_ms: float, sex: str) -> tuple[str, ...]:
     if sex == "male" and qtc_ms >= QTC_BORDERLINE_LOWER_MS:
         return ("qtc_450_to_459_ms_male",)
     return ()
-
-
-def _probability_band(score: float) -> str:
-    """Schwartz probability band containing `score`."""
-    for label, lower, upper in PROBABILITY_BANDS:
-        if score >= lower and (upper is None or score <= upper):
-            return label
-    raise ValueError(f"score {score} falls outside every probability band")
 
 
 # ── Input model ──────────────────────────────────────────────────────────────
@@ -291,20 +281,25 @@ class LqtsDiagnosticScoreInput(CalculatorInput):
         return {key: points[key] for key in CRITERION_KEYS}
 
 
-# ── Result model ─────────────────────────────────────────────────────────────
+# ── Audit payload ────────────────────────────────────────────────────────────
 
-class LqtsDiagnosticScoreResult(CalculatorResult):
-    """Result of the modified long QT syndrome diagnostic score.
+class LqtsDiagnosticScoreAudit(BaseModel):
+    """The per-row breakdown and the diagnostic rules a band cannot carry.
 
-    Extends the shared CalculatorResult with the per-row breakdown and the
-    three published interpretation rules, because a diagnostic score answers a
-    different question from a risk score and the rules do not always agree.
+    `LqtsDiagnosticScoreResult` carried seven extra fields. The score and its
+    probability band are one measure now, and `lqts_probability` - a verbatim
+    duplicate of the band (audit defect 7) - is deleted with it. What stays is
+    what no measure can hold: the point value of every Table 10 row, and the
+    two published rules that are not the probability ladder. The ESC rule is a
+    disjunction, so it is reported as its two routes plus their conclusion, and
+    the genetic-testing referral threshold is a separate judgement on the same
+    total. A diagnostic score answers a different question from a risk score,
+    and these four booleans are where that difference shows (ADR-0002, design
+    §13).
     """
 
     """Point value of every Table 10 row, 0.0 or its published value."""
     criteria_points: dict[str, float]
-    """Schwartz probability of LQTS: low (<=1) | intermediate (1.5-3) | high (>=3.5)."""
-    lqts_probability: str
     """True when the total exceeds the ESC 2022 diagnostic threshold of 3."""
     meets_score_criterion: bool
     """True when resting QTc reaches 480 ms, the other ESC diagnostic route."""
@@ -313,8 +308,36 @@ class LqtsDiagnosticScoreResult(CalculatorResult):
     clinical_diagnosis_supported: bool
     """True at a total >=3, the threshold commonly used to refer for genetic testing."""
     genetic_testing_indicated: bool
-    """Non-blocking notes about measurement assumptions and threshold disagreements."""
-    warnings: list[str] = []
+
+
+# ── Measure declaration (design §6, §10.2) ───────────────────────────────────
+
+# The Schwartz (1993) probability bands - <=1 low, 1.5-3 intermediate, >=3.5
+# high - as a ladder on the grid this measure reports (precision 1, Appendix A).
+# The published scale moves in 0.5 steps, so both floors are reachable values
+# and the generated boundary test can step across each one (design §6.3, §17.3).
+#
+# The floors reproduce the old `_probability_band` exactly on every reachable
+# total: 1.0 and below take `low`, 1.5 to 3.0 take `intermediate`, 3.5 and above
+# take `high`. The old function also raised for a total in one of the printed
+# gaps (1.1-1.4, 3.1-3.4); no sum of Table 10 rows can land there, and the
+# resolver's `at_least` rule is what replaces its upper bounds.
+LQTS_DIAGNOSTIC_POINTS = MeasureSpec(
+    key="lqts_diagnostic_points",
+    label="Modified long QT syndrome diagnostic score",
+    unit="points",
+    direction="higher_is_worse",
+    horizon="not_time_indexed",
+    outcome="long_qt_syndrome",
+    precision=1,
+    bands=BandLadder(
+        bands=[
+            Band(slug="low", at_least=None),
+            Band(slug="intermediate", at_least=1.5),
+            Band(slug="high", at_least=3.5),
+        ]
+    ),
+)
 
 
 # ── Calculator ───────────────────────────────────────────────────────────────
@@ -331,6 +354,25 @@ class LqtsDiagnosticScoreCalculator(BaseCalculator[LqtsDiagnosticScoreInput]):
     sudden cardiac death, Sec 7.2.2, Table 10; original score Schwartz PJ et
     al., Circulation 1993.
     """
+
+    # `bands` is null on purpose: Table 10 publishes the criteria and the point
+    # values, never the probability strata. The 1.5 / 3.5 floors are the 1993
+    # Schwartz paper's own bands, so `primary_publication` carries that source
+    # rather than citing T10 for cut-offs it does not print (design §16 step 5);
+    # Task 29's node-id pass can confirm or correct this.
+    guideline = Guideline(
+        episode="ehac262",
+        definition="tbl_ehac262-T10",
+        recommendation="chk_055_02_e97522ca (diagnostic criterion: QTc >=480 ms "
+                       "or LQTS risk score >3; no class assigned to the score)",
+        primary_publication=(
+            "Schwartz PJ, Moss AJ, Vincent GM, Crampton RS. Diagnostic criteria "
+            "for the long QT syndrome. An update. Circulation 1993;88(2):782-4. "
+            "PMID 8339437."
+        ),
+    )
+    measures = (LQTS_DIAGNOSTIC_POINTS,)
+    headline = "lqts_diagnostic_points"
 
     @property
     def name(self) -> str:
@@ -354,43 +396,45 @@ class LqtsDiagnosticScoreCalculator(BaseCalculator[LqtsDiagnosticScoreInput]):
         )
 
     @property
-    def score_unit(self) -> ScoreType:
+    def score_unit(self) -> Literal["points", "percentage"]:
         return "points"
 
     def get_input_model(self) -> type[LqtsDiagnosticScoreInput]:
         return LqtsDiagnosticScoreInput
 
-    def _calculate_from_validated(
-        self, validated_input: LqtsDiagnosticScoreInput
-    ) -> LqtsDiagnosticScoreResult:
-        """Compute the LQTS diagnostic score and all three interpretations."""
-        points = validated_input.criteria_points()
-        # Every point value is a multiple of 0.5, so this sum is exact in
-        # binary floating point; the round() only normalises the JSON output.
-        score = round(sum(points.values()), 1)
+    def _compute(self, validated_input: LqtsDiagnosticScoreInput) -> Computation:
+        """Score the thirteen Table 10 rows and apply the two published rules.
 
-        probability = _probability_band(score)
+        The arithmetic is byte-for-byte what `_calculate_from_validated` did: the
+        same `criteria_points()` call, the same sum, the same two threshold
+        comparisons. What leaves is the result model, `_get_risk_level` and
+        `_probability_band`, because the base bands the value from the declared
+        ladder (design §10.1).
+
+        The total is handed over unrounded. Every Table 10 point value is a
+        multiple of 0.5, so the sum is exact in binary floating point and the
+        base's round to this measure's 1 dp precision reproduces the deleted
+        `round(sum(points.values()), 1)` exactly - no value moves (see the band-
+        delta sweep in the migration commit). The two rule comparisons below are
+        made on that same exact total, as they were before.
+        """
+        points = validated_input.criteria_points()
+        score = sum(points.values())
+
         meets_score = score > ESC_DIAGNOSTIC_SCORE_THRESHOLD
         meets_qtc = validated_input.qtc_ms >= ESC_DIAGNOSTIC_QTC_THRESHOLD_MS
 
-        return LqtsDiagnosticScoreResult(
-            score=score,
-            score_type=self.score_unit,
-            risk_level=probability,
-            criteria_points=points,
-            lqts_probability=probability,
-            meets_score_criterion=meets_score,
-            meets_qtc_criterion=meets_qtc,
-            clinical_diagnosis_supported=meets_score or meets_qtc,
-            genetic_testing_indicated=score >= GENETIC_TESTING_SCORE_THRESHOLD,
+        return Computation(
+            values={"lqts_diagnostic_points": score},
+            audit=LqtsDiagnosticScoreAudit(
+                criteria_points=points,
+                meets_score_criterion=meets_score,
+                meets_qtc_criterion=meets_qtc,
+                clinical_diagnosis_supported=meets_score or meets_qtc,
+                genetic_testing_indicated=score >= GENETIC_TESTING_SCORE_THRESHOLD,
+            ),
             warnings=self._warnings(validated_input, score, meets_score, meets_qtc),
         )
-
-    def _get_risk_level(
-        self, score: float, *, validated_input: LqtsDiagnosticScoreInput | None = None
-    ) -> str:
-        """Probability of LQTS for `score`: low (<=1), intermediate (1.5-3), high (>=3.5)."""
-        return _probability_band(score)
 
     @staticmethod
     def _warnings(
@@ -398,49 +442,79 @@ class LqtsDiagnosticScoreCalculator(BaseCalculator[LqtsDiagnosticScoreInput]):
         score: float,
         meets_score: bool,
         meets_qtc: bool,
-    ) -> list[str]:
-        """Flag measurement assumptions and the places where the thresholds disagree."""
-        warnings: list[str] = [
-            "QTc is assumed Bazett-corrected, which is what the Table 10 "
-            "cut-offs are based on; Bazett over-corrects above ~90 bpm and "
-            "under-corrects below ~50. Before the score is read as congenital "
-            "LQTS, secondary causes of QT prolongation (QT-prolonging drugs, "
-            "electrolyte disturbance, acquired cardiac conditions) must be "
-            "excluded - the same guideline section covers acquired LQTS."
+    ) -> list[Warning]:
+        """Flag measurement assumptions and the places where the thresholds disagree.
+
+        The prose is unchanged from the pre-migration `list[str]`; only the
+        container is coded, so the contract suite can assert each note by code
+        instead of matching sentences (design §9.2).
+        """
+        warnings: list[Warning] = [
+            Warning(
+                code="measurement_convention_assumed",
+                message=(
+                    "QTc is assumed Bazett-corrected, which is what the Table 10 "
+                    "cut-offs are based on; Bazett over-corrects above ~90 bpm and "
+                    "under-corrects below ~50. Before the score is read as congenital "
+                    "LQTS, secondary causes of QT prolongation (QT-prolonging drugs, "
+                    "electrolyte disturbance, acquired cardiac conditions) must be "
+                    "excluded - the same guideline section covers acquired LQTS."
+                ),
+            )
         ]
 
         if validated_input.sex == "female" and QTC_BORDERLINE_LOWER_MS <= validated_input.qtc_ms < QTC_MODERATE_LOWER_MS:
             warnings.append(
-                f"QTc {validated_input.qtc_ms:.0f} ms scores nothing: the "
-                "450-459 ms row of Table 10 is specified 'in males' only. A "
-                "male with the same QTc would score 1.0."
+                Warning(
+                    code="criterion_limited_by_input",
+                    message=(
+                        f"QTc {validated_input.qtc_ms:.0f} ms scores nothing: the "
+                        "450-459 ms row of Table 10 is specified 'in males' only. A "
+                        "male with the same QTc would score 1.0."
+                    ),
+                )
             )
 
         if score == ESC_DIAGNOSTIC_SCORE_THRESHOLD:
             warnings.append(
-                "A total of exactly 3.0 sits on a disagreement between the "
-                "rules: the ESC diagnostic criterion is score >3, so 3.0 does "
-                "not meet it, while 3.0 is the threshold commonly used to "
-                "refer a patient for genetic testing, and the Schwartz band "
-                "for 3.0 is still 'intermediate' probability."
+                Warning(
+                    code="boundary_is_exclusive",
+                    message=(
+                        "A total of exactly 3.0 sits on a disagreement between the "
+                        "rules: the ESC diagnostic criterion is score >3, so 3.0 does "
+                        "not meet it, while 3.0 is the threshold commonly used to "
+                        "refer a patient for genetic testing, and the Schwartz band "
+                        "for 3.0 is still 'intermediate' probability."
+                    ),
+                )
             )
 
         if meets_score and not meets_qtc:
             warnings.append(
-                "The score exceeds 3 while resting QTc is below 480 ms, so the "
-                "diagnosis rests on the score alone. That is legitimate under "
-                "the 2022 ESC guideline - a pathogenic mutation carries the "
-                "diagnosis independent of QT duration, and 20-25% of "
-                "gene-confirmed LQTS has a normal resting QTc - but it is the "
-                "counter-intuitive branch and should be reported as such."
+                Warning(
+                    code="diagnosis_without_confirming_measurement",
+                    message=(
+                        "The score exceeds 3 while resting QTc is below 480 ms, so the "
+                        "diagnosis rests on the score alone. That is legitimate under "
+                        "the 2022 ESC guideline - a pathogenic mutation carries the "
+                        "diagnosis independent of QT duration, and 20-25% of "
+                        "gene-confirmed LQTS has a normal resting QTc - but it is the "
+                        "counter-intuitive branch and should be reported as such."
+                    ),
+                )
             )
 
         if validated_input.pathogenic_mutation:
             warnings.append(
-                "A pathogenic mutation is present (3.5 points). Per the 2022 "
-                "ESC guideline, relatives who carry a mutation without QT "
-                "prolongation still receive a diagnosis of LQTS, though they "
-                "are at lower risk than phenotype-positive carriers."
+                Warning(
+                    code="genetic_finding_implications",
+                    message=(
+                        "A pathogenic mutation is present (3.5 points). Per the 2022 "
+                        "ESC guideline, relatives who carry a mutation without QT "
+                        "prolongation still receive a diagnosis of LQTS, though they "
+                        "are at lower risk than phenotype-positive carriers."
+                    ),
+                )
             )
 
         return warnings

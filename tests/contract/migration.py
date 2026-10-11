@@ -33,6 +33,7 @@ MIGRATED_IDS: list[str] = [
     "pah_risk_3strata",
     "pah_risk_4strata",
     "rcri",
+    "lqts_diagnostic_score",
 ]
 
 SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
@@ -514,6 +515,83 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "insulin_treated_diabetes": False,
             "serum_creatinine_mg_dl": 2.0,
             "surgery_category": "intrathoracic",
+        },
+    ],
+    "lqts_diagnostic_score": [
+        # The all-negative `BASELINE` patient every pre-migration test pinned
+        # (`tests/test_lqts_diagnostic_score.py::TestProbabilityBands::
+        # test_low_and_boundary_values[{}-low]` and `TestWarnings::
+        # test_clean_patient_has_only_the_bazett_warning`): total 0.0, `low`, and
+        # the only warning is the Bazett measurement-convention note. `lqts` is
+        # the corpus's only 1 dp points measure, so this sample also puts the
+        # 0.1-grid boundary probes on the ladder floors 1.5 and 3.5.
+        {
+            "sex": "male",
+            "qtc_ms": 430.0,
+            "qtc_ge_480_in_fourth_minute_of_recovery": False,
+            "torsade_de_pointes": False,
+            "t_wave_alternans": False,
+            "notched_t_wave_in_three_leads": False,
+            "low_heart_rate_for_age": False,
+            "syncope": "none",
+            "family_member_with_definite_lqts": False,
+            "unexplained_scd_first_degree_under_30": False,
+            "pathogenic_mutation": False,
+        },
+        # The hand-checked 8.0-point patient `TestPublishedWorkedExample` pins:
+        # 3.5 + 2.0 + 1.0 + 1.0 + 0.5 = 8.0, `high`, with both ESC diagnostic
+        # routes satisfied - so the contract suite sees the audit booleans and
+        # the female borderline-QTc-free warning set on a banded measure.
+        {
+            "sex": "female",
+            "qtc_ms": 495.0,
+            "qtc_ge_480_in_fourth_minute_of_recovery": False,
+            "torsade_de_pointes": False,
+            "t_wave_alternans": True,
+            "notched_t_wave_in_three_leads": False,
+            "low_heart_rate_for_age": True,
+            "syncope": "with_stress",
+            "family_member_with_definite_lqts": True,
+            "unexplained_scd_first_degree_under_30": True,
+            "pathogenic_mutation": False,
+        },
+        # The total of exactly 3.0 that `test_score_exactly_three_does_not_meet_
+        # the_rule` pins: `intermediate` probability, the ESC rule fails, the
+        # genetic-testing threshold holds, so the `boundary_is_exclusive`
+        # disclosure is covered by the invariants as well as by this
+        # calculator's own file.
+        {
+            "sex": "male",
+            "qtc_ms": 470.0,
+            "qtc_ge_480_in_fourth_minute_of_recovery": False,
+            "torsade_de_pointes": False,
+            "t_wave_alternans": False,
+            "notched_t_wave_in_three_leads": False,
+            "low_heart_rate_for_age": False,
+            "syncope": "without_stress",
+            "family_member_with_definite_lqts": False,
+            "unexplained_scd_first_degree_under_30": False,
+            "pathogenic_mutation": False,
+        },
+        # The mutation case `test_score_route_without_qtc` pins: 3.5 points on
+        # the `high` floor with a normal resting QTc, so the contract suite also
+        # covers the two branch warnings - the diagnosis carried by the score
+        # alone, and the implications of a genetic finding outside this patient.
+        # `lqts_diagnostic_score` cannot produce a null measure value - every
+        # input field is required and the total is a sum of Table 10 rows - so
+        # no null-triggering sample is required.
+        {
+            "sex": "male",
+            "qtc_ms": 430.0,
+            "qtc_ge_480_in_fourth_minute_of_recovery": False,
+            "torsade_de_pointes": False,
+            "t_wave_alternans": False,
+            "notched_t_wave_in_three_leads": False,
+            "low_heart_rate_for_age": False,
+            "syncope": "none",
+            "family_member_with_definite_lqts": False,
+            "unexplained_scd_first_degree_under_30": False,
+            "pathogenic_mutation": True,
         },
     ],
 }
