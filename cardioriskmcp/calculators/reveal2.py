@@ -76,7 +76,7 @@ class Reveal2Input(CalculatorInput):
             "'portopulmonary' (+3). Accepts values case-insensitively."
         ),
     )
-    age: int = Field(..., ge=18, le=120, description="Patient age in years")
+    age: int = Field(..., ge=18, le=120, description="Patient age in years", json_schema_extra={"units": "years"})
     sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
         ...,
         description="Sex category (male or female). Accepts: male, female, m, f (case-insensitive)",
@@ -89,25 +89,30 @@ class Reveal2Input(CalculatorInput):
         ..., ge=1, le=4, description="NYHA/WHO functional class (1-4)"
     )
     systolic_bp: int = Field(
-        ..., ge=50, le=250, description="Systolic blood pressure in mmHg"
+        ..., ge=50, le=250, description="Systolic blood pressure in mmHg",
+        json_schema_extra={"units": "mmHg"},
     )
     heart_rate: int = Field(
-        ..., ge=30, le=200, description="Heart rate in beats per minute"
+        ..., ge=30, le=200, description="Heart rate in beats per minute",
+        json_schema_extra={"units": "beats/min"},
     )
     hospitalization_in_6mo: bool = Field(
         ...,
         description="Any all-cause hospitalization within the last 6 months",
     )
     six_minute_walk_distance: int = Field(
-        ..., ge=0, le=1000, description="6-minute walk distance in meters"
+        ..., ge=0, le=1000, description="6-minute walk distance in meters",
+        json_schema_extra={"units": "metres"},
     )
     bnp_level: Optional[float] = Field(
         None, ge=0, le=5000,
         description="BNP level in pg/mL. Optional; mutually exclusive with nt_probnp_level",
+        json_schema_extra={"units": "pg/mL"},
     )
     nt_probnp_level: Optional[float] = Field(
         None, ge=0, le=50000,
         description="NT-proBNP level in pg/mL. Optional; mutually exclusive with bnp_level",
+        json_schema_extra={"units": "pg/mL"},
     )
     pericardial_effusion: bool = Field(
         ...,
@@ -116,6 +121,7 @@ class Reveal2Input(CalculatorInput):
     dlco_predicted: float = Field(
         ..., ge=0, le=100,
         description="DLCO percent predicted on pulmonary function test",
+        json_schema_extra={"units": "percent"},
     )
     mrap_gt_20: bool = Field(
         ...,

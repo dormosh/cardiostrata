@@ -1030,7 +1030,7 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
         # five defaulted categorical inputs (renal function, LV function, pulmonary
         # hypertension, urgency, weight of procedure) at their reference values.
         {
-            "age": 65, "gender": "female", "renal_dysfunction": "cc_gt_85",
+            "age": 65, "sex": "female", "renal_dysfunction": "cc_gt_85",
             "extracardiac_arteriopathy": False, "poor_mobility": False,
             "previous_cardiac_surgery": False, "chronic_lung_disease": False,
             "active_endocarditis": False, "critical_preoperative_state": False,
@@ -1046,7 +1046,7 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
         # module has no clamp, so this is the value branch and `result_clamped` is
         # unreachable for this calculator.
         {
-            "age": 80, "gender": "male", "renal_dysfunction": "dialysis",
+            "age": 80, "sex": "male", "renal_dysfunction": "dialysis",
             "extracardiac_arteriopathy": True, "poor_mobility": True,
             "previous_cardiac_surgery": True, "chronic_lung_disease": True,
             "active_endocarditis": True, "critical_preoperative_state": True,
@@ -1063,7 +1063,7 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
         # logistic function is defined for every linear predictor - so no
         # null-triggering sample is required.
         {
-            "age": 40, "gender": "male", "nyha_class": 1,
+            "age": 40, "sex": "male", "nyha_class": 1,
             "renal_dysfunction": "cc_gt_85", "lv_function": "good",
             "pulmonary_hypertension": "none", "urgency_of_procedure": "urgent",
             "weight_of_procedure": "three_or_more", "ccs_class_4": True,
@@ -1073,7 +1073,7 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "recent_mi": True, "surgery_on_thoracic_aorta": True,
         },
         {
-            "age": 40, "gender": "male", "nyha_class": 1,
+            "age": 40, "sex": "male", "nyha_class": 1,
             "renal_dysfunction": "cc_gt_85", "lv_function": "good",
             "pulmonary_hypertension": "none", "urgency_of_procedure": "elective",
             "weight_of_procedure": "two_major", "ccs_class_4": True, "iddm": False,

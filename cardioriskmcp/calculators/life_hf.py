@@ -931,6 +931,7 @@ class LifeHfInput(CalculatorInput):
             "40-94; the lifetable runs to age 95, so an 86-year-old still has "
             "a 1-year risk but no 10-year horizon."
         ),
+        json_schema_extra={"units": "years"},
     )
     sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
         ...,
@@ -950,6 +951,7 @@ class LifeHfInput(CalculatorInput):
             "rejected - the HFpEF companion is life_preserved, and the 2026 "
             "ESC HF guideline flags 40-49% as unvalidated for both."
         ),
+        json_schema_extra={"units": "percent"},
     )
     nyha_class: Annotated[NyhaClass, BeforeValidator(_normalize_nyha)] = Field(
         ...,
@@ -983,6 +985,7 @@ class LifeHfInput(CalculatorInput):
             "Systolic blood pressure in mmHg, centred at 130 in all three "
             "functions."
         ),
+        json_schema_extra={"units": "mmHg"},
     )
     ntprobnp: float = Field(
         ...,
@@ -993,6 +996,7 @@ class LifeHfInput(CalculatorInput):
             "ln(NT-proBNP) - ln(2500) and the non-CV mortality function as a "
             "linear plus squared term centred at 2500."
         ),
+        json_schema_extra={"units": "pg/mL"},
     )
     egfr: float = Field(
         ...,
@@ -1004,6 +1008,7 @@ class LifeHfInput(CalculatorInput):
             "functions. Derived with MDRD in PARADIGM-HF and ATMOSPHERE; the "
             "GUIDE-IT validation used CKD-EPI 2021 and flagged the difference."
         ),
+        json_schema_extra={"units": "mL/min/1.73 m2"},
     )
     region: Annotated[Region, BeforeValidator(_normalize_region)] = Field(
         ...,
@@ -1082,6 +1087,7 @@ class LifeHfInput(CalculatorInput):
             "keyed on the selected horizon. LIFE-HF publishes "
             "1-, 2-, 5- and 10-year and lifetime (to age 95) estimates."
         ),
+        json_schema_extra={"units": "years"},
     )
     trial_context: bool = Field(
         False,

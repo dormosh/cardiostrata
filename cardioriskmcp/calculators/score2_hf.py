@@ -296,6 +296,7 @@ class Score2HfInput(CalculatorInput):
             "calculator). The 30-year estimate is only available at ages "
             "40-59."
         ),
+        json_schema_extra={"units": "years"},
     )
     sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
         ...,
@@ -310,6 +311,7 @@ class Score2HfInput(CalculatorInput):
             "(sbp - 120)/20, interacted with age and with antihypertensive "
             "use."
         ),
+        json_schema_extra={"units": "mmHg"},
     )
     bmi: float = Field(
         ...,
@@ -319,6 +321,7 @@ class Score2HfInput(CalculatorInput):
             "Body mass index in kg/m2 (15-65). Enters as (bmi - 25)/5 with a "
             "quadratic term whose sign differs by sex."
         ),
+        json_schema_extra={"units": "kg/m2"},
     )
     current_smoking: bool = Field(
         ...,
@@ -347,6 +350,7 @@ class Score2HfInput(CalculatorInput):
             "ESC/ERA CKD guideline Table 4 states these scores are not for use "
             "in patients with kidney failure."
         ),
+        json_schema_extra={"units": "mL/min/1.73 m2"},
     )
     diabetes: bool = Field(
         ...,
@@ -367,6 +371,7 @@ class Score2HfInput(CalculatorInput):
             "(54 years men, 55 years women) and reported as an `imputed_input` "
             "assumption. Longer duration of diabetes raises predicted HF risk."
         ),
+        json_schema_extra={"units": "years"},
     )
     hba1c: float | None = Field(
         None,
@@ -379,6 +384,7 @@ class Score2HfInput(CalculatorInput):
             "(51 mmol/mol men, 52 women) and reported as an `imputed_input` "
             "assumption."
         ),
+        json_schema_extra={"units": "mmol/mol"},
     )
     region: Annotated[
         RegionRisk,

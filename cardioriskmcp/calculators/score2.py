@@ -100,15 +100,39 @@ class Score2Input(CalculatorInput):
     Valid for ages 40-69 years..
     """
 
-    age: float = Field(..., ge=40, le=69, description="Patient age in years (40-69)")
+    age: float = Field(
+        ...,
+        ge=40,
+        le=69,
+        description="Patient age in years (40-69)",
+        json_schema_extra={"units": "years"},
+    )
     sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
         ...,
         description="Sex category (male or female)",
     )
     smoking: bool = Field(..., description="Current smoking status")
-    sbp: float = Field(..., ge=60, le=300, description="Systolic blood pressure in mmHg (60–300)")
-    total_cholesterol: float = Field(..., ge=3.0, le=12.0, description="Total cholesterol in mmol/L (3.0–12.0)")
-    hdl_cholesterol: float = Field(..., ge=0.1, le=5.0, description="HDL cholesterol in mmol/L (0.1–5.0)")
+    sbp: float = Field(
+        ...,
+        ge=60,
+        le=300,
+        description="Systolic blood pressure in mmHg (60–300)",
+        json_schema_extra={"units": "mmHg"},
+    )
+    total_cholesterol: float = Field(
+        ...,
+        ge=3.0,
+        le=12.0,
+        description="Total cholesterol in mmol/L (3.0–12.0)",
+        json_schema_extra={"units": "mmol/L"},
+    )
+    hdl_cholesterol: float = Field(
+        ...,
+        ge=0.1,
+        le=5.0,
+        description="HDL cholesterol in mmol/L (0.1–5.0)",
+        json_schema_extra={"units": "mmol/L"},
+    )
     region: Annotated[
         RegionRisk,
         BeforeValidator(_normalize_region),

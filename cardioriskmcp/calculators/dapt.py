@@ -54,7 +54,7 @@ _FEATURE_COEFFS: Dict[str, int] = {
 class DaptInput(CalculatorInput):
     """Input model for DAPT Score calculator."""
 
-    age: int = Field(..., ge=18, le=120, description="Patient age in years")
+    age: int = Field(..., ge=18, le=120, description="Patient age in years", json_schema_extra={"units": "years"})
     current_smoker: bool = Field(
         ..., description="Current smoker (yes/no)"
     )

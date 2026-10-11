@@ -38,7 +38,7 @@ class Cha2ds2VascInput(CalculatorInput):
 
     """
 
-    age: int = Field(..., ge=18, le=120, description="Patient age in years")
+    age: int = Field(..., ge=18, le=120, description="Patient age in years", json_schema_extra={"units": "years"})
     sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
         ...,
         description="Sex category (male or female). Accepts: male, female, m, f (case-insensitive)",

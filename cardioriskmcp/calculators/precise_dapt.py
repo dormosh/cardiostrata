@@ -63,15 +63,18 @@ _MIN_AGE: int = 20
 class PreciseDaptInput(CalculatorInput):
     """Input model for PRECISE-DAPT Score calculator."""
 
-    age: int = Field(..., ge=20, le=90, description="Patient age in years")
+    age: int = Field(..., ge=20, le=90, description="Patient age in years", json_schema_extra={"units": "years"})
     hemoglobin: float = Field(
-        ..., ge=5.0, le=20.0, description="Hemoglobin in g/dL"
+        ..., ge=5.0, le=20.0, description="Hemoglobin in g/dL",
+        json_schema_extra={"units": "g/dL"},
     )
     wbc_count: float = Field(
-        ..., ge=2.0, le=30.0, description="White blood cell count in x10^3/uL"
+        ..., ge=2.0, le=30.0, description="White blood cell count in x10^3/uL",
+        json_schema_extra={"units": "x10^3/uL"},
     )
     creatinine_clearance: float = Field(
-        ..., ge=10.0, le=200.0, description="Creatinine clearance in mL/min"
+        ..., ge=10.0, le=200.0, description="Creatinine clearance in mL/min",
+        json_schema_extra={"units": "mL/min"},
     )
     prior_spontaneous_bleeding: bool = Field(
         ..., description="History of prior spontaneous bleeding"

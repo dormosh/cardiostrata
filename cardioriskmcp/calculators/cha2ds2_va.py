@@ -33,7 +33,7 @@ class Cha2ds2VaInput(CalculatorInput):
     2024 ESC guidelines for the management of atrial fibrillation.
     """
 
-    age: int = Field(..., ge=18, le=120, description="Patient age in years")
+    age: int = Field(..., ge=18, le=120, description="Patient age in years", json_schema_extra={"units": "years"})
     congestive_heart_failure: bool = Field(...,
         description="History of congestive heart failure or left ventricular dysfunction",
     )

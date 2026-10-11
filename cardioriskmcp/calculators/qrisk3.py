@@ -296,7 +296,13 @@ class QRISK3Input(CalculatorInput):
     Valid for ages 40-84 years. All clinical risk factors are required.
     """
 
-    age: float = Field(..., ge=40, le=84, description="Patient age in years (40-84)")
+    age: float = Field(
+        ...,
+        ge=40,
+        le=84,
+        description="Patient age in years (40-84)",
+        json_schema_extra={"units": "years"},
+    )
     sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
         ...,
         description="Sex category (male or female)",
@@ -308,7 +314,13 @@ class QRISK3Input(CalculatorInput):
         le=15.0,
         description="Total cholesterol to HDL cholesterol ratio",
     )
-    systolic_bp: float = Field(..., ge=80, le=220, description="Systolic blood pressure in mmHg (80-220)")
+    systolic_bp: float = Field(
+        ...,
+        ge=80,
+        le=220,
+        description="Systolic blood pressure in mmHg (80-220)",
+        json_schema_extra={"units": "mmHg"},
+    )
     systolic_bp_std: float = Field(
         ...,
         ge=0,

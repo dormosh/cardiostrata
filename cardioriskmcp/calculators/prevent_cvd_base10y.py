@@ -203,20 +203,44 @@ class PreventCvdBase10yInput(CalculatorInput):
     heart failure, CHD, and stroke. Includes optional outcome selection (defaults to total CVD).
     """
 
-    age: float = Field(..., ge=30, le=79, description="Patient age in years (30-79)")
+    age: float = Field(
+        ...,
+        ge=30,
+        le=79,
+        description="Patient age in years (30-79)",
+        json_schema_extra={"units": "years"},
+    )
     sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
         ...,
         description="Sex category (male or female). Accepts: male, female, m, f (case-insensitive)",
     )
-    sbp: float = Field(..., ge=90, le=180, description="Systolic blood pressure in mmHg (90-180)")
+    sbp: float = Field(
+        ...,
+        ge=90,
+        le=180,
+        description="Systolic blood pressure in mmHg (90-180)",
+        json_schema_extra={"units": "mmHg"},
+    )
     bp_tx: bool = Field(..., description="On blood pressure treatment")
     total_c: float = Field(..., gt=0, description="Total cholesterol")
     hdl_c: float = Field(..., gt=0, description="HDL cholesterol")
     statin: bool = Field(..., description="On statin therapy")
     dm: bool = Field(..., description="Has diabetes mellitus")
     smoking: bool = Field(..., description="Currently smoking")
-    egfr: float = Field(..., ge=15, le=140, description="eGFR in mL/min/1.73m² (15-140)")
-    bmi: float = Field(..., ge=18.5, le=39.9, description="BMI in kg/m² (18.5-39.9)")
+    egfr: float = Field(
+        ...,
+        ge=15,
+        le=140,
+        description="eGFR in mL/min/1.73m² (15-140)",
+        json_schema_extra={"units": "mL/min/1.73 m2"},
+    )
+    bmi: float = Field(
+        ...,
+        ge=18.5,
+        le=39.9,
+        description="BMI in kg/m² (18.5-39.9)",
+        json_schema_extra={"units": "kg/m2"},
+    )
     chol_unit: Annotated[Literal["mg/dl", "mmol/l"], BeforeValidator(_normalize_chol_unit)] = Field(
         default="mg/dl",
         description="Cholesterol unit: mg/dL or mmol/L",

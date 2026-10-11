@@ -274,6 +274,7 @@ class PahRisk4StrataInput(CalculatorInput):
             "6-minute walk distance in metres. Required. Graded by Table 18: "
             ">440 m = 1, 320-440 m = 2, 165-319 m = 3, <165 m = 4 points."
         ),
+        json_schema_extra={"units": "metres"},
     )
     bnp_ng_l: Optional[float] = Field(
         None, ge=0, le=5000,
@@ -282,6 +283,7 @@ class PahRisk4StrataInput(CalculatorInput):
             "<50 = 1, 50-199 = 2, 200-800 = 3, >800 ng/L = 4 points. "
             "Provide exactly one of bnp_ng_l or nt_probnp_ng_l."
         ),
+        json_schema_extra={"units": "ng/L"},
     )
     nt_probnp_ng_l: Optional[float] = Field(
         None, ge=0, le=50000,
@@ -290,6 +292,7 @@ class PahRisk4StrataInput(CalculatorInput):
             "<300 = 1, 300-649 = 2, 650-1100 = 3, >1100 ng/L = 4 points. "
             "Provide exactly one of bnp_ng_l or nt_probnp_ng_l."
         ),
+        json_schema_extra={"units": "ng/L"},
     )
 
     # ── Grading ──────────────────────────────────────────────────────────────

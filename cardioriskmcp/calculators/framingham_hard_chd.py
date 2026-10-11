@@ -100,15 +100,33 @@ class FraminghamHardCHDInput(CalculatorInput):
     Validated for ages 20-79.
     """
 
-    age: int = Field(..., ge=20, le=79, description="Patient age in years")
+    age: int = Field(..., ge=20, le=79, description="Patient age in years", json_schema_extra={"units": "years"})
     sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
         ...,
         description="Sex category (male or female). Accepts: male, female, m, f (case-insensitive)",
     )
     smoker: bool = Field(..., description="Current smoking status")
-    total_cholesterol: float = Field(..., ge=100, le=500, description="Total cholesterol in mg/dL")
-    hdl_cholesterol: float = Field(..., ge=1, le=150, description="HDL cholesterol in mg/dL")
-    systolic_bp: float = Field(..., ge=70, le=250, description="Systolic blood pressure in mmHg")
+    total_cholesterol: float = Field(
+        ...,
+        ge=100,
+        le=500,
+        description="Total cholesterol in mg/dL",
+        json_schema_extra={"units": "mg/dL"},
+    )
+    hdl_cholesterol: float = Field(
+        ...,
+        ge=1,
+        le=150,
+        description="HDL cholesterol in mg/dL",
+        json_schema_extra={"units": "mg/dL"},
+    )
+    systolic_bp: float = Field(
+        ...,
+        ge=70,
+        le=250,
+        description="Systolic blood pressure in mmHg",
+        json_schema_extra={"units": "mmHg"},
+    )
     bp_medication: bool = Field(..., description="Whether the patient is on blood pressure medication")
 
 

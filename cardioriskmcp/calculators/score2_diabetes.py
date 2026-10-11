@@ -193,7 +193,13 @@ class Score2DiabetesInput(CalculatorInput):
     be in mmol/L and HbA1c in mmol/mol.
     """
 
-    age: float = Field(..., ge=18, le=69, description="Patient age in years (18–69)")
+    age: float = Field(
+        ...,
+        ge=18,
+        le=69,
+        description="Patient age in years (18–69)",
+        json_schema_extra={"units": "years"},
+    )
     sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
         ...,
         description="Sex category (male or female)",
@@ -209,26 +215,32 @@ class Score2DiabetesInput(CalculatorInput):
     sbp: float = Field(
         ..., ge=60, le=300,
         description="Systolic blood pressure in mmHg (60–300)",
+        json_schema_extra={"units": "mmHg"},
     )
     total_cholesterol: float = Field(
         ..., ge=1.0, le=12.0,
         description="Total cholesterol in mmol/L (1.0–12.0)",
+        json_schema_extra={"units": "mmol/L"},
     )
     hdl_cholesterol: float = Field(
         ..., ge=0.1, le=5.0,
         description="HDL cholesterol in mmol/L (0.1–5.0)",
+        json_schema_extra={"units": "mmol/L"},
     )
     hba1c: float = Field(
         ..., ge=20, le=200,
         description="HbA1c in mmol/mol (20–200)",
+        json_schema_extra={"units": "mmol/mol"},
     )
     egfr: float = Field(
         ..., ge=10, le=200,
         description="Estimated glomerular filtration rate in mL/min/1.73m² (10–200)",
+        json_schema_extra={"units": "mL/min/1.73 m2"},
     )
     age_diabetes_diagnosis: float | None = Field(
         None, ge=18, le=69,
         description="Age at diabetes diagnosis in years (required if diabetes is True)",
+        json_schema_extra={"units": "years"},
     )
     region: Annotated[
         RegionRisk,

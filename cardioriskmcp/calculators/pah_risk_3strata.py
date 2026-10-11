@@ -453,6 +453,7 @@ class PahRisk3StrataInput(CalculatorInput):
             ">440 m = low, 165-440 m = intermediate, <165 m = high. "
             "There is no grade override for this variable."
         ),
+        json_schema_extra={"units": "metres"},
     )
 
     # 3. Cardiopulmonary exercise testing (composite)
@@ -462,6 +463,7 @@ class PahRisk3StrataInput(CalculatorInput):
             "CPET peak VO2 in mL/min/kg. Graded automatically: "
             ">15 = low, 11-15 = intermediate, <11 = high."
         ),
+        json_schema_extra={"units": "mL/min/kg"},
     )
     peak_vo2_pct_predicted: Optional[float] = Field(
         None, ge=5, le=150,
@@ -470,6 +472,7 @@ class PahRisk3StrataInput(CalculatorInput):
             "absent: Table 16 lists peak VO2 as one criterion written two ways. "
             "Graded automatically: >65% = low, 35-65% = intermediate, <35% = high."
         ),
+        json_schema_extra={"units": "percent"},
     )
     ve_vco2_slope: Optional[float] = Field(
         None, ge=5, le=100,
@@ -494,6 +497,7 @@ class PahRisk3StrataInput(CalculatorInput):
             "<50 = low, 50-800 = intermediate, >800 = high. "
             "Mutually exclusive with nt_probnp_ng_l."
         ),
+        json_schema_extra={"units": "ng/L"},
     )
     nt_probnp_ng_l: Optional[float] = Field(
         None, ge=0, le=50000,
@@ -502,6 +506,7 @@ class PahRisk3StrataInput(CalculatorInput):
             "<300 = low, 300-1100 = intermediate, >1100 = high. "
             "Mutually exclusive with bnp_ng_l."
         ),
+        json_schema_extra={"units": "ng/L"},
     )
     biomarkers_grade: Optional[GradeField] = Field(
         None,
@@ -518,6 +523,7 @@ class PahRisk3StrataInput(CalculatorInput):
             "Right atrial area in cm2. Graded automatically: "
             "<18 = low, 18-26 = intermediate, >26 = high."
         ),
+        json_schema_extra={"units": "cm2"},
     )
     echo_tapse_over_spap_mm_mmhg: Optional[float] = Field(
         None, ge=0, le=5,
@@ -525,6 +531,7 @@ class PahRisk3StrataInput(CalculatorInput):
             "TAPSE/sPAP ratio in mm/mmHg. Graded automatically: "
             ">0.32 = low, 0.19-0.32 = intermediate, <0.19 = high."
         ),
+        json_schema_extra={"units": "mm/mmHg"},
     )
     echo_pericardial_effusion: Optional[Annotated[PericardialEffusion, BeforeValidator(_normalize_pericardial_effusion)]] = Field(
         None,
@@ -550,6 +557,7 @@ class PahRisk3StrataInput(CalculatorInput):
             "cMRI right ventricular ejection fraction in %. Graded automatically: "
             ">54 = low, 37-54 = intermediate, <37 = high."
         ),
+        json_schema_extra={"units": "percent"},
     )
     cmri_svi_ml_m2: Optional[float] = Field(
         None, ge=1, le=200,
@@ -558,6 +566,7 @@ class PahRisk3StrataInput(CalculatorInput):
             ">40 = low, 26-40 = intermediate, <26 = high. "
             "Different cut-offs from catheter SVI (cath_svi_ml_m2)."
         ),
+        json_schema_extra={"units": "mL/m2"},
     )
     cmri_rvesvi_ml_m2: Optional[float] = Field(
         None, ge=1, le=200,
@@ -565,6 +574,7 @@ class PahRisk3StrataInput(CalculatorInput):
             "cMRI right ventricular end-systolic volume index in mL/m2. "
             "Graded automatically: <42 = low, 42-54 = intermediate, >54 = high."
         ),
+        json_schema_extra={"units": "mL/m2"},
     )
     cmri_grade: Optional[GradeField] = Field(
         None,
@@ -581,6 +591,7 @@ class PahRisk3StrataInput(CalculatorInput):
             "Right atrial pressure in mmHg. Graded automatically: "
             "<8 = low, 8-14 = intermediate, >14 = high."
         ),
+        json_schema_extra={"units": "mmHg"},
     )
     cardiac_index_l_min_m2: Optional[float] = Field(
         None, ge=0.5, le=10,
@@ -588,6 +599,7 @@ class PahRisk3StrataInput(CalculatorInput):
             "Cardiac index in L/min/m2. Graded automatically: "
             ">=2.5 = low, 2.0-2.4 = intermediate, <2.0 = high."
         ),
+        json_schema_extra={"units": "L/min/m2"},
     )
     cath_svi_ml_m2: Optional[float] = Field(
         None, ge=1, le=200,
@@ -596,6 +608,7 @@ class PahRisk3StrataInput(CalculatorInput):
             ">38 = low, 31-38 = intermediate, <31 = high. "
             "Different cut-offs from cMRI SVI (cmri_svi_ml_m2)."
         ),
+        json_schema_extra={"units": "mL/m2"},
     )
     svo2_pct: Optional[float] = Field(
         None, ge=20, le=100,
@@ -603,6 +616,7 @@ class PahRisk3StrataInput(CalculatorInput):
             "Mixed venous oxygen saturation in %. Graded automatically: "
             ">65 = low, 60-65 = intermediate, <60 = high."
         ),
+        json_schema_extra={"units": "percent"},
     )
     haemodynamics_grade: Optional[GradeField] = Field(
         None,

@@ -21,6 +21,12 @@ floors; a floor that is not on its measure's grid is reported as the declaration
 error it is. That covers all ~60 band edges from the declarations alone, so no
 migration task writes them by hand.
 
+The design §12 input-side checks (Task 28) are parametrized over the same ids but
+walk the input JSON schema rather than a result: an input field that states a unit
+in prose must declare it machine-readably, the declaration must be in the closed
+`INPUT_UNITS` vocabulary, it must never sit on a field that is not a quantity, and
+it must agree with the prose it is supposed to mirror.
+
 The harness loads each calculator module by path instead of going through
 `CalculatorRegistry`, which instantiates all 33 calculators and cannot work while the
 unmigrated ones are abstract. That loader lives in
@@ -43,6 +49,7 @@ from cardioriskmcp.core.declaration import (
     NoBandsPublished,
 )
 from cardioriskmcp.core.envelope import HORIZON_PATTERN, AssumptionKind, Measure, RiskResult
+from cardioriskmcp.core.input_units import INPUT_UNITS
 from cardioriskmcp.core.resolution import resolve_band
 from cardioriskmcp.core.warning_codes import WARNING_CODES
 from tests.contract.migration import (
@@ -405,6 +412,173 @@ def test_14_scores_cover_the_measures_this_call_emits(case: Case):
     emitted = [measure.key for measure in case.result.scores]
     assert set(emitted) == declared
     assert len(emitted) == len(declared)
+
+
+# ---------------------------------------------------------------------------
+# design §12 (Task 28): the input side. An input field that takes a physical
+# quantity states its unit twice — once in prose a human reads, once as
+# `json_schema_extra={"units": ...}` an agent can act on. The four units checks
+# below are what keep the two copies from drifting apart, and what keeps the
+# machine-readable copy inside a closed vocabulary; the check after them pins the
+# one input rename design §12 puts in scope.
+#
+# The prose is matched literally and case-insensitively ("Years since first ASCVD
+# diagnosis" states years); the declared value is not matched at all, it is looked
+# up in `INPUT_UNITS`. That asymmetry is deliberate: prose is English and a
+# description may say the same unit several ways, but a units declaration is data,
+# and data checked by fuzzy string matching is not checked.
+# ---------------------------------------------------------------------------
+
+# Canonical spelling in `core/input_units.py` -> the prose spellings that count as
+# stating it. This table is the audit trail: registering a unit means saying here
+# how the corpus writes it, and a declaration whose description uses none of the
+# listed spellings fails the last check.
+_UNIT_PROSE: dict[str, tuple[str, ...]] = {
+    "years": ("years",),
+    "minutes": ("in minutes",),
+    "mmHg": ("mmHg",),
+    "mm": ("in mm",),
+    "mm/mmHg": ("mm/mmHg",),
+    "metres": ("in metres", "in meters"),
+    "beats/min": ("beats per minute", "b.p.m."),
+    "breaths/min": ("breaths per minute",),
+    "degrees_celsius": ("degrees Celsius",),
+    "ms": ("milliseconds",),
+    "mg/dL": ("mg/dL",),
+    "mg/L": ("mg/L",),
+    "g/dL": ("g/dL",),
+    "mmol/L": ("mmol/L",),
+    "mmol/mol": ("mmol/mol",),
+    "umol/L": ("umol/L",),
+    "pg/mL": ("pg/mL",),
+    "ng/L": ("ng/L",),
+    "x10^9/L": ("×10^9/L",),
+    "x10^3/uL": ("x10^3/uL",),
+    "cm2": ("cm2",),
+    "kg/m2": ("kg/m2", "kg/m²"),
+    "mL/min": ("mL/min",),
+    "mL/min/1.73 m2": ("mL/min/1.73 m2", "mL/min/1.73m2", "mL/min/1.73m²"),
+    "mL/m2": ("mL/m2",),
+    "L/min/m2": ("L/min/m2",),
+    "mL/min/kg": ("mL/min/kg",),
+    "percent": ("in percent", "in percentage", "in %", "percent predicted", "percentage"),
+}
+
+
+def _json_types(prop: dict) -> set[str]:
+    """The JSON types a property accepts, looking through `anyOf`/`oneOf`.
+
+    An optional field is `{anyOf: [{type: number}, {type: null}]}`, so reading
+    `prop["type"]` alone would let a nullable `egfr` escape the units invariant.
+    """
+    types = {prop["type"]} if "type" in prop else set()
+    for sub in prop.get("anyOf", []) + prop.get("oneOf", []):
+        types |= _json_types(sub)
+    return types
+
+
+def _stated_units(description: str) -> set[str]:
+    """Which registered units this description states, by literal spelling."""
+    lowered = description.lower()
+    return {
+        unit
+        for unit, spellings in _UNIT_PROSE.items()
+        if any(spelling.lower() in lowered for spelling in spellings)
+    }
+
+
+# One pass per calculator: `load_calculator` memoizes on `sys.modules`, but the
+# schema build is not free, and four checks would otherwise pay for it each.
+_INPUT_PROPERTIES: dict[str, dict] = {
+    calc_id: load_calculator(calc_id).get_input_model().model_json_schema()["properties"]
+    for calc_id in MIGRATED_IDS
+}
+
+
+def _fields(calc_id: str):
+    """`(field, property, description)` for one calculator's input schema."""
+    return [
+        (name, prop, prop.get("description", ""))
+        for name, prop in _INPUT_PROPERTIES[calc_id].items()
+    ]
+
+
+@pytest.mark.parametrize("calc_id", MIGRATED_IDS)
+def test_input_units_are_declared_wherever_the_description_states_a_unit(calc_id: str):
+    """§12's point: an agent must be able to convert a value before calling.
+
+    A description that says `in mmHg` without a `units` entry is the failure this
+    catches — the prose promises a unit the machine-readable contract does not carry.
+    """
+    for name, prop, description in _fields(calc_id):
+        if not _json_types(prop) & {"number", "integer"}:
+            continue
+        stated = _stated_units(description)
+        if stated and "units" not in prop:
+            raise AssertionError(
+                f"{calc_id}.{name}: description states {sorted(stated)} but declares no "
+                "`units`; add json_schema_extra={\"units\": ...} to the field"
+            )
+
+
+@pytest.mark.parametrize("calc_id", MIGRATED_IDS)
+def test_every_declared_input_unit_is_in_the_registered_vocabulary(calc_id: str):
+    """A units value outside `INPUT_UNITS` is a contract failure, naming both."""
+    for name, prop, _ in _fields(calc_id):
+        units = prop.get("units")
+        if units is not None and units not in INPUT_UNITS:
+            raise AssertionError(
+                f"{calc_id}.{name}: units '{units}' is not in core/input_units.py; "
+                f"registered units are {sorted(INPUT_UNITS)}"
+            )
+
+
+@pytest.mark.parametrize("calc_id", MIGRATED_IDS)
+def test_input_units_never_appear_on_a_field_that_is_not_a_quantity(calc_id: str):
+    """`units` means "this field takes a physical quantity in this unit".
+
+    A bool, string or enum that mentions a unit in its prose — `prevent_cvd_base10y`'s
+    `chol_unit` selector, `reveal2`'s `mrap_gt_20` flag — does not take a value in
+    that unit, and a `units` entry on it would tell an agent to convert something
+    there is nothing to convert.
+    """
+    for name, prop, _ in _fields(calc_id):
+        if "units" in prop and not _json_types(prop) & {"number", "integer"}:
+            raise AssertionError(
+                f"{calc_id}.{name}: declares units '{prop['units']}' on a field of JSON "
+                f"type {sorted(_json_types(prop))}"
+            )
+
+
+@pytest.mark.parametrize("calc_id", MIGRATED_IDS)
+def test_a_declared_input_unit_is_the_unit_its_description_states(calc_id: str):
+    """The two copies must agree, not merely both exist.
+
+    `systolic_bp` declaring `mm` while its description says `mmHg` is exactly the
+    drift a second representation invites, and it is the one an agent acts on.
+    """
+    for name, prop, description in _fields(calc_id):
+        units = prop.get("units")
+        if units is None:
+            continue
+        assert units in _UNIT_PROSE, f"{calc_id}.{name}: '{units}' has no prose spelling"
+        stated = _stated_units(description)
+        if units not in stated:
+            raise AssertionError(
+                f"{calc_id}.{name}: declares units '{units}' but the description states "
+                f"{sorted(stated)}: {description!r}"
+            )
+
+
+@pytest.mark.parametrize("calc_id", MIGRATED_IDS)
+def test_no_input_model_names_the_field_gender(calc_id: str):
+    """The corpus spells it `sex`; Task 28 removed the last `gender`.
+
+    Pinned corpus-wide rather than only in `test_euroscore_ii.py` because the point
+    of the rename is one name across the corpus, and a new calculator could
+    reintroduce the old one.
+    """
+    assert "gender" not in _INPUT_PROPERTIES[calc_id]
 
 
 # ---------------------------------------------------------------------------

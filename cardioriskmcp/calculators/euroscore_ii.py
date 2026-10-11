@@ -46,7 +46,7 @@ from cardioriskmcp.core.envelope import Guideline, Warning
 # Coefficients from Nashef et al. (EuroSCORE II, Eur J Cardiothorac Surg 2012)
 # Each coefficient is the beta value added to the linear predictor (log odds).
 # Reference categories (no coefficient added) are:
-#   - gender: male
+#   - sex: male
 #   - nyha_class: 1
 #   - renal_dysfunction: cc_gt_85 (normal)
 #   - lv_function: good
@@ -60,7 +60,7 @@ _EUROSCORE_II_COEFFICIENTS: Dict[str, float] = {
     # Age: applied per year above 60
     "age_per_year_above_60": 0.0285181,
 
-    # Gender (male = reference, 0)
+    # Sex (male = reference, 0)
     "female_sex": 0.2196434,
 
     # NYHA class (1 = reference, 0)
@@ -126,10 +126,10 @@ class EuroscoreIIInput(CalculatorInput):
 
     """
 
-    age: float = Field(..., ge=0, description="Patient age in years")
-    gender: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
+    age: float = Field(..., ge=0, description="Patient age in years", json_schema_extra={"units": "years"})
+    sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
         ...,
-        description="Sex category (male or female)",
+        description="Sex category (male or female). Accepts: male, female, m, f (case-insensitive)",
     )
     nyha_class: int = Field(
         ..., ge=1, le=4,
@@ -380,8 +380,8 @@ class EuroscoreIICalculator(BaseCalculator[EuroscoreIIInput]):
         # Age: coefficient applied per year above 60
         age_factor = max(1, int(validated_input.age) - 59) * c["age_per_year_above_60"]
 
-        # Gender (male = reference)
-        gender_factor = c["female_sex"] if validated_input.gender == "female" else 0.0
+        # Sex (male = reference)
+        sex_factor = c["female_sex"] if validated_input.sex == "female" else 0.0
 
         # NYHA class (1 = reference)
         nyha_factor = {
@@ -440,7 +440,7 @@ class EuroscoreIICalculator(BaseCalculator[EuroscoreIIInput]):
         log_odds = (
             c["beta_0"]
             + age_factor
-            + gender_factor
+            + sex_factor
             + nyha_factor
             + ccs4_factor
             + diabetes_factor

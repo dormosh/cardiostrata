@@ -199,6 +199,7 @@ class LqtsDiagnosticScoreInput(CalculatorInput):
             "460-479 scores 2.0; 450-459 scores 1.0 in males only; below 450 "
             "scores 0. These three rows are alternatives - only one can score."
         ),
+        json_schema_extra={"units": "ms"},
     )
 
     qtc_ge_480_in_fourth_minute_of_recovery: bool = Field(

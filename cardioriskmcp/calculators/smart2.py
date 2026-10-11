@@ -126,7 +126,7 @@ class Smart2Input(CalculatorInput):
     All fields are required except for 'years' which defaults to 10 year prediction horizon.
     """
 
-    age: float = Field(..., ge=0, description="Patient age in years")
+    age: float = Field(..., ge=0, description="Patient age in years", json_schema_extra={"units": "years"})
     sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
         ...,
         description="Sex category (male or female)",
@@ -134,11 +134,34 @@ class Smart2Input(CalculatorInput):
     aspirin: bool = Field(..., description="Aspirin or equivalent use")
     current_smoking: bool = Field(..., description="Current smoking status")
     diabetes: bool = Field(..., description="Diabetes mellitus diagnosis")
-    systolic_bp: float = Field(..., ge=50, le=300, description="Systolic blood pressure in mmHg")
-    non_hdl_c: float = Field(..., ge=0.1, le=20.0, description="Non-HDL cholesterol in mmol/L")
-    egfr: float = Field(..., ge=10, le=150, description="eGFR (CKD-EPI) in mL/min/1.73m2")
-    hscrp: float = Field(..., ge=0.01, le=50.0, description="hsCRP in mg/L")
-    years_since_ascvd: float = Field(..., ge=0, description="Years since first ASCVD diagnosis")
+    systolic_bp: float = Field(
+        ...,
+        ge=50,
+        le=300,
+        description="Systolic blood pressure in mmHg",
+        json_schema_extra={"units": "mmHg"},
+    )
+    non_hdl_c: float = Field(
+        ...,
+        ge=0.1,
+        le=20.0,
+        description="Non-HDL cholesterol in mmol/L",
+        json_schema_extra={"units": "mmol/L"},
+    )
+    egfr: float = Field(
+        ...,
+        ge=10,
+        le=150,
+        description="eGFR (CKD-EPI) in mL/min/1.73m2",
+        json_schema_extra={"units": "mL/min/1.73 m2"},
+    )
+    hscrp: float = Field(..., ge=0.01, le=50.0, description="hsCRP in mg/L", json_schema_extra={"units": "mg/L"})
+    years_since_ascvd: float = Field(
+        ...,
+        ge=0,
+        description="Years since first ASCVD diagnosis",
+        json_schema_extra={"units": "years"},
+    )
     cad: bool = Field(..., description="Coronary artery disease diagnosis")
     cevd: bool = Field(..., description="Cerebrovascular disease diagnosis")
     pad: bool = Field(..., description="Peripheral artery disease diagnosis")
@@ -152,6 +175,7 @@ class Smart2Input(CalculatorInput):
             "which one the caller reads first rather than which one is computed. "
             "Default is 10 years."
         ),
+        json_schema_extra={"units": "years"},
     )
     region: Annotated[
         RegionRisk,

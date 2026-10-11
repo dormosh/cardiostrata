@@ -185,6 +185,7 @@ class RcriInput(CalculatorInput):
             ">=2.0 mg/dL. Provide exactly one of serum_creatinine_mg_dl or "
             "serum_creatinine_umol_l."
         ),
+        json_schema_extra={"units": "mg/dL"},
     )
 
     serum_creatinine_umol_l: Optional[float] = Field(
@@ -194,6 +195,7 @@ class RcriInput(CalculatorInput):
             ">=176.8 umol/L (= 2.0 mg/dL). Provide exactly one of "
             "serum_creatinine_mg_dl or serum_creatinine_umol_l."
         ),
+        json_schema_extra={"units": "umol/L"},
     )
 
     surgery_category: Annotated[SurgeryCategory, BeforeValidator(_normalize_surgery_category)] = Field(

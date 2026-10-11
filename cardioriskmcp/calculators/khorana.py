@@ -138,24 +138,28 @@ class KhoranaInput(CalculatorInput):
         ...,
         ge=0,
         description="Pre-chemotherapy platelet count in ×10^9/L (≥ 350 scores 1 point).",
+        json_schema_extra={"units": "x10^9/L"},
     )
 
     hemoglobin_g_dl: float = Field(
         ...,
         ge=0,
         description="Hemoglobin level in g/dL (< 10 scores 1 point).",
+        json_schema_extra={"units": "g/dL"},
     )
 
     leukocyte_count_x10e9_per_l: float = Field(
         ...,
         ge=0,
         description="Pre-chemotherapy leukocyte (WBC) count in ×10^9/L (> 11 scores 1 point).",
+        json_schema_extra={"units": "x10^9/L"},
     )
 
     bmi_kg_m2: float = Field(
         ...,
         ge=0,
         description="Body mass index in kg/m² (≥ 35 scores 1 point).",
+        json_schema_extra={"units": "kg/m2"},
     )
 
     receiving_erythropoiesis_stimulating_agent: bool = Field(

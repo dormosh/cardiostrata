@@ -928,12 +928,20 @@ class Grace2Input(CalculatorInput):
       renal_failure and diuretic_usage are used as substitutes.
     """
 
-    age: float = Field(..., ge=18, le=120, description="Patient age in years (18-120)")
+    age: float = Field(
+        ...,
+        ge=18,
+        le=120,
+        description="Patient age in years (18-120)",
+        json_schema_extra={"units": "years"},
+    )
     heart_rate: float = Field(
-        ..., ge=20, le=300, description="Heart rate (pulse) in beats per minute (20-300)"
+        ..., ge=20, le=300, description="Heart rate (pulse) in beats per minute (20-300)",
+        json_schema_extra={"units": "beats/min"},
     )
     systolic_bp: float = Field(
-        ..., ge=50, le=300, description="Systolic blood pressure in mmHg (50-300)"
+        ..., ge=50, le=300, description="Systolic blood pressure in mmHg (50-300)",
+        json_schema_extra={"units": "mmHg"},
     )
     creatinine: Optional[float] = Field(
         None,
@@ -943,6 +951,7 @@ class Grace2Input(CalculatorInput):
             "Serum creatinine in mg/dL (0.1-20.0). "
             "If not provided, renal_failure must be used instead."
         ),
+        json_schema_extra={"units": "mg/dL"},
     )
     killip_class: Optional[int] = Field(
         None,

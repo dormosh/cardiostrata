@@ -67,7 +67,19 @@ def normalize_sex(v: Any) -> str:
 
 
 class CalculatorInput(BaseModel):
-    """Base model for calculator input data."""
+    """Base model for calculator input data.
+
+    A field that takes a physical quantity states its unit twice: in the
+    `description` a human reads, and as `json_schema_extra={"units": ...}` so an
+    agent holding the value in another convention can convert it before calling
+    (design §12). The declared value is a member of `INPUT_UNITS` in
+    `core/input_units.py` — one canonical spelling per unit, because the corpus
+    prose already drifts (`mmHg` against `mm Hg`, `kg/m2` against `kg/m²`).
+    `tests/test_contract_envelope.py` checks all four ways the two copies can come
+    apart: prose without a declaration, a declaration outside the vocabulary, a
+    declaration on a field that is not a quantity, and a declaration that
+    contradicts its own description.
+    """
     model_config = ConfigDict(str_strip_whitespace=True)
 
 

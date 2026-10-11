@@ -67,7 +67,7 @@ _PESI_COEFFS = {
 class PesiInput(CalculatorInput):
     """Input model for Pulmonary Embolism Severity Index (PESI) score calculator."""
 
-    age: int = Field(..., ge=18, le=120, description="Patient age in years")
+    age: int = Field(..., ge=18, le=120, description="Patient age in years", json_schema_extra={"units": "years"})
     sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
         ...,
         description="Sex category (male or female). Accepts: male, female, m, f (case-insensitive)",
@@ -79,13 +79,38 @@ class PesiInput(CalculatorInput):
     chronic_lung_disease: bool = Field(
         ..., description="History of chronic lung disease (e.g., COPD, cystic fibrosis)"
     )
-    heart_rate: int = Field(..., ge=30, le=300, description="Heart rate in beats per minute")
-    systolic_bp: int = Field(..., ge=50, le=300, description="Systolic blood pressure in mmHg")
-    respiratory_rate: int = Field(..., ge=5, le=100, description="Respiratory rate in breaths per minute")
-    temperature: float = Field(..., ge=30.0, le=45.0, description="Body temperature in degrees Celsius")
+    heart_rate: int = Field(
+        ...,
+        ge=30,
+        le=300,
+        description="Heart rate in beats per minute",
+        json_schema_extra={"units": "beats/min"},
+    )
+    systolic_bp: int = Field(
+        ...,
+        ge=50,
+        le=300,
+        description="Systolic blood pressure in mmHg",
+        json_schema_extra={"units": "mmHg"},
+    )
+    respiratory_rate: int = Field(
+        ...,
+        ge=5,
+        le=100,
+        description="Respiratory rate in breaths per minute",
+        json_schema_extra={"units": "breaths/min"},
+    )
+    temperature: float = Field(
+        ...,
+        ge=30.0,
+        le=45.0,
+        description="Body temperature in degrees Celsius",
+        json_schema_extra={"units": "degrees_celsius"},
+    )
     altered_mental_status: bool = Field(..., description="Altered mental status compared to baseline")
     oxygen_saturation: float = Field(
-        ..., ge=50.0, le=100.0, description="Arterial oxygen saturation percentage"
+        ..., ge=50.0, le=100.0, description="Arterial oxygen saturation percentage",
+        json_schema_extra={"units": "percent"},
     )
 
 

@@ -598,6 +598,7 @@ class LifePreservedInput(CalculatorInput):
             "40-89; the lifetable runs to age 90, so an 89-year-old still has "
             "a 1-year risk but no longer horizon."
         ),
+        json_schema_extra={"units": "years"},
     )
     sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
         ...,
@@ -616,6 +617,7 @@ class LifePreservedInput(CalculatorInput):
             "LIFE-Preserved was derived in patients with LVEF >= 50% (HFpEF). "
             "Values below 50 are rejected - the HFrEF companion is LIFE-HF."
         ),
+        json_schema_extra={"units": "percent"},
     )
     previously_reduced_lvef: bool = Field(
         False,
@@ -679,6 +681,7 @@ class LifePreservedInput(CalculatorInput):
             "ln(1250). Derivation medians were 2120 pg/mL (women) and 1755 "
             "pg/mL (men)."
         ),
+        json_schema_extra={"units": "pg/mL"},
     )
     bmi: float = Field(
         ...,
@@ -688,6 +691,7 @@ class LifePreservedInput(CalculatorInput):
             "Body mass index in kg/m2. Enters both models as a cubic "
             "polynomial centred at 25 (BMI - 25, BMI^2 - 25^2, BMI^3 - 25^3)."
         ),
+        json_schema_extra={"units": "kg/m2"},
     )
     heart_rate: float = Field(
         ...,
@@ -697,6 +701,7 @@ class LifePreservedInput(CalculatorInput):
             "Heart rate in b.p.m. Enters both models as a squared term "
             "centred at 80 (heart rate - 80, heart rate^2 - 80^2)."
         ),
+        json_schema_extra={"units": "beats/min"},
     )
     hemoglobin_mmol_l: float = Field(
         ...,
@@ -708,6 +713,7 @@ class LifePreservedInput(CalculatorInput):
             "0.6206 (i.e. dividing by 1.6113): 12 g/dL = 7.4 mmol/L. "
             "Derivation medians were 7.8 (women) and 8.2 (men) mmol/L."
         ),
+        json_schema_extra={"units": "mmol/L"},
     )
     egfr: float = Field(
         ...,
@@ -719,6 +725,7 @@ class LifePreservedInput(CalculatorInput):
             "states these scores are not for use in patients with kidney "
             "failure."
         ),
+        json_schema_extra={"units": "mL/min/1.73 m2"},
     )
     therapies: Annotated[
         list[LifePreservedTherapy], BeforeValidator(_normalize_therapies)
@@ -747,6 +754,7 @@ class LifePreservedInput(CalculatorInput):
             "risk to age 90 are returned on every call, the unreachable ones as "
             "a null value that states why."
         ),
+        json_schema_extra={"units": "years"},
     )
 
     @model_validator(mode="after")

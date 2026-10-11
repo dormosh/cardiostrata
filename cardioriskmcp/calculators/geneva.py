@@ -250,6 +250,7 @@ class GenevaInput(CalculatorInput):
     age: int = Field(
         ..., ge=18, le=120,
         description="Patient age in years. Scores 1 point when strictly >65 (age 65 scores 0).",
+        json_schema_extra={"units": "years"},
     )
 
     heart_rate: int = Field(
@@ -258,6 +259,7 @@ class GenevaInput(CalculatorInput):
             "Heart rate in beats per minute. 75-94 scores 3 (original) / 1 "
             "(simplified); >=95 scores 5 / 2; below 75 scores 0."
         ),
+        json_schema_extra={"units": "beats/min"},
     )
 
     previous_pe_or_dvt: bool = Field(

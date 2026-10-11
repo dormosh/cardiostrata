@@ -165,7 +165,13 @@ class Score2OPInput(CalculatorInput):
     per the SCORE2-OP reference formula.
     """
 
-    age: float = Field(..., ge=70, le=100, description="Patient age in years (70–100)")
+    age: float = Field(
+        ...,
+        ge=70,
+        le=100,
+        description="Patient age in years (70–100)",
+        json_schema_extra={"units": "years"},
+    )
     sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
         ...,
         description="Sex category (male or female)",
@@ -175,14 +181,17 @@ class Score2OPInput(CalculatorInput):
     sbp: float = Field(
         ..., ge=60, le=300,
         description="Systolic blood pressure in mmHg (60–300)",
+        json_schema_extra={"units": "mmHg"},
     )
     total_cholesterol: float = Field(
         ..., ge=1.0, le=12.0,
         description="Total cholesterol in mmol/L (1.0–12.0)",
+        json_schema_extra={"units": "mmol/L"},
     )
     hdl_cholesterol: float = Field(
         ..., ge=0.1, le=5.0,
         description="HDL cholesterol in mmol/L (0.1–5.0)",
+        json_schema_extra={"units": "mmol/L"},
     )
     region: Annotated[
         RegionRisk,

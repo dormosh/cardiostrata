@@ -22,7 +22,14 @@ salvage patient at 99.49% is where it fires. And no `assumptions` record is
 produced, because the five defaulted categorical inputs are the model's published
 reference categories rather than selectors the calculator picked between (§9.1).
 
-`gender` stays the input field name: the rename to `sex` is Task 28.
+`sex` is the input field name. It used to be `gender` — the only calculator in the
+corpus that spelled it that way — and Task 28 renamed it to match the rest of the
+corpus and the shared `normalize_sex` validator. This is a breaking input change and
+design §12 sanctions it: there is no `gender` alias, so an old caller gets a
+validation error naming `sex`. `age` also carries `units: "years"` in the input
+schema, the machine-readable declaration design §12 adds so a caller can convert a
+value before sending it; the corpus-wide invariant is pinned in
+`tests/test_contract_envelope.py`.
 """
 
 import pytest
@@ -62,7 +69,7 @@ SATURATION_PCT = 95.0
 # with `risk_level: "high"`, because the old comparison was against the unrounded
 # value. Under round-then-band it is `moderate`: the correction design §6.3.1.
 ON_RAW_HIGH_EDGE = {
-    "age": 40, "gender": "male", "nyha_class": 1, "renal_dysfunction": "cc_gt_85",
+    "age": 40, "sex": "male", "nyha_class": 1, "renal_dysfunction": "cc_gt_85",
     "lv_function": "good", "pulmonary_hypertension": "none",
     "urgency_of_procedure": "urgent", "weight_of_procedure": "three_or_more",
     "ccs_class_4": True, "iddm": False, "extracardiac_arteriopathy": True,
@@ -75,7 +82,7 @@ ON_RAW_HIGH_EDGE = {
 # raw 8.013839144865743 -> reported 8.01, the first reachable grid point that is
 # high under the guideline's ">8%".
 ON_HIGH_FLOOR = {
-    "age": 40, "gender": "male", "nyha_class": 1, "renal_dysfunction": "cc_gt_85",
+    "age": 40, "sex": "male", "nyha_class": 1, "renal_dysfunction": "cc_gt_85",
     "lv_function": "good", "pulmonary_hypertension": "none",
     "urgency_of_procedure": "elective", "weight_of_procedure": "two_major",
     "ccs_class_4": True, "iddm": False, "extracardiac_arteriopathy": False,
@@ -88,7 +95,7 @@ ON_HIGH_FLOOR = {
 # raw 3.997556671966497 -> reported 4.0, so the `moderate` floor is reached even
 # though the unrounded value was below it. The opposite move to the one above.
 ON_RAW_MODERATE_EDGE = {
-    "age": 40, "gender": "male", "nyha_class": 1, "renal_dysfunction": "cc_gt_85",
+    "age": 40, "sex": "male", "nyha_class": 1, "renal_dysfunction": "cc_gt_85",
     "lv_function": "good", "pulmonary_hypertension": "none",
     "urgency_of_procedure": "urgent", "weight_of_procedure": "two_major",
     "ccs_class_4": False, "iddm": True, "extracardiac_arteriopathy": False,
@@ -100,7 +107,7 @@ ON_RAW_MODERATE_EDGE = {
 
 # raw 3.99401017871981 -> reported 3.99, the grid point below the `moderate` floor.
 BELOW_MODERATE_FLOOR = {
-    "age": 40, "gender": "male", "nyha_class": 1, "renal_dysfunction": "cc_gt_85",
+    "age": 40, "sex": "male", "nyha_class": 1, "renal_dysfunction": "cc_gt_85",
     "lv_function": "good", "pulmonary_hypertension": "none",
     "urgency_of_procedure": "elective", "weight_of_procedure": "two_major",
     "ccs_class_4": True, "iddm": False, "extracardiac_arteriopathy": True,
@@ -116,7 +123,7 @@ BELOW_MODERATE_FLOOR = {
 # swept grid (99.75) is barely above it.
 SALVAGE_PATIENT = {
     "age": 80,
-    "gender": "male",
+    "sex": "male",
     "renal_dysfunction": "dialysis",
     "extracardiac_arteriopathy": True,
     "poor_mobility": True,
@@ -141,7 +148,7 @@ SALVAGE_PATIENT = {
 # whether a default produces an `assumptions` record.
 MINIMAL_INPUT = {
     "age": 40,
-    "gender": "male",
+    "sex": "male",
     "nyha_class": 1,
     "ccs_class_4": False,
     "iddm": False,
@@ -211,7 +218,7 @@ class TestLowRiskPatient:
     def test_low_risk_patient(self, calculator):
         input_data = {
             "age": 65,
-            "gender": "female",
+            "sex": "female",
             "renal_dysfunction": "cc_gt_85",
             "extracardiac_arteriopathy": False,
             "poor_mobility": False,
@@ -247,7 +254,7 @@ class TestModerateRiskPatient:
     def test_moderate_risk_patient(self, calculator):
         input_data = {
             "age": 72,
-            "gender": "male",
+            "sex": "male",
             "renal_dysfunction": "cc_gt_85",
             "extracardiac_arteriopathy": True,
             "poor_mobility": False,
@@ -285,7 +292,7 @@ class TestAgeAndRenalTerms:
         """
         base = {
             "age": 50,
-            "gender": "male",
+            "sex": "male",
             "nyha_class": 1,
             "ccs_class_4": False,
             "iddm": False,
@@ -307,7 +314,7 @@ class TestStringNormalization:
     def test_hyphenated_and_mixed_case_values_are_accepted(self, calculator):
         input_data = {
             "age": 65,
-            "gender": "Male",
+            "sex": "Male",
             "nyha_class": 2,
             "ccs_class_4": False,
             "iddm": False,
@@ -334,11 +341,11 @@ class TestValidationErrors:
     def test_invalid_inputs_raise_validation_error(self, calculator):
         """The pre-migration `test_euroscore_ii_validation_errors`, unchanged."""
         with pytest.raises(ValidationError):
-            calculator.calculate({"age": -1, "gender": "male"})
+            calculator.calculate({"age": -1, "sex": "male"})
         with pytest.raises(ValidationError):
-            calculator.calculate({"age": 50, "gender": "unknown"})
+            calculator.calculate({"age": 50, "sex": "unknown"})
         with pytest.raises(ValidationError):
-            calculator.calculate({"age": 50, "gender": "male", "nyha_class": 5})
+            calculator.calculate({"age": 50, "sex": "male", "nyha_class": 5})
 
 
 class TestMeasureDeclaration:
@@ -477,5 +484,52 @@ class TestCalculatorMetadata:
 
     def test_schema_lists_the_input_fields(self, calculator):
         properties = calculator.get_input_schema()["properties"]
-        assert "gender" in properties
+        assert "sex" in properties
         assert "urgency_of_procedure" in properties
+
+
+class TestInputFieldNamesAndUnits:
+    """Task 28: the `gender` -> `sex` rename, and the `units` declaration.
+
+    The rename is the breaking half of design §12 and is deliberately clean: no
+    alias, no accepted `gender`, so a caller still sending the old name is told what
+    the model wants instead of being silently defaulted.
+    """
+
+    BASE = MINIMAL_INPUT
+
+    def test_gender_is_gone_from_the_input_schema(self, calculator):
+        properties = calculator.get_input_schema()["properties"]
+        assert "gender" not in properties
+        assert "gender" not in EuroscoreIIInput.model_fields
+
+    def test_an_input_naming_only_gender_is_rejected_naming_sex(self, calculator):
+        without_sex = {k: v for k, v in self.BASE.items() if k != "sex"}
+        with pytest.raises(ValidationError) as exc_info:
+            calculator.calculate({**without_sex, "gender": "female"})
+        assert "sex" in [error["loc"][0] for error in exc_info.value.errors()]
+
+    def test_sex_takes_the_same_spellings_as_the_rest_of_the_corpus(self, calculator):
+        """`normalize_sex` is shared, so euroscore_ii accepts what every other
+        calculator accepts: `m`/`f`, any case, and the full words."""
+        female_values = {
+            get_measure(calculator.calculate({**self.BASE, "sex": spelling}), KEY).value
+            for spelling in ("female", "f", "Female", " FEMALE ")
+        }
+        assert len(female_values) == 1
+        # And the one value is the female one: `female_sex` is a positive
+        # coefficient over the male reference category, so the same patient read as
+        # female scores above the same patient read as male.
+        male_value = get_measure(calculator.calculate(self.BASE), KEY).value
+        assert female_values.pop() > male_value
+
+    def test_the_model_exposes_sex_and_not_gender(self):
+        """The rename reaches the arithmetic: `_compute` reads `validated_input.sex`."""
+        female = EuroscoreIIInput.model_validate({**self.BASE, "sex": "female"})
+        assert female.sex == "female"
+        assert not hasattr(female, "gender")
+
+    def test_age_declares_the_unit_its_description_states(self, calculator):
+        age = calculator.get_input_schema()["properties"]["age"]
+        assert age["units"] == "years"
+        assert "in years" in age["description"]

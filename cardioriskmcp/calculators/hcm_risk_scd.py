@@ -66,10 +66,26 @@ class HcmRiskScdInput(CalculatorInput):
     Valid for patients aged 16-115 years with hypertrophic cardiomyopathy.
     """
 
-    age: int = Field(..., ge=16, le=115, description="Age at evaluation in years (16-115)")
-    max_wall_thickness: float = Field(..., gt=0, description="Maximum wall thickness in mm")
-    la_diameter: float = Field(..., gt=0, description="Left atrial diameter in mm")
-    max_lvot_gradient: float = Field(..., ge=0, description="Maximal LVOT gradient in mmHg")
+    age: int = Field(
+        ...,
+        ge=16,
+        le=115,
+        description="Age at evaluation in years (16-115)",
+        json_schema_extra={"units": "years"},
+    )
+    max_wall_thickness: float = Field(
+        ...,
+        gt=0,
+        description="Maximum wall thickness in mm",
+        json_schema_extra={"units": "mm"},
+    )
+    la_diameter: float = Field(..., gt=0, description="Left atrial diameter in mm", json_schema_extra={"units": "mm"})
+    max_lvot_gradient: float = Field(
+        ...,
+        ge=0,
+        description="Maximal LVOT gradient in mmHg",
+        json_schema_extra={"units": "mmHg"},
+    )
     family_history_scd: bool = Field(
         ...,
         description="Family history of SCD: >1 first-degree relative <40 years with SCD, "

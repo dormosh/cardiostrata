@@ -141,6 +141,7 @@ class LmnaRiskVtaInput(CalculatorInput):
         ge=0,
         le=100,
         description="Left ventricular ejection fraction in percent (0-100)",
+        json_schema_extra={"units": "percent"},
     )
 
 

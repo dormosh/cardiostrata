@@ -350,6 +350,7 @@ class Smart2HfInput(CalculatorInput):
             "Age in completed years at the time of prediction. Eligible range "
             "40-90; a 10-year horizon requires age <= 80."
         ),
+        json_schema_extra={"units": "years"},
     )
     sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
         ...,
@@ -366,6 +367,7 @@ class Smart2HfInput(CalculatorInput):
             "Years since first ASCVD diagnosis (CAD, CeVD, PAD or AAA). "
             "Enters both models as sqrt(years) - sqrt(1)."
         ),
+        json_schema_extra={"units": "years"},
     )
     cad: bool = Field(..., description="Coronary artery disease present")
     cevd: bool = Field(..., description="Cerebrovascular disease present")
@@ -381,7 +383,8 @@ class Smart2HfInput(CalculatorInput):
     diabetes: bool = Field(..., description="Diabetes mellitus present")
     current_smoking: bool = Field(..., description="Current smoker")
     systolic_bp: float = Field(
-        ..., ge=90, le=200, description="Systolic blood pressure in mmHg"
+        ..., ge=90, le=200, description="Systolic blood pressure in mmHg",
+        json_schema_extra={"units": "mmHg"},
     )
     bmi: float = Field(
         ...,
@@ -392,6 +395,7 @@ class Smart2HfInput(CalculatorInput):
             "prediction. Enters incident HF linearly and non-HF death as a "
             "quadratic/cubic polynomial."
         ),
+        json_schema_extra={"units": "kg/m2"},
     )
     hscrp: float = Field(
         CRP_DEFAULT_MG_L,
@@ -403,6 +407,7 @@ class Smart2HfInput(CalculatorInput):
             "1.8-2.1 mg/L). Enters incident HF linearly and non-HF death as "
             "sqrt(CRP)."
         ),
+        json_schema_extra={"units": "mg/L"},
     )
     egfr: float = Field(
         ...,
@@ -413,9 +418,11 @@ class Smart2HfInput(CalculatorInput):
             "2026 ESC/ERA CKD Table 4 states these scores are not for use in "
             "patients with kidney failure."
         ),
+        json_schema_extra={"units": "mL/min/1.73 m2"},
     )
     non_hdl_c: float = Field(
-        ..., ge=0.1, le=20, description="Non-HDL cholesterol in mmol/L"
+        ..., ge=0.1, le=20, description="Non-HDL cholesterol in mmol/L",
+        json_schema_extra={"units": "mmol/L"},
     )
     region: Annotated[
         Smart2HfRegion, BeforeValidator(_normalize_region)
@@ -435,6 +442,7 @@ class Smart2HfInput(CalculatorInput):
         ge=1,
         le=MAX_HORIZON_YEARS,
         description="Prediction horizon in years. Default is 10 years.",
+        json_schema_extra={"units": "years"},
     )
 
     @model_validator(mode="after")

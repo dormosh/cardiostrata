@@ -62,6 +62,7 @@ class PlnRiskInput(CalculatorInput):
         ge=10,
         le=90,
         description="Left ventricular ejection fraction in percentage (10-90%)",
+        json_schema_extra={"units": "percent"},
     )
     twi_count: int = Field(
         ...,
