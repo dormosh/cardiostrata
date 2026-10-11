@@ -71,7 +71,7 @@ from cardioriskmcp.core.declaration import (
     MeasureSpec,
     NOT_APPLICABLE,
 )
-from cardioriskmcp.core.envelope import Guideline, Warning
+from cardioriskmcp.core.envelope import Action, Guideline, Warning
 from cardioriskmcp.core.resolution import resolve_band
 
 
@@ -386,6 +386,27 @@ MEAN_STRATUM_GRADE = MeasureSpec(
             BandRung(slug="high", at_least=4),
         ]
     ),
+    # Task 29 action pass. Two nodes attach actions to these rungs.
+    # `fig_ehac237-f9` at follow-up: "Risk (4 strata) (Table 18) — Low -> Continue
+    # initial therapy (Class I); Intermediate-low -> Add PRA (Class IIa) OR Switch
+    # from PDE5i to sGCs (Class IIb); Intermediate-high or high -> Add i.v. or s.c.
+    # PCA and/or evaluate for lung transplantation (Class IIa)". The
+    # intermediate-high floor carries that action for both top rungs. And
+    # `tbl_ehac237-T20` ("Criteria for lung transplantation and listing") lists
+    # "ESC/ERS high risk" under Listing. The "Low" and "Intermediate-low" rows are
+    # ranges/ceilings and have no `at_least` form (design §7).
+    actions=[
+        Action(
+            at_least=3,
+            action="add an intravenous or subcutaneous prostacyclin analogue and/or evaluate for lung transplantation",
+            source="fig_ehac237-f9",
+        ),
+        Action(
+            at_least=4,
+            action="listing for lung transplantation",
+            source="tbl_ehac237-T20",
+        ),
+    ],
 )
 
 # Sec 6.2.7 reports an observed mortality RANGE per stratum ("0-3%, 2-7%, 9-19%,
@@ -426,10 +447,24 @@ class PahRisk4StrataCalculator(BaseCalculator[PahRisk4StrataInput]):
     externally validated in the French PH registry (PMID 34737227).
     """
 
+    # Task 29 confirmed the two citations and added the recommendation node.
+    # `tbl_ehac237-T18` ("Variables used to calculate the simplified four-strata
+    # risk-assessment tool") prints the points assigned per stratum (1 low, 2
+    # intermediate-low, 3 intermediate-high, 4 high) and the rule "Risk is
+    # calculated by dividing the sum of all grades by the number of variables and
+    # rounding to the next integer", so it is both the definition node and the
+    # bands node. No recommendation table assigns a class to the score itself; the
+    # nodes that attach clinical actions to these strata are `fig_ehac237-f9` and
+    # `tbl_ehac237-T20`.
     guideline = Guideline(
         episode="ehac237",
         definition="tbl_ehac237-T18",
         bands="tbl_ehac237-T18",
+        recommendation=(
+            "fig_ehac237-f9 (Class IIa at intermediate-high or high risk on "
+            "follow-up assessment; no recommendation class assigned to the score "
+            "itself)"
+        ),
     )
     measures = (MEAN_STRATUM_GRADE, ESTIMATED_1Y_MORTALITY_PCT)
     headline = "mean_stratum_grade"

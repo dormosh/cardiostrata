@@ -52,7 +52,7 @@ POINTS_BANDS = [1.0, 3.0]
 
 # The one guideline action this score carries, and the threshold it hangs on —
 # inside the `intermediate` rung, which is the point of declaring it separately.
-ACTION_SOURCE = "ehac244 / chk_072_07_856b54d0"
+ACTION_SOURCE = "chk_072_07_856b54d0"
 ACTION_TEXT = "consider thromboprophylaxis with apixaban 2.5 mg twice daily"
 
 # The reason the rate measure states when it returns no value. Spelled here

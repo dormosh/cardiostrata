@@ -48,7 +48,7 @@ from tests.helpers.envelope import (
 
 KEY = "scd_risk_5y"
 THRESHOLDS = [4.0, 6.0]
-ACTION_SOURCE = "ehad194"
+ACTION_SOURCE = "fig_ehad194-f16"
 
 # Model coefficients for manual verification
 _COEFF_MAX_WALL_THICKNESS = 0.15939858
@@ -443,14 +443,16 @@ class TestEnvelopeShape:
             assert calculator.calculate(patient).warnings == []
 
     def test_guideline_is_anchored_to_the_cardiomyopathy_episode(self, calculator):
-        """Audit §3 records `ehad194` for this score with the 4 / 6 cut-offs cited in
-        repo prose but unconfirmed (📄), so `definition` and `bands` stay null until
-        the design §16 pass (Task 29) reads the nodes."""
+        """Task 29 read `ehad194`: `fig_ehad194-f16` is the node that prints the
+        <4 / >=4 to <6 / >=6 categories with the ICD class attached to each, so it
+        is both the bands node and the recommendation node, and
+        `chk_062_13_d51a88dc` is where the score is named and described."""
         guideline = calculator.calculate(REFERENCE_PATIENT).guideline
         assert guideline.episode == "ehad194"
-        assert guideline.definition is None
-        assert guideline.bands is None
-        assert "HCM Risk-SCD" in guideline.recommendation
+        assert guideline.definition == "chk_062_13_d51a88dc"
+        assert guideline.bands == "fig_ehad194-f16"
+        assert "fig_ehad194-f16" in guideline.recommendation
+        assert "tbl_ehad194-ILT23" in guideline.recommendation
 
 
 class TestReferenceVerification:

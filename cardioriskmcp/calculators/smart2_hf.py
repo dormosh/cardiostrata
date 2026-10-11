@@ -792,16 +792,23 @@ class Smart2HfCalculator(BaseCalculator[Smart2HfInput]):
     `NOT_APPLICABLE` and stay silent.
     """
 
-    # The 2026 ESC HF guideline (ehag100) Sec 4.1.2 names SMART2-HF without
-    # assigning it a recommendation class, and 2026 ESC/ERA CKD Table 4
-    # (tbl_ehag098-T4) lists it among the scores that incorporate eGFR; that
-    # table's footnote is the source of the do-not-sum warning below. There is
-    # no band node to cite, so `bands` stays null and `primary_publication`
-    # carries the model's own source (audit §3: definition node is the PMID).
-    # Task 29 re-runs the design §16 procedure over every calculator.
+    # Task 29 ran the design §16 procedure. `ehag100` Sec 4.1.2 names the score
+    # in prose (`chk_024_01_5845df18`: "The ESC SMART2-HF risk score was derived
+    # to estimate 10-year risk of HF in people with pre-existing ASCVD") and
+    # assigns it no class, so that chunk is the recommendation node. The node that
+    # states what the score is for is `tbl_ehag098-T4` (population "With
+    # pre-existing ASCVD and without HF", outcome "Incident HF"), so it is the
+    # definition node; it carries no class, which is why the class-free note moved
+    # to the chunk that discusses the score. Neither node publishes risk strata, so
+    # `bands` stays null and `primary_publication` carries the model's own source.
+    # T4's footnote is the source of the do-not-sum warning below.
     guideline = Guideline(
         episode="ehag100",
-        recommendation="tbl_ehag098-T4 (no recommendation class assigned)",
+        definition="tbl_ehag098-T4",
+        recommendation=(
+            "chk_024_01_5845df18 (ehag100 Sec 4.1.2 names SMART2-HF; no "
+            "recommendation class assigned)"
+        ),
         primary_publication=(
             "Reitsma TH, Lim CE, Gynnild MN, Kaptoge S, Loo L, Holtrop J, et al; "
             "UCC-SMART study group & the ESC Cardiovascular Risk Collaboration. "

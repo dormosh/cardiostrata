@@ -37,7 +37,7 @@ from cardioriskmcp.core.base import (
     normalize_sex,
 )
 from cardioriskmcp.core.declaration import Band, BandLadder, MeasureSpec
-from cardioriskmcp.core.envelope import Guideline, Warning
+from cardioriskmcp.core.envelope import Action, Guideline, Warning
 
 
 # =========================================================
@@ -274,6 +274,21 @@ IN_HOSPITAL_MORTALITY_PCT = MeasureSpec(
             Band(slug="high", at_least=8.01),
         ]
     ),
+    # Task 29 action pass. `tbl_ehaf194-T4` prints the action against the upper
+    # threshold verbatim: "TAVI is recommended in older patients (>=75 years), or
+    # in those who are high risk (STS-PROM/EuroSCORE II >8%) or unsuitable for
+    # surgery" (Class I, Level A) - high surgical risk alone qualifies, so the
+    # threshold carries the action. The mirror-image row "SAVR is recommended in
+    # younger patients who are low risk for surgery (<75 years and STS-PROM/
+    # EuroSCORE II <4%)" (Class I, Level B) is a ceiling on this measure and the
+    # escalation-only ladder (design §7) has no ceiling form.
+    actions=[
+        Action(
+            at_least=8.01,
+            action="TAVI is recommended",
+            source="tbl_ehaf194-T4",
+        ),
+    ],
 )
 
 
@@ -329,17 +344,28 @@ class EuroscoreIICalculator(BaseCalculator[EuroscoreIIInput]):
     """
 
     # Audit §3 records the episode as `ehab395` / `ehaf194`: the score is endorsed
-    # in the 2021 VHD guideline (Sec 3.3.1) and in the 2025 edition (Sec 5.2), whose
-    # Table ILT4 carries the <4% threshold that sets the `low`/`moderate` boundary
-    # and carries the Class I, Level B recommendation. `ehaf194` is the current
-    # edition, so it is the episode; the node ids are the ones docs/calculators.md
-    # already cites and Task 29 confirms them against the corpus. No corpus node
-    # defines the model itself, so `definition` stays null and the primary
-    # publication is the Nashef 2012 paper the coefficient table comes from.
+    # in the 2021 VHD guideline (Sec 3.3.1) and in the 2025 edition (Sec 5.2).
+    # `ehaf194` is the current edition, so it is the episode. Task 29 read the
+    # nodes and split the two citations the old single node conflated:
+    # `tbl_ehaf194-T4` ("Revised recommendations") is the only node that prints
+    # both boundaries - `>8%` and `<4%` - so it is the bands node, and
+    # `tbl_ehaf194-ILT4` ("Recommendations on indications for intervention in
+    # symptomatic and asymptomatic severe aortic stenosis") is the recommendation
+    # node, whose Class I, Level B row "SAVR is recommended in patients <70 years
+    # of age, if the surgical risk is low" is defined by its footnote "Surgical
+    # risk based on STS-PROM ... and EuroSCORE II ... <4%". Both ids were written
+    # without their `tbl_` prefix; bare `ehaf194-ILT4` is not a node id in the
+    # graph. `definition` names the node that states what the score is and where
+    # it lives (`chk_023_01_1a65491a`: "The European System for Cardiac Operative
+    # Risk Evaluation II (EuroSCORE II) (https://www.euroscore.org) ... are the
+    # most commonly used scoring systems to estimate surgical risk"); no node
+    # lists its variables, so the primary publication stays the Nashef 2012 paper
+    # the coefficient table comes from.
     guideline = Guideline(
         episode="ehaf194",
-        bands="ehaf194-ILT4",
-        recommendation="ehaf194-ILT4 (Class I, Level B)",
+        definition="chk_023_01_1a65491a",
+        bands="tbl_ehaf194-T4",
+        recommendation="tbl_ehaf194-ILT4 (Class I, Level B)",
         primary_publication=(
             "Nashef SAM, Royston P, Shahri N, et al. EuroSCORE II. "
             "Eur J Cardiothorac Surg 2012;41(4):737-744."

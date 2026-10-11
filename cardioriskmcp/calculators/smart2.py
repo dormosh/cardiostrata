@@ -308,15 +308,21 @@ class Smart2Calculator(BaseCalculator[Smart2Input]):
     a number that close to 100% is the equation saturating, not a measurement.
     """
 
-    # `definition` is null rather than guessed: the audit table marks it 📄 (cited
-    # in repo prose, node id unconfirmed), and the design §16 pass (Task 29) is
-    # what fills it. `bands` is null because no categories are published, so there
-    # is no band node to cite. `recommendation` is the Class I / Level B for
-    # SMART2 in the 2026 ESC/ERA CKD guideline (Table ILT7), the anchor
-    # `docs/calculators.md` already quotes; `primary_publication` is the SMART2
-    # algorithm paper this module's coefficients and baseline table come from.
+    # Task 29 ran the design §16 procedure over `ehag098`. `tbl_ehag098-T4`
+    # ("Scores for estimating risk of cardiovascular disease incorporating
+    # estimated glomerular filtration rate") is the node that states what the
+    # score is for — population "With pre-existing ASCVD and without HF", outcome
+    # "Recurrent vascular events" — so it is the definition node. `bands` is null
+    # because no categories are published, so there is no band node to cite.
+    # `recommendation` is the Class I / Level B for SMART2 in the same episode
+    # (Table ILT7, "the use of the SMART2 risk score is recommended in patients who
+    # have CKD and pre-existing atherosclerotic vascular disease to estimate the
+    # risk of recurrent vascular events"), the anchor `docs/calculators.md`
+    # already quotes; `primary_publication` is the SMART2 algorithm paper this
+    # module's coefficients and baseline table come from.
     guideline = Guideline(
         episode="ehag098",
+        definition="tbl_ehag098-T4",
         recommendation="tbl_ehag098-ILT7 (Class I, Level B)",
         primary_publication=(
             "Estimation of recurrent atherosclerotic cardiovascular event risk in "

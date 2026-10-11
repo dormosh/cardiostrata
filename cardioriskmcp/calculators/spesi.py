@@ -8,16 +8,20 @@ saturation <90%. Total 0-6.
 Guideline standing (2019 ESC PE, Table 18 `tbl_ehz405-T18`, Class IIa, Level B):
 use of clinical prediction rules integrating PE severity and comorbidity,
 preferably the PESI or sPESI, should be considered for risk assessment in the acute
-phase of PE. The repo docs cite T18 for both the categories and the class, and the
-design §16 pass (Task 29) confirms the node id.
+phase of PE. Task 29's design §16 pass split the two citations the repo carried as
+one: `tbl_ehz405-T18` is the recommendations table that carries that class, while
+the items, the weights and the 0 / >=1 split with their observed 30-day mortality
+(1.0% at 0 points, 10.9% at >=1) are printed by `tbl_ehz405-T7`, "Original and
+simplified Pulmonary Embolism Severity Index".
 
 One measure, banded on the published split: `low`(0) / `high`(>0). Its horizon is
 `30d`, not `not_time_indexed`: sPESI is a 30-day mortality score, and design §5.3
 names `30d` as the guideline's own phrase for `rcri`, `pesi` and `spesi` and refuses
 to coerce it into `1m`, because one month is not 30 days. `actions` stays null: the
-outpatient-versus-admission wording that follows from a 0 is guideline prose the §16
-pass has not yet sourced to a node id, and design §7 admits an `Action` only with a
-source (Task 29).
+one action the episode attaches to an sPESI category is at the low-risk end -
+`tbl_ehz405-T23`, "Carefully selected patients with low-risk PE should be considered
+for early discharge and continuation of treatment at home" (Class IIa, Level A) -
+and a ceiling has no `at_least` form (design §7).
 """
 
 from pydantic import Field
@@ -91,9 +95,14 @@ SPESI_POINTS = MeasureSpec(
 class SpesiCalculator(BaseCalculator[SpesiInput]):
     """Simplified Pulmonary Embolism Severity Index (sPESI) calculator for risk-stratifying acute PE."""
 
+    # Task 29 split the one node this pair used to cite. `tbl_ehz405-T7` prints
+    # the six items, the weights and the 0 / >=1 split, so it is the definition node
+    # and the bands node; `tbl_ehz405-T18` is the recommendations table carrying the
+    # Class IIa, Level B row quoted in the docstring.
     guideline = Guideline(
         episode="ehz405",
-        bands="tbl_ehz405-T18",
+        definition="tbl_ehz405-T7",
+        bands="tbl_ehz405-T7",
         recommendation="tbl_ehz405-T18 (Class IIa, Level B)",
     )
     measures = (SPESI_POINTS,)

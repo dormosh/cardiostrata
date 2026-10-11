@@ -2,9 +2,111 @@
 
 Detailed guideline references and clinical notes for each calculator.
 
+## Guideline node ids — verified against the ESC corpus
+
+Every `guideline` field below was checked node by node against the loaded ESC
+corpus with the `ecs-guidelines` tools (the design §16 procedure: search the
+episode for the score name, open the candidate, confirm the title and the numbers,
+then record `definition`, `bands` and `recommendation` separately). A `—` means the
+corpus has no node for that role and the field is null; it does not mean the field
+was left unsearched. Node ids are written exactly as the graph names them, `tbl_`,
+`fig_`, `chk_` and `sec_` prefixes included — six ids in this repo had been written
+without the `tbl_` prefix and did not resolve.
+
+| Calculator | definition | bands | recommendation | actions (threshold → node) |
+|---|---|---|---|---|
+| `score2` | `chk_019_05_4691d189` | `tbl_ehab484-T5` | `tbl_ehab484-T23` (I, B) | none declared ² |
+| `score2_op` | `chk_019_05_4691d189` | `tbl_ehab484-T5` | `tbl_ehab484-T23` (I, B) | 7.5 → `tbl_ehab484-T23`; 15.0 → `tbl_ehab484-T23` |
+| `score2_diabetes` | `chk_028_03_7883376e` | `tbl_ehad192-T7` | `tbl_ehad192-T3` (I, B) | none: treatment rows are keyed to risk categories that ASCVD or severe target-organ damage also satisfy alone |
+| `score2_hf` | `tbl_ehag098-T4` | — | `chk_024_01_5845df18` (no class) | — (no bands published) |
+| `smart` | `chk_019_22_ff92f56e` | — | `chk_019_22_ff92f56e` (no class) | — |
+| `smart2` | `tbl_ehag098-T4` | — | `tbl_ehag098-ILT7` (I, B) | — |
+| `smart2_hf` | `tbl_ehag098-T4` | — | `chk_024_01_5845df18` (no class) | — |
+| `life_hf` | `chk_030_01_7dc0a3e4` | — | `chk_030_01_7dc0a3e4` (no class) | — |
+| `life_preserved` | `tbl_ehag098-T4` | — | `chk_030_01_7dc0a3e4` (no class) | — |
+| `cha2ds2_va` | `tbl_ehae176-T10` | `tbl_ehae176-ILT6` | `tbl_ehae176-ILT6` (I, C at ≥2; IIa, C at 1) | 1 → `tbl_ehae176-ILT6`; 2 → `tbl_ehae176-ILT6` |
+| `cha2ds2_vasc` | `tbl_ehaa612-T8` | `tbl_ehaa612-T29` | `tbl_ehaa612-T29` (I, A) | none declared ² |
+| `has_bled` | `tbl_ehaa612-T10` | — ³ | `tbl_ehaa612-T29` (I, B) / `tbl_ehae176-ILT12` (III, B) | none: the 2024 row is a prohibition, not a threshold-attached action |
+| `grace2` | — | — ¹ | `tbl_ehad191-T5` (**IIa**, A, at GRACE >140) | none: the >140 recommendation is keyed to the GRACE score, which is not a measure this calculator emits |
+| `dapt` | `chk_017_02_a44dfbb3` | `chk_017_02_a44dfbb3` | `tbl_ehx419-T7` (IIb, A) | none: the ≥2 statement reports trial results, not a recommendation |
+| `precise_dapt` | `tbl_ehx419-T3` | `tbl_ehx419-T3` | `tbl_ehx419-T7` (IIb, A) | 25 → `tbl_ehx419-T3` |
+| `euroscore_ii` | `chk_023_01_1a65491a` | `tbl_ehaf194-T4` | `tbl_ehaf194-ILT4` (I, B) | 8.01 → `tbl_ehaf194-T4` |
+| `rcri` | `tbl_ehac270-T6` | — | `tbl_ehac270-ILT2` (I, B) | — (no bands published) |
+| `pesi` | `tbl_ehz405-T7` | `tbl_ehz405-T7` | `tbl_ehz405-T18` (IIa, B) | none: `tbl_ehz405-T23` (IIa, A) attaches early discharge to *low*-risk PE, a ceiling |
+| `spesi` | `tbl_ehz405-T7` | `tbl_ehz405-T7` | `tbl_ehz405-T18` (IIa, B) | none, same reason |
+| `geneva` | `tbl_ehz405-T5` | `tbl_ehz405-T5` | `tbl_ehz405-T17` (I, A) | none declared ² |
+| `pah_risk_3strata` | `tbl_ehac237-T16` | `tbl_ehac237-T16` | `fig_ehac237-f9` (no class for the score) | 2.5 → `fig_ehac237-f9` |
+| `pah_risk_4strata` | `tbl_ehac237-T18` | `tbl_ehac237-T18` | `fig_ehac237-f9` (no class for the score) | 3 → `fig_ehac237-f9`; 4 → `tbl_ehac237-T20` |
+| `reveal2` | `chk_054_02_9a23d970` | — ¹ | `chk_054_02_9a23d970` (no class) | 8 → `tbl_ehac237-T20`; 11 → `tbl_ehac237-T20` |
+| `reveal2_lite` | `chk_054_02_9a23d970` | — ¹ | `chk_054_02_9a23d970` (no class) | none: `tbl_ehac237-T20`'s >7 and >10 are stated on the REVEAL 2.0 scale, not Lite 2's |
+| `hcm_risk_scd` | `chk_062_13_d51a88dc` | `fig_ehad194-f16` | `fig_ehad194-f16` (IIb at ≥4 to <6; IIa at ≥6) | 4.0 → `fig_ehad194-f16`; 6.0 → `fig_ehad194-f16` |
+| `lmna_risk_vta` | `tbl_ehad194-T21` | publication ¹ | `tbl_ehad194-ILT26` (IIa, C) | none: no node attaches an ICD action to a threshold of this score |
+| `pln_risk` | `tbl_ehad194-T21` | publication ¹ | `tbl_ehad194-ILT26` (IIa, C) | none, same reason |
+| `lqts_diagnostic_score` | `tbl_ehac262-T10` | `chk_055_02_e97522ca` ⁴ | `chk_055_02_e97522ca` (no class) | none: the criterion is a diagnosis, not an action |
+| `duke_treadmill` | — | `tbl_ehae177-ILT14` ⁴ | `tbl_ehae177-ILT14` (I, B) | 5.0 → `chk_021_03_6bfde87d` |
+| `khorana` | — | — ¹ | `chk_072_07_856b54d0` (no class) | 2 → `chk_072_07_856b54d0` |
+| `qrisk3` | — | — | — | none (no ESC anchor) |
+| `framingham_hard_chd` | — | — | — | none (no ESC anchor) |
+| `prevent_cvd_base10y` | — | — | — | none (no ESC anchor) |
+
+**¹ The cut-offs are real but no ESC node prints them.** The ladder stays declared;
+`bands` is null (or cites the score's own publication where the categories are the
+publication's, as with LMNA and PLN) and `primary_publication` carries the source.
+This is a statement about the corpus, not about the calculator: `grace2`'s
+percentage categories, `reveal2`'s ≤6 / 7–8 / ≥9, `reveal2_lite`'s ≤5 / 6–7 / ≥8 and
+`khorana`'s 0 / 1–2 / ≥3 appear nowhere in the 42 loaded episodes. `ehad194` names
+both the LMNA and the PLN risk score in `tbl_ehad194-T21` without a threshold; the
+only numeric score threshold in the corpus is `ehac262`'s *different* cut-off
+(`chk_049_06_73aaf57c`, `fig_ehac262-f19`: "5-year risk of VA ≥10%" for LMNA).
+
+**² Actions exist in the guideline but cannot be declared yet.** `score2`,
+`cha2ds2_vasc` and `geneva` band on a `ByInput` ladder, while `MeasureSpec.actions`
+is one flat list (`core/declaration.py`), and the guideline's action thresholds
+differ per bucket:
+
+- `score2` — `tbl_ehab484-T23`: treatment *is recommended* at SCORE2 ≥7.5% (under 50) / ≥10% (50–69) and *should be considered* at 2.5–<7.5% / 5–<10%.
+- `cha2ds2_vasc` — `tbl_ehaa612-T29`: OAC *is recommended* at ≥2 in men or ≥3 in women (I, A) and *should be considered* at 1 in men or 2 in women (IIa, B).
+- `geneva` — `tbl_ehz405-T17` with the categories from `tbl_ehz405-T5`: anticoagulation *is recommended without delay* at high or intermediate clinical probability, i.e. ≥4 original or ≥2 simplified.
+
+A single action list would attach one bucket's threshold to another bucket's
+patients, so all three ship with `actions: null` and this note. Extending `ByInput`
+to action ladders is a core change and is tracked as its own task; until then these
+three carry published guidance that is absent from the data, which is the defect
+class this branch was opened to remove.
+
+**³ `has_bled` is a found contradiction, not an unfound citation.** No node in
+`ehaa612` or `ehae176` publishes the 2 / 3 / 5 rungs this ladder declares. The one
+numeric HAS-BLED statement in the corpus is `chk_052_03_c45101e7`: *"… HAS-BLED was
+better in identifying patients at low risk of bleeding (HAS-BLED 0 − 2)"*. The
+guideline calls 0–2 **low** risk; this calculator puts `low` at 0–1 and `moderate`
+at 2–3. The boundary exists and it is not the one implemented — a future reader
+should not re-search this, and any change to the ladder is a decision about which
+source to follow, not a citation fix.
+
+**⁴ One of the two floors is sourced, the other is not.** `tbl_ehae177-ILT14` prints
+"Duke Treadmill Score < −10" and nothing else about Duke categories, so the `low`
+floor at 5.0 is unconfirmed; `chk_055_02_e97522ca` prints "a LQTS risk score >3" and
+nothing else, so the `intermediate` floor at 1.5 is unconfirmed. Both come from the
+score's own literature and are declared as they are.
+
 ## SCORE2 / SCORE2-OP / SCORE2-Diabetes
 
-**Class I, Level B** in the 2021 ESC Guidelines on CVD prevention (Table T23):
+**Class I, Level B** in the 2021 ESC Guidelines on CVD prevention (`tbl_ehab484-T23`):
+
+The **band cut-offs come from a different node**, and the repo cited only T23 for
+years (design §19.3). `tbl_ehab484-T5`, "Cardiovascular disease risk categories based
+on SCORE2 and SCORE2-OP in apparently healthy people according to age", is where the
+boundaries are printed:
+
+| Age | Low-to-moderate | High | Very high |
+|---|---|---|---|
+| <50 years | <2.5% | 2.5 to <7.5% | ≥7.5% |
+| 50–69 years | <5% | 5 to <10% | ≥10% |
+| ≥70 years | <7.5% | 7.5 to <15% | ≥15% |
+
+`score2` declares the first two rows as a `ByInput` age ladder and `score2_op` the
+third. T23 also carries the treatment actions attached to those same thresholds —
+see the actions note at the top of this file.
 
 > *"In apparently healthy people <70 years ... estimation of 10-year fatal and non-fatal CVD risk with SCORE2 is recommended."* (and ≥70 years with SCORE2-OP)
 
@@ -23,7 +125,7 @@ Named in two 2026 guidelines, with **no recommendation class assigned**.
 
 > *"To assist in more individualized HF risk estimation, the use of risk scores may be considered… The American Heart Association (AHA) PREVENT-HF risk score and the ESC SCORE2-HF were both derived to estimate risk in people without pre-existing HF over a 10-and 30-year horizon. The ESC risk scores have been calibrated for low-, moderate-, high-, and very high-risk countries to fit the European population."*
 
-2026 ESC/ERA CKD guidelines (Sec 4.2.1, **Table 4** `ehag098-T4`) list SCORE2-HF among the scores that incorporate eGFR — for individuals **without** pre-existing ASCVD, age ≥40, **any diabetes status**, outcome "Incident HF". Table 4's footnote governs how its output may be used:
+2026 ESC/ERA CKD guidelines (Sec 4.2.1, **Table 4** `tbl_ehag098-T4`) list SCORE2-HF among the scores that incorporate eGFR — for individuals **without** pre-existing ASCVD, age ≥40, **any diabetes status**, outcome "Incident HF". Table 4's footnote governs how its output may be used:
 
 > *"Scores not for use in patients with kidney failure. Risk of ASCVD and HF from separate equations should not be summed as combined estimates could be inflated."*
 
@@ -62,46 +164,77 @@ Primary source: SCORE2-HF Writing Group and ESC Cardiovascular Risk Collaboratio
 
 ## CHA2DS2-VA
 
-Preferred stroke risk score per 2024 ESC AF guidelines (ILT6). Sex-neutral: score ≥2 is Class I recommendation for OAC; score =1 is Class IIa.
+Preferred stroke risk score per 2024 ESC AF guidelines (`tbl_ehae176-ILT6`; the score
+itself is defined in `tbl_ehae176-T10`, "Updated definitions for the CHA2DS2-VA
+score"). Sex-neutral: score ≥2 is Class I, Level C for OAC; score 1 is Class IIa, C.
+Both thresholds are declared as actions on the measure, sourced to ILT6.
 
 > *"A CHA2DS2-VA score of 2 or more is recommended as an indicator of elevated thromboembolic risk for decisions on initiating oral anticoagulation."*
 
 ## CHA2DS2-VASc
 
-Class I, Level A in 2020 ESC AF guidelines (T29):
+Class I, Level A in 2020 ESC AF guidelines (`tbl_ehaa612-T29`; the score itself is
+defined in `tbl_ehaa612-T8`, "CHA2DS2-VASc score"):
 
 > *"For stroke risk assessment, a risk-factor-based approach is recommended, using the CHA2DS2-VASc clinical stroke risk score."*
 
 Superseded by CHA2DS2-VA in the 2024 update, which removes the sex criterion.
 
+T29 also attaches the anticoagulation actions to sex-specific thresholds (≥2 men /
+≥3 women recommended; 1 man / 2 women should be considered). They are **not**
+declared as actions here, because the action ladder is not sex-keyed while the band
+ladder is — see note ² at the top of this file.
+
 ## HAS-BLED
 
 Conflicting ESC evidence:
 
-- **2020 AF guidelines** (T29, Class I, Level B): *"For bleeding risk assessment, a formal structured risk-score-based bleeding risk assessment is recommended."*
-- **2024 AF guidelines** (ILT12, Class III, Level B): *"Use of bleeding risk scores to decide on starting or withdrawing oral anticoagulation is not recommended in patients with AF to avoid under-use of anticoagulation."*
+- **2020 AF guidelines** (`tbl_ehaa612-T29`, Class I, Level B): *"For bleeding risk assessment, a formal structured risk-score-based bleeding risk assessment is recommended."*
+- **2024 AF guidelines** (`tbl_ehae176-ILT12`, Class III, Level B): *"Use of bleeding risk scores to decide on starting or withdrawing oral anticoagulation is not recommended in patients with AF to avoid under-use of anticoagulation."*
+
+The score's components are in `tbl_ehaa612-T10`, "Clinical risk factors in the
+HAS-BLED score".
 
 Use only for identifying modifiable risk factors, not OAC decisions.
 
+**The band rungs have no guideline source, and one node contradicts them.** No node
+in `ehaa612` or `ehae176` publishes the 2 / 3 / 5 boundaries; `guideline.bands` is
+null. The corpus's only numeric HAS-BLED statement is `chk_052_03_c45101e7`, which
+calls **0–2 low risk** — where this calculator puts `low` (0–1) and `moderate` (2–3).
+See note ³ at the top of this file. Changing the ladder is a decision about which
+source to follow, not a citation fix.
+
 ## DAPT Score
 
-Formal recommendation in the 2017 ESC/EACTS focused update on dual antiplatelet therapy (Sec 3.5, Table 7, **Class IIb, Level A**):
+Formal recommendation in the 2017 ESC/EACTS focused update on dual antiplatelet therapy (Sec 3.5, `tbl_ehx419-T7`, **Class IIb, Level A**):
 
 > *"The use of risk scores designed to evaluate the benefits and risks of different DAPT durations may be considered."*
 
-Also referenced in 2023 ESC ACS guidelines (Sec 8.2.2, with score details in Supplementary data online) and listed in the 2017 focused update's Table 3 as validated for DAPT duration decision-making. Score ≥2 supports prolonged DAPT.
+Also referenced in 2023 ESC ACS guidelines (Sec 8.2.2, with score details in Supplementary data online) and listed in the 2017 focused update's `tbl_ehx419-T3` as validated for DAPT duration decision-making. Score ≥2 supports prolonged DAPT.
+
+**Where the ≥2 cut-off actually comes from.** `tbl_ehx419-T3` is a two-column table and the corpus's DAPT-score column is empty, so no *table* prints the boundary. The node that does is the prose chunk `chk_017_02_a44dfbb3`:
+
+> *"Within the DAPT trial, a high-risk score (i.e. a score ≥2) selected patients who showed a reduction in MI/stent thrombosis and cardiovascular or cerebrovascular events risk … after a prolonged, 30-month DAPT, with only a modest increase in bleeding risk … In turn, a low-risk score (<2) selected patients … who did not derive any reduction of ischaemic events from prolonging DAPT."*
+
+That is a report of trial results rather than a recommendation attached to a threshold, so `dapt` declares **no actions**: T7's Class IIb is about using a risk score at all, not about crossing 2. The same chunk lists the nine factors and the −2 to +10 range, which is why it is also the definition node.
 
 ## PRECISE-DAPT
 
-Referenced in 2023 ESC ACS guidelines (Fig F12):
+Referenced in 2023 ESC ACS guidelines (`fig_ehad191-f12`):
 
 > *"Patients with a PRECISE-DAPT score of ≥25 are regarded as high bleeding risk."*
 
-Covered by the 2017 ESC/EACTS focused update on DAPT (Table 7, **Class IIb, Level A**): *"The use of risk scores designed to evaluate the benefits and risks of different DAPT durations may be considered."* Table 3 of the same update lists PRECISE-DAPT as validated for DAPT duration decision-making (cut-off ≥25 → short DAPT).
+Covered by the 2017 ESC/EACTS focused update on DAPT (`tbl_ehx419-T7`, **Class IIb, Level A**): *"The use of risk scores designed to evaluate the benefits and risks of different DAPT durations may be considered."* `tbl_ehx419-T3` lists PRECISE-DAPT as validated for DAPT duration decision-making and states the decision itself — *"Decision making cut-off suggested | Score ≥25 → Short DAPT; Score <25 → Standard/long DAPT"*, with the strategies compared given as "Short DAPT (3–6 months) vs. Standard/long DAPT (12–24 months)". That row is the source of the ≥25 action on the measure; the <25 arm is a ceiling and has no `at_least` form.
 
 ## PESI / sPESI
 
-Class IIa, Level B per 2019 ESC PE guidelines (T18):
+Class IIa, Level B per 2019 ESC PE guidelines (`tbl_ehz405-T18`, "Recommendations for
+prognostic assessment"). The **items, weights and risk classes come from a different
+node**: `tbl_ehz405-T7`, "Original and simplified Pulmonary Embolism Severity Index",
+which prints "Class I: ≤65 points very low 30 day mortality risk (0–1.6%)" through
+"Class V: >125 points very high mortality risk (10.0–24.5%)", and for sPESI "0 points
+= 30 day mortality risk 1.0%" / "≥1 point(s) = 30 day mortality risk 10.9%". The repo
+had cited T18 for both roles.
 
 > *"Use of clinical prediction rules integrating PE severity and comorbidity, preferably the PESI or sPESI, should be considered for risk assessment in the acute phase of PE."*
 
@@ -113,7 +246,7 @@ PESI and sPESI answer "how sick is this confirmed PE?". The **revised Geneva rul
 
 > *"It is recommended that the diagnostic strategy be based on clinical probability, assessed either by clinical judgement or by a validated prediction rule."*
 
-Both published point scales live in one guideline table (Sec 4.2, **Table 5** `ehz405-T5`) and in one calculator, selected by the `version` input; `points_by_version` always reports both.
+Both point scales live in one guideline table (Sec 4.2, **Table 5** `tbl_ehz405-T5`) and in one calculator, selected by the `version` input; `points_by_version` always reports both. T5 is also the definition node, and the recommendations are `tbl_ehz405-T17`.
 
 | Item | Original | Simplified |
 |---|:---:|:---:|
@@ -143,7 +276,7 @@ The **Wells rule** is not implemented: the 2019 guideline puts it in Supplementa
 
 ## ESC/ERS Three-Strata PAH Risk (baseline)
 
-The primary PAH risk-stratification tool of the 2022 ESC/ERS Guidelines, Table 16 (`ehac237-T16`) — "Comprehensive risk assessment in pulmonary arterial hypertension (three-strata model)". Recommended in prose (Sec 6.2.7, no separate recommendation class assigned):
+The primary PAH risk-stratification tool of the 2022 ESC/ERS Guidelines, `tbl_ehac237-T16` — "Comprehensive risk assessment in pulmonary arterial hypertension (three-strata model)". Recommended in prose (Sec 6.2.7, no separate recommendation class assigned):
 
 > *"For risk stratification at diagnosis, use of the three-strata model is recommended taking into account as many factors as possible (Table 16), with a strong emphasis on disease type, WHO-FC, 6MWD, BNP/NT-proBNP, and haemodynamics."*
 
@@ -156,6 +289,16 @@ The primary PAH risk-stratification tool of the 2022 ESC/ERS Guidelines, Table 1
 | 2.5 – 3.0 | high | >20% |
 
 The 2015 strata used <5% / 5–10% / >10%; registry data showed observed mortality up to 20% in intermediate and >20% in high, so the 2022 guidelines widened the bands (Sec 6.2.7).
+
+**Treatment actions attached to these strata.** No recommendation table assigns a class
+to the score itself. The node that attaches clinical actions to the three strata is the
+treatment algorithm `fig_ehac237-f9`:
+
+> *"Risk (3 strata) (Table 16) — Low or intermediate → Initial ERA + PDE5i therapy (Class I); High → Initial ERA + PDE5i and i.v./s.c. PCA (Class IIa)"*
+
+Only the high rung is declared as an action (at mean ≥2.5, sourced to
+`fig_ehac237-f9`): the "low or intermediate" row is a range, and the action ladder is
+escalation-only with no range form (design §7).
 
 **Baseline vs follow-up.** The three-strata model is for **at-diagnosis (baseline)** assessment because it includes echocardiographic and haemodynamic variables for which four-strata cut-offs do not exist. At follow-up on PAH-targeted therapy the guidelines recommend the simplified four-strata tool (Table 18), implemented here as [`pah_risk_4strata`](#escers-four-strata-pah-risk-follow-up-compera-20).
 
@@ -175,7 +318,7 @@ The 2015 strata used <5% / 5–10% / >10%; registry data showed observed mortali
 
 ## ESC/ERS Four-Strata PAH Risk (follow-up, COMPERA 2.0)
 
-The follow-up tool of the 2022 ESC/ERS Guidelines, Table 18 (`ehac237-T18`) — "Variables used to calculate the simplified four-strata risk-assessment tool". Recommended in prose (Sec 6.2.7, no separate recommendation class assigned):
+The follow-up tool of the 2022 ESC/ERS Guidelines, `tbl_ehac237-T18` — "Variables used to calculate the simplified four-strata risk-assessment tool". Recommended in prose (Sec 6.2.7, no separate recommendation class assigned):
 
 > *"At follow-up, the four-strata model (T18) is recommended as a basic risk-stratification tool, but additional variables should be considered as needed, especially right heart imaging and haemodynamics."*
 
@@ -210,6 +353,20 @@ It exists because the three-strata model is intermediate-heavy: in COMPERA 2.0, 
 - **Baseline use is possible but not the intended framing.** COMPERA 2.0 also computed the four-strata score at diagnosis, and it performed slightly better than the three-strata model there (FPHR). The guideline still keeps the three-strata model for initial assessment, because that assessment should include echo and haemodynamic variables for which four-strata cut-offs do not exist.
 - **Group 1 PAH only.** Derived in PAH; the four-strata approach has been validated separately in CpcPH (PMID 37528902), which is outside this calculator's stated scope.
 
+**Treatment actions attached to these strata.** Again no class for the score itself;
+the two nodes that attach actions to the four strata are `fig_ehac237-f9` and
+`tbl_ehac237-T20` ("Criteria for lung transplantation and listing in patients with
+pulmonary arterial hypertension"):
+
+> *"Risk (4 strata) (Table 18) — Low → Continue initial therapy (Class I); Intermediate-low → Add PRA (Class IIa) OR Switch from PDE5i to sGCs (Class IIb); Intermediate-high or high → Add i.v. or s.c. PCA and/or evaluate for lung transplantation (Class IIa)"*
+
+> *"Referral … ESC/ERS intermediate–high or high risk or REVEAL risk score >7 on appropriate PAH medication"* / *"Listing … ESC/ERS high risk or REVEAL risk score >10 on appropriate PAH medication"*
+
+Declared actions: at mean ≥3 (intermediate-high) the prostanoid / transplant-evaluation
+action from `fig_ehac237-f9`, and at mean ≥4 (high) the transplant-listing action from
+`tbl_ehac237-T20`. The Low and Intermediate-low rows are ceilings or ranges and have no
+`at_least` form (design §7).
+
 **Which PAH tool when.**
 
 | Tool | Setting | Variables | Arithmetic |
@@ -225,19 +382,26 @@ It exists because the three-strata model is intermediate-heavy: in COMPERA 2.0, 
 
 ## REVEAL 2.0 / REVEAL Lite 2
 
-Referenced in 2022 ESC/ERS PAH guidelines (Sec 6.2.7) alongside the primary ESC/ERS three-strata risk model:
+Referenced in 2022 ESC/ERS PAH guidelines (Sec 6.2.7, node `chk_054_02_9a23d970`) alongside the primary ESC/ERS three-strata risk model:
 
 > *"Other risk-stratification tools have been developed from the US REVEAL, including the REVEAL 2.0 risk score calculator, and an abridged version (REVEAL Lite 2)."*
 
-No formal recommendation class assigned.
+No formal recommendation class assigned. That chunk is both the definition and the recommendation node for both calculators; **no node in the corpus prints either point ladder**, so `guideline.bands` is null for both and the strata rest on the REVEAL publications.
+
+The one REVEAL threshold the corpus does print is a transplant cut-off, in `tbl_ehac237-T20`:
+
+> *"Referral … ESC/ERS intermediate–high or high risk or REVEAL risk score >7 on appropriate PAH medication"*
+> *"Listing … ESC/ERS high risk or REVEAL risk score >10 on appropriate PAH medication, usually including i.v. or s.c. prostacyclin analogues"*
+
+Those are declared as actions on `reveal2` (points ≥8 and ≥11, the strict `>7` and `>10` on the integer grid) and **not** on `reveal2_lite`: T20 states them on the REVEAL 2.0 point scale, and Lite 2's six-item scale is a different set of numbers. `chk_054_05_bd5610e8` records Lite 2's own limitation — accurate with one key variable missing, "no longer accurate when two of these variables are missing".
 
 ## SMART
 
-Referenced in 2021 ESC CVD Prevention guidelines (Sec 3.2.3):
+Referenced in 2021 ESC CVD Prevention guidelines (Sec 3.2.3, node `chk_019_22_ff92f56e`):
 
-> *"Risk stratification tools for secondary prevention include the SMART risk score... for estimating 10-year residual CVD risk in patients with stable ASCVD."*
+> *"Risk stratification tools for secondary prevention include the SMART (Secondary Manifestations of Arterial Disease) risk score (available in the ESC CVD Risk app) for estimating 10-year residual CVD risk in patients with stable ASCVD, defined as CAD, PAD, or cerebrovascular disease …"*
 
-No formal recommendation class assigned to the original SMART score.
+No formal recommendation class assigned to the original SMART score. The section id this file and the module used to cite, `sec_019_323_cardiovascular_disease_risk_classification`, does not mention SMART anywhere in its text; the chunk above is the node that does, and it is now the definition and recommendation node.
 
 ### SMART2
 
@@ -253,7 +417,7 @@ Named in two 2026 guidelines, with **no recommendation class assigned**.
 
 > *"To assist in more individualized HF risk estimation, the use of risk scores may be considered… The ESC SMART2-HF risk score was derived to estimate 10-year risk of HF in people with pre-existing ASCVD."*
 
-2026 ESC/ERA CKD guidelines (Sec 4.2.1, **Table 4** `ehag098-T4`), which lists it among the scores that incorporate eGFR for patients *with pre-existing ASCVD and without HF*, age ≥40, any diabetes status. Table 4's footnote governs how its output may be used:
+2026 ESC/ERA CKD guidelines (Sec 4.2.1, **Table 4** `tbl_ehag098-T4`), which lists it among the scores that incorporate eGFR for patients *with pre-existing ASCVD and without HF*, age ≥40, any diabetes status. Table 4's footnote governs how its output may be used:
 
 > *"Scores not for use in patients with kidney failure. Risk of ASCVD and HF from separate equations should not be summed as combined estimates could be inflated."*
 
@@ -342,7 +506,7 @@ Named in two 2026 guidelines, with **no recommendation class assigned**. It is t
 
 > *"Several risk scores have been developed to predict HFH and mortality among ambulatory patients with established HF, including e.g. the MAGGIC risk score, the Seattle Heart Failure Model, and the more recent ESC initiated LIFE-HF (HFrEF) and LIFE-Preserved (HFpEF). It should be noted that LIFE-HF included patients with LVEF ≤40% and LIFE-Preserved patients with LVEF ≥50%. ... Although pharmacological treatments are indicated in patients with established HF regardless of estimated risks (as outlined in Section 6), these risk scores may be helpful in identifying high-risk patients that may benefit from closer follow-up and to facilitate discussions around patient goals of care."*
 
-2026 ESC/ERA CKD guidelines (Sec 4.2.1, **Table 4** `ehag098-T4`) list LIFE-Preserved among the scores that incorporate eGFR — the only one in the row group *"With pre-existing HFpEF"*, age ≥40, any diabetes status, outcome "Any-year or lifetime risk of HF hospitalization or CV death". Table 4's footnote governs how its output may be used:
+2026 ESC/ERA CKD guidelines (Sec 4.2.1, **Table 4** `tbl_ehag098-T4`) list LIFE-Preserved among the scores that incorporate eGFR — the only one in the row group *"With pre-existing HFpEF"*, age ≥40, any diabetes status, outcome "Any-year or lifetime risk of HF hospitalization or CV death". Table 4's footnote governs how its output may be used:
 
 > *"Scores not for use in patients with kidney failure. Risk of ASCVD and HF from separate equations should not be summed as combined estimates could be inflated."*
 
@@ -385,9 +549,23 @@ Primary source: Reitsma TH, Savarese G, Kuźma Ł, Deo SV, Pennells L, Hageman S
 
 ## Duke Treadmill Score
 
-Formal recommendation in the 2024 ESC Guidelines for the management of chronic coronary syndromes (Table ILT14, **Class I, Level B**):
+Formal recommendation in the 2024 ESC Guidelines for the management of chronic coronary syndromes (`tbl_ehae177-ILT14`, **Class I, Level B**):
 
 > *"The use of one or more of the following test results is recommended to identify individuals at high risk of adverse events: … exercise ECG: Duke Treadmill Score < −10 …"*
+
+**Only the −10 boundary is printed.** No node in `ehae177` states the `>5` cut-off that
+separates moderate from low risk; the guideline writes "a low-risk Duke Treadmill Score"
+without a number. That floor comes from the score's own literature and is declared as
+such — see note ⁴ at the top of this file. No node gives the Duke formula either, so
+`guideline.definition` is null.
+
+**One action is declared.** `chk_021_03_6bfde87d`:
+
+> *"Individuals exercising >10 metabolic equivalents with a negative exercise ECG and a low-risk Duke Treadmill Score have a good prognosis with limited need for downstream testing and revascularization."*
+
+Because Duke is inverted, ascending value means descending severity, so this
+floor-band guidance is an ordinary `at_least=5.0` rung. The high-risk side is not
+declarable: "Duke Treadmill Score < −10" is a ceiling (design §7).
 
 The 2019 ESC CCS guidelines (superseded) defined high event risk in Table 6 as:
 
@@ -395,21 +573,54 @@ The 2019 ESC CCS guidelines (superseded) defined high event risk in Table 6 as:
 
 ## LMNA / PLN Risk Scores
 
-Listed in 2023 ESC cardiomyopathy guidelines (T21) as SCD predictors for high-risk genotypes. ICD implantation is Class IIa, Level C:
+Listed in 2023 ESC cardiomyopathy guidelines (`tbl_ehad194-T21`, "High-risk genotypes and associated predictors of sudden cardiac death") as SCD predictors for high-risk genotypes — the LMNA row reads *"Estimated 5-year risk of life-threatening arrhythmia using LMNA risk score (https://lmna-risk-vta.fr)"* and the PLN row the equivalent for the PLN risk score, both without a threshold. The Class IIa, Level C row belongs to `tbl_ehad194-ILT26`, not to T21:
 
-> *"An ICD should be considered in patients with NDLVC with a genotype associated with high SCD risk and LVEF >35% in the presence of additional risk factors."*
+> *"An ICD should be considered in patients with NDLVC with a genotype associated with high SCD risk and LVEF >35% in the presence of additional risk factors (see Table 21)."*
+
+**No ICD action is attached to a score threshold anywhere in the corpus**, so both
+calculators ship `actions: null`. `chk_074_02_2ac60757` says such scores "should be used
+to guide primary prevention ICD implantation", and `fig_ehad194-f17` routes to "Gene
+specific risk assessment (see Table 21) → High risk → ICD (Class IIa/IIb)" — genotype,
+LVEF and additional risk factors, never a number. The only numeric score threshold in
+the corpus is a different guideline with a different cut-off: `ehac262`
+`chk_049_06_73aaf57c` and `fig_ehac262-f19`, "5-year risk of VA ≥10%" for LMNA.
+
+**The `<5 / 5–15 / >15` categories are the scores' own**, from Wahbi 2019 (LMNA) and
+Verstraelen 2021 (PLN); `guideline.bands` and `primary_publication` both cite them and
+no ESC node prints them.
+
+**PLN is not recommended more strongly than LMNA or HCM.** The pre-migration PLN
+docstring claimed "ICD should be considered with stronger recommendation" for its high
+rung. The corpus does not support it: `chk_074_02_2ac60757` puts both genes in one
+sentence, both are rows of the same `tbl_ehad194-T21` under the same
+`tbl_ehad194-ILT26` Class IIa, Level C row, and T21 gives LMNA a **higher** annual SCD
+rate (5–10%) than PLN (3–5%). The claim was deleted, not softened.
 
 ## HCM Risk SCD
 
-Referenced in 2023 ESC cardiomyopathy guidelines (Sec 7.1.5):
+Referenced in 2023 ESC cardiomyopathy guidelines (Sec 7.1.5, node `chk_062_13_d51a88dc`):
 
-> *"The Task Force maintains the recommendation to first estimate SCD risk using the HCM Risk-SCD tool as the first step in sudden death prevention in patients aged 16 years or more."*
+> *"The 2014 ESC Guidelines on diagnosis and management of hypertrophic cardiomyopathy recommended a risk-prediction model—HCM Risk-SCD (https://qxmd.com/calculate/calculator_303/hcm-risk-scd)—that provides individualized, quantitative risk estimates using an enhanced phenotypic approach."*
 
-No formal class assigned to the score itself; ICD recommendations are structured around risk categories.
+No formal class assigned to the score itself. **The risk categories and the ICD class
+for each are printed by a figure, not a recommendations table**: `ehad194` has no
+primary-prevention ICD recommendations table for HCM — `tbl_ehad194-ILT23` carries
+secondary prevention only (Class I, Level B). `fig_ehad194-f16` is the node that prints
+the ladder, and it is therefore both the bands node and the source of both actions:
+
+| 5-year SCD risk | Category | ICD |
+|---|---|---|
+| <4% | low | Class IIb **only if** ≥1 clinical risk factor (extensive LGE >15% on CMR; LVEF <50%) |
+| ≥4 to <6% | intermediate | Class IIb — "ICD may be considered" |
+| ≥6% | high | Class IIa, shared decision making — "ICD should be considered" |
+
+The low rung declares no action: its ICD row is conditional on a clinical risk factor,
+not on this measure's value, and an `at_least=0.0` rung would be crossed by every
+patient (design §7).
 
 ## Modified Long QT Syndrome Diagnostic Score
 
-Defined in the 2022 ESC VA/SCD guidelines, Sec 7.2.2, **Table 10** `ehac262-T10` — "Modified long QT syndrome diagnostic score". It carries no recommendation class, but the same section states the diagnostic rule it feeds:
+Defined in the 2022 ESC VA/SCD guidelines, Sec 7.2.2, **Table 10** `tbl_ehac262-T10` — "Modified long QT syndrome diagnostic score". It carries no recommendation class, but the same section states the diagnostic rule it feeds (`chk_055_02_e97522ca`):
 
 > *"This panel of experts has confirmed the diagnostic criteria proposed in the previous version of the guidelines: a QTc ≥480 ms or a LQTS risk score >3 (Table 10) for clinical diagnosis. In the presence of arrhythmic syncope or CA, a QTc ≥460 ms is sufficient to consider a diagnosis of LQTS."*
 
@@ -422,8 +633,16 @@ Thirteen rows across ECG, syncope history, family history and genetics, from 0.5
 | Rule | Threshold | Source |
 |---|---|---|
 | Schwartz probability | ≤1 low · 1.5–3 intermediate · ≥3.5 high | 1993 primary paper; ≥3.5 carries ~80% chance of a positive genetic test |
-| ESC clinical diagnosis | **score >3** or resting QTc **≥480 ms** | 2022 ESC Sec 7.2.2 |
+| ESC clinical diagnosis | **score >3** or resting QTc **≥480 ms** | 2022 ESC Sec 7.2.2, `chk_055_02_e97522ca` |
 | Referral for genetic testing | score **≥3.0** | LQTS literature |
+
+Task 29 split the two ladder floors along this line: `tbl_ehac262-T10` publishes the
+items and their point values and nothing else — the score-interpretation rows are not
+in the node — so it is the definition node only. The **upper** floor is stated by the
+guideline (`chk_055_02_e97522ca`, "a LQTS risk score >3", which is `at_least=3.5` on
+this measure's 0.5 grid) and is cited in `guideline.bands`; the **intermediate** floor
+at 1.5 is printed by no node in the episode and rests on the 1993 paper. See note ⁴ at
+the top of this file.
 
 At exactly 3.0 the ESC diagnostic rule fails while the genetic-testing referral threshold holds — the calculator warns there.
 
@@ -438,19 +657,30 @@ The **1-2-3 LQTS risk calculator** (2022 ESC Sec 7.2.2, prognostic) is not imple
 
 ## EuroSCORE II
 
-Endorsed in both the 2021 ESC/EACTS VHD guidelines (Sec 3.3.1) and the 2025 ESC/EACTS VHD guidelines (Sec 5.2) as accurately discriminating high- and low-risk surgical patients:
+Endorsed in both the 2021 ESC/EACTS VHD guidelines (Sec 3.3.1, `chk_024_01_85df4a6f`) and the 2025 ESC/EACTS VHD guidelines (Sec 5.2, `chk_023_01_1a65491a`) as accurately discriminating high- and low-risk surgical patients:
 
 > *"The STS predicted risk of mortality (PROM) score and the European System for Cardiac Operative Risk Evaluation II (EuroSCORE II) accurately discriminate high- and low-risk surgical patients..."* (2021, Sec 3.3.1)
 
-Its <4% threshold defines "low surgical risk" in a **Class I, Level B** intervention recommendation (2025 VHD, Table ILT4):
+Its <4% threshold defines "low surgical risk" in a **Class I, Level B** intervention recommendation (2025 VHD, `tbl_ehaf194-ILT4`):
 
 > *"SAVR is recommended in patients <70 years of age, if the surgical risk is low."*
 
-⚠️ The 2025 VHD guideline (Table ILT4, footnote ᵈ) defines low surgical risk as **STS-PROM *and* EuroSCORE II <4%** plus Heart Team assessment — EuroSCORE II alone is not the whole test. STS-PROM itself is an external web calculator with no coefficients in the corpus, so it is not implemented here.
+⚠️ The 2025 VHD guideline (`tbl_ehaf194-ILT4`, footnote ᵈ) defines low surgical risk as **STS-PROM *and* EuroSCORE II <4%** plus Heart Team assessment — EuroSCORE II alone is not the whole test. STS-PROM itself is an external web calculator with no coefficients in the corpus, so it is not implemented here.
+
+**Both boundaries are printed by one node, and it is not ILT4.** `tbl_ehaf194-T4`
+("Revised recommendations") carries both rows, and it is therefore the bands node and
+the source of the declared action:
+
+> *"TAVI is recommended in older patients (≥75 years), or in those who are high risk (STS-PROM/EuroSCORE II >8%) or unsuitable for surgery."* — Class I, Level A
+> *"SAVR is recommended in younger patients who are low risk for surgery (<75 years and STS-PROM/EuroSCORE II <4%) …"* — Class I, Level B
+
+High surgical risk alone satisfies the TAVI row, so `>8%` is declared as an action
+(`at_least=8.01` on the 2 dp grid). The <4% row is a ceiling and has no `at_least`
+form. ILT4 stays as the recommendation node.
 
 ## RCRI — non-cardiac surgery
 
-Defined in the 2022 ESC Guidelines on non-cardiac surgery, Sec 4.1.1, **Table 6** `ehac270-T6`, row "Revised Cardiac Risk Index (RCRI) (1999)". Pre-operative risk assessment before non-cardiac surgery is **Class I, Level B** (Sec 3.3.1, Table 2); the RCRI itself is not given a class, and the guideline recommends it on accessibility grounds:
+Defined in the 2022 ESC Guidelines on non-cardiac surgery, Sec 4.1.1, **Table 6** `tbl_ehac270-T6`, row "Revised Cardiac Risk Index (RCRI) (1999)". Pre-operative risk assessment before non-cardiac surgery is **Class I, Level B** (Sec 3.3.1, Table 2); the RCRI itself is not given a class, and the guideline recommends it on accessibility grounds:
 
 > *"The RCRI can be used without a web connection, whereas the ACS NSQIP is procedure-specific and is only available on the web."*
 
@@ -477,24 +707,49 @@ The other four calculators in Table 6 (**SRIC, ACS NSQIP, SORT, AUB-HAS2**) are 
 
 ## GRACE2
 
-Recommended in 2023 ESC ACS guidelines (Sec 8.2.2):
+Recommended in 2023 ESC ACS guidelines (Sec 8.2.2, `chk_084_02_b3e5296c`):
 
 > *"The GRACE risk score offers the best discriminative performance and therefore is recommended for risk assessment."*
 
-Also part of a formal **Class I, Level A** recommendation: a GRACE risk score >140 is one of the high-risk criteria for which "an early invasive strategy within 24 h is recommended" (2023 ACS guidelines, Table 5, Revised recommendations; also used in the NSTE-ACS management algorithm, Fig F8).
+It is also part of a formal **Class IIa, Level A** recommendation: a GRACE risk score >140 is one of the high-risk criteria for which "an early invasive strategy within 24 h should be considered" (`ehad191`, `tbl_ehad191-T5`, Revised recommendations; also used in the NSTE-ACS management algorithm, `fig_ehad191-f8`).
+
+⚠️ **The class was quoted wrong until Task 29.** `tbl_ehad191-T5` is a two-column
+comparison of the 2017/2020 and 2023 wording, and the GRACE row moved from Class I, A
+(the old column) to **Class IIa, A** (the 2023 column). The repo had carried the
+superseded class.
+
+**No node publishes the GRACE 2 percentage categories these ladders band on.** Task 29
+searched the whole episode: the only numeric GRACE threshold in the guideline is a
+*score* (>140), never a risk percentage, so `guideline.bands` and `definition` are null
+and the low/intermediate/high percentages rest on the GRACE publications. The >140
+recommendation cannot become an action either — it is keyed to the GRACE score, and no
+measure this calculator emits is that score.
 
 ## Khorana
 
 Not formally endorsed by ESC guidelines (no recommendation class assigned). Mentioned in the 2022 ESC Cardio-Oncology guidelines (Sec 6.6.4) among proposed VTE risk scores in ambulatory cancer patients (citing CASSINI), and endorsed by ASCO/ISTH guidelines.
 
+Task 29 searched `ehac244` and left `definition` and `bands` **null as a checked
+result**: no node lists the Khorana components and no node publishes the 0 / 1–2 / ≥3
+risk groups. The score appears twice, both in prose — `chk_072_06_e8525f19` ("VTE risk
+should be individually determined and proposed scores such as the Khorana or the
+COMPASS-CAT … score may be useful") and `chk_072_07_856b54d0`:
+
+> *"… for prevention of VTE in high-risk ambulatory patients receiving systemic cancer therapy (Khorana score ≥ 2). Over a follow-up period of 180 days, apixaban (2.5 mg twice a day) therapy resulted in a significantly lower rate of VTE, although the rate of major bleeding episodes was higher than with placebo."*
+
+That is the source of the ≥2 action and of `guideline.recommendation`. Note the
+asymmetry the audit already flagged: 2 is `intermediate` in the band ladder, so banding
+alone would hide the one threshold this score carries — which is exactly why the action
+ladder is separate.
+
 ## QRISK3
 
-NICE-recommended tool for UK primary care. Not endorsed by ESC guidelines.
+NICE-recommended tool for UK primary care. Not endorsed by ESC guidelines. Task 29 searched all 42 episodes: QRISK3 appears once, in `ehab484` `chk_023_01_af86d4a3` ("The most contemporary relevant data come from the QRISK3 findings in the UK, although this focuses on a wider range of CVD outcomes and not simply on CVD mortality") — a mention in a section about ethnicity, not a definition, and no ESC node publishes the 5% / 10% NICE categories.
 
 ## Framingham Hard CHD
 
-Historical US risk model. Not endorsed by ESC guidelines (superseded by SCORE2 family).
+Historical US risk model. Not endorsed by ESC guidelines (superseded by SCORE2 family). Task 29 searched all 42 episodes and found the score only as a comparator — `ehae177` `chk_029_06_0962e8f0` ("adding the Framingham Risk Score to the functional test result improved its prognostic value"), `ehae179` `chk_013_01_e42cf959`, and `ehy339` `chk_079_03_c94b0083` ("a Framingham 10 year coronary risk score >20%" as a feature of pseudo-resistant hypertension, a different outcome and no action). None defines it or anchors its cut-offs.
 
 ## PREVENT CVD
 
-AHA/ACC risk calculator. Not endorsed by ESC guidelines.
+AHA/ACC risk calculator. Not endorsed by ESC guidelines. Task 29 searched all 42 episodes and records the near-miss so nobody re-derives it: `ehag100` `chk_024_01_5845df18` names "The American Heart Association (AHA) PREVENT-HF risk score", which is the AHA **heart failure** model, not the PREVENT base equations implemented here, and it carries no definition and no ASCVD cut-off. The 3 / 5 / 10% ladder comes from the AHA paper alone.

@@ -6,10 +6,13 @@ mortality risk.
 
 Source of the items, the weights and the five classes:
     2019 ESC Guidelines for the diagnosis and management of acute pulmonary
-    embolism, Table 18 - risk assessment of patients with confirmed pulmonary
-    embolism (corpus node `tbl_ehz405-T18`, recorded as the band source by
-    `docs/audit/result-contract-2026-10.md` §3; the design §16 pass confirms the
-    node id).
+    embolism, Table 7 - "Original and simplified Pulmonary Embolism Severity
+    Index" (corpus node `tbl_ehz405-T7`). Task 29's design §16 pass moved this
+    citation: `docs/audit/result-contract-2026-10.md` §3 recorded Table 18 as the
+    band source, but `tbl_ehz405-T18` is the *Recommendations for prognostic
+    assessment* table and prints no classes. Table 7 is where the guideline states
+    "Class I: <=65 points very low 30 day mortality risk (0-1.6%)" through "Class
+    V: >125 points very high mortality risk (10.0-24.5%)".
 
 Guideline standing (2019 PE, Table 18 `tbl_ehz405-T18`, Class IIa, Level B):
     "Use of clinical prediction rules integrating PE severity and comorbidity,
@@ -30,9 +33,10 @@ reduced it to `high`, so the label the guideline prints never reached the
 caller. It now travels in `PesiAudit.published_class`, keyed off the band slug
 by `PESI_PUBLISHED_CLASS` so the two names cannot drift apart.
 
-`actions` stays null: the early-discharge versus admission wording that follows
-from a class is guideline prose the §16 pass has not yet sourced to a node id,
-and design §7 admits an `Action` only with a source (Task 29).
+`actions` stays null: the one action the episode attaches to a PESI category is at
+the low-risk end — `tbl_ehz405-T23`, "Carefully selected patients with low-risk PE
+should be considered for early discharge and continuation of treatment at home"
+(Class IIa, Level A) — and a ceiling has no `at_least` form (design §7).
 """
 
 from typing import Annotated, Literal
@@ -145,7 +149,7 @@ PESI_POINTS = MeasureSpec(
     bands=PESI_LADDER,
 )
 
-# The class label Table 18 prints for each rung, keyed by the band slug the
+# The class label Table 7 prints for each rung, keyed by the band slug the
 # ladder resolves so the published name cannot be re-derived wrongly. This
 # replaces `_PESI_RISK_LEVEL_MAP`, which mapped the class string *down* to a
 # slug and then discarded the string (audit defect 9).
@@ -173,9 +177,18 @@ class PesiAudit(BaseModel):
 class PesiCalculator(BaseCalculator[PesiInput]):
     """Pulmonary Embolism Severity Index (PESI) calculator for risk-stratifying acute PE."""
 
+    # Task 29 split the one node this pair used to cite. `tbl_ehz405-T7` prints
+    # the items, the weights and the five classes, so it is the definition node and
+    # the bands node; `tbl_ehz405-T18` is the recommendations table and carries the
+    # Class IIa, Level B row quoted in the docstring. `actions` stays null: the only
+    # action the episode attaches to a PESI category is the low-risk end -
+    # `tbl_ehz405-T23`, "Carefully selected patients with low-risk PE should be
+    # considered for early discharge and continuation of treatment at home" (Class
+    # IIa, Level A) - and a ceiling has no `at_least` form (design §7).
     guideline = Guideline(
         episode="ehz405",
-        bands="tbl_ehz405-T18",
+        definition="tbl_ehz405-T7",
+        bands="tbl_ehz405-T7",
         recommendation="tbl_ehz405-T18 (Class IIa, Level B)",
     )
     measures = (PESI_POINTS,)

@@ -12,13 +12,27 @@ The published top rung is a strict `>15%` and the module implemented it as
 unrounded value, so a raw 15.0029% printed `15.0` and claimed `high` against its
 own threshold list; round-then-band moves that patient down to `intermediate`.
 
-The ICD guidance is escalation-only in this contract (design §7), so the two
-closed rungs carry their action and the open `low` rung carries none; a low-risk
-patient gets `actions: []`, which is not the same claim as `actions: null`. This
-module's pre-migration prose said "ICD should be considered with stronger
-recommendation" for the high rung; the plan fixes one text for all three ICD
-calculators, so that distinction is deferred to Task 29's source check rather than
-invented here.
+Task 29's action pass found no ICD action attached to a score threshold anywhere
+in the ESC corpus for this score, so `actions` is null: `tbl_ehad194-ILT26` keys
+its ICD recommendations on genotype, LVEF and additional risk factors ("An ICD
+should be considered in patients with NDLVC with a genotype associated with high
+SCD risk and LVEF >35% in the presence of additional risk factors (see Table 21)",
+Class IIa, Level C), and `tbl_ehad194-T21` names this score as the gene-specific
+risk assessment without printing a cut-off. The `<5 / 5-15 / >15` categories come
+from the score's own publication, which `guideline.bands` and `primary_publication`
+both cite; no ESC node prints them.
+
+Task 29 Step 3b also checked this module's pre-migration claim that PLN's high rung
+carries a "stronger recommendation" than HCM's and LMNA's. The corpus does not
+support it. `chk_074_02_2ac60757` puts both genes in one sentence - "For some
+high-risk genotypes (e.g. LMNA [https://lmna-risk-vta.fr]), gene-specific (or, in
+the case of the PLN p.Arg14del variant, variant-specific
+[https://plnriskcalculator.shinyapps.io/final_shiny]) risk-prediction scores have
+been developed ... Where such scores are available, they should be used to guide
+primary prevention ICD implantation" - both are rows of the same `tbl_ehad194-T21`
+under the same `tbl_ehad194-ILT26` Class IIa, Level C row, and T21 in fact gives
+LMNA a higher annual SCD rate (5-10%) than PLN (3-5%). The distinction was deleted,
+not softened.
 
 Reference:
     Verstraelen TE, et al. Prediction of ventricular arrhythmia in
@@ -37,7 +51,7 @@ from cardioriskmcp.core.base import (
     Computation,
 )
 from cardioriskmcp.core.declaration import Band, BandLadder, MeasureSpec
-from cardioriskmcp.core.envelope import Action, Guideline
+from cardioriskmcp.core.envelope import Guideline
 
 # Model coefficients from the published risk formula
 _MODEL_COEFFS: Dict[str, float] = {
@@ -87,9 +101,12 @@ class PlnRiskInput(CalculatorInput):
 # `5y`. The 15.01 floor is the guideline's strict `>15%` on the 2 dp grid the
 # measure is reported on (design §6.3), reproducing the deleted
 # `_get_risk_level`'s `score <= 15.0 → intermediate`. The two actions sit on those
-# floors; the open `low` rung declares none, because `select_actions` is
-# cumulative and an `at_least=0.0` "ICD generally not indicated" would be crossed
-# by every patient (design §7).
+# `at_least=15.01`, not 15.0 (design §6.3), reproducing the deleted
+# `_get_risk_level`'s `score <= 15.0 → intermediate`. The two floors come from the
+# score's own publication; no ESC node prints them. `actions` is omitted (null)
+# because Task 29 searched `ehad194` and found no clinical action attached to a
+# threshold of this measure; design §7 admits an `Action` only with a source node
+# behind it. See the module docstring.
 ARRHYTHMIC_EVENT_RISK_5Y = MeasureSpec(
     key="arrhythmic_event_risk_5y",
     label="5-year risk of sustained ventricular arrhythmia",
@@ -105,10 +122,6 @@ ARRHYTHMIC_EVENT_RISK_5Y = MeasureSpec(
             Band(slug="high", at_least=15.01),
         ]
     ),
-    actions=[
-        Action(at_least=5.0, action="ICD may be considered", source="ehad194"),
-        Action(at_least=15.01, action="ICD should be considered", source="ehad194"),
-    ],
 )
 
 
@@ -119,25 +132,43 @@ class PlnRiskCalculator(BaseCalculator[PlnRiskInput]):
     without prior sustained VA who carry the pathogenic PLN p.Arg14del
     founder variant, and returns it as one measure, `arrhythmic_event_risk_5y`.
 
-    Risk categories based on clinical recommendations from the paper (2023 ESC
-    cardiomyopathy guideline, episode `ehad194`):
-    - Low risk (<5%): ICD generally not indicated
-    - Intermediate risk (5-15%): ICD may be considered
-    - High risk (>15%): ICD should be considered
+    Risk categories (from the score's own publication, not from an ESC node):
+    low <5%, intermediate 5-15%, high >15%. The 2023 ESC cardiomyopathy guideline
+    (episode `ehad194`) recommends using gene-specific risk scores to guide primary
+    prevention ICD implantation in non-dilated left ventricular cardiomyopathy, but
+    attaches no ICD action to a threshold of this score, and treats PLN and LMNA
+    identically; see the module docstring.
     """
 
-    # Audit §3 records `ehad194` with the 5 / 15 cut-offs (📄: cited in repo prose,
-    # not yet confirmed against the corpus) and Table 21, Class IIa, Level C, as
-    # the recommendation. `definition` and `bands` stay null until the design §16
-    # pass (Task 29) reads the nodes, and that pass also settles whether PLN's high
-    # rung really carries a stronger ICD recommendation than HCM's and LMNA's.
+    # Task 29 ran the design §16 procedure over `ehad194`. `tbl_ehad194-T21`
+    # ("High-risk genotypes and associated predictors of sudden cardiac death") is
+    # the node that names this score and states what it produces - PLN row:
+    # "Estimated 5-year risk of life-threatening arrhythmia using PLN risk score
+    # (https://plnriskcalculator.shinyapps.io/final_shiny)" - so it is the
+    # definition node. `bands` cites the score's publication rather than an ESC
+    # node, because no node in any episode prints the <5 / 5-15 / >15 categories.
+    # `recommendation` is corrected from "T21 (Class IIa, Level C)": T21 carries no
+    # class, the class belongs to `tbl_ehad194-ILT26`, and the id needed its `tbl_`
+    # prefix.
     guideline = Guideline(
         episode="ehad194",
+        definition="tbl_ehad194-T21",
+        bands=(
+            "Verstraelen TE, et al. Prediction of ventricular arrhythmia in "
+            "phospholamban p.Arg14del mutation carriers - reaching the frontiers "
+            "of individual risk prediction. Eur Heart J. 2021;42:2047-2059."
+        ),
         recommendation=(
-            "ehad194-T21 (Class IIa, Level C): an ICD should be considered in "
-            "patients with NDLVC with a genotype associated with high SCD risk "
-            "and LVEF >35% in the presence of additional risk factors; PLN "
-            "p.Arg14del is listed among the high-risk genotypes."
+            "tbl_ehad194-ILT26 (Class IIa, Level C): an ICD should be considered "
+            "in patients with NDLVC with a genotype associated with high SCD risk "
+            "and LVEF >35% in the presence of additional risk factors (see Table "
+            "21); tbl_ehad194-T21 lists the PLN risk score among the predictors, "
+            "with no threshold and no class of its own"
+        ),
+        primary_publication=(
+            "Verstraelen TE, et al. Prediction of ventricular arrhythmia in "
+            "phospholamban p.Arg14del mutation carriers - reaching the frontiers "
+            "of individual risk prediction. Eur Heart J. 2021;42:2047-2059."
         ),
     )
     measures = (ARRHYTHMIC_EVENT_RISK_5Y,)
@@ -154,10 +185,10 @@ class PlnRiskCalculator(BaseCalculator[PlnRiskInput]):
             "ventricular arrhythmias in patients without prior sustained VA "
             "who carry the pathogenic PLN p.Arg14del founder variant. The result "
             "is one measure, arrhythmic_event_risk_5y, banded low (<5%) / "
-            "intermediate (5-15%) / high (>15%), and the ICD guidance that goes "
-            "with the two upper bands is reported as actions on that measure: "
-            "below 5% an ICD is generally not indicated, at 5-15% it may be "
-            "considered, and above 15% it should be considered."
+            "intermediate (5-15%) / high (>15%). The 2023 ESC cardiomyopathy "
+            "guideline recommends gene-specific risk scores when considering "
+            "primary prevention ICD implantation, but attaches no ICD action to a "
+            "threshold of this score, so no actions are reported on the measure."
         )
 
     def get_input_model(self) -> type[PlnRiskInput]:

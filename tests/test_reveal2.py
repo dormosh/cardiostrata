@@ -599,10 +599,19 @@ class TestCalculatorMetadata:
         assert not hasattr(Reveal2Calculator, "_calculate_from_validated")
 
     def test_guideline_anchor(self, calculator):
-        """Episode from audit §3; definition and bands stay null pending Task 29."""
+        """Task 29 read `ehac237`.
+
+        `chk_054_02_9a23d970` is the node that names the calculator ("Other
+        risk-stratification tools have been developed from the US REVEAL, including
+        the REVEAL 2.0 risk score calculator, and an abridged version (REVEAL Lite
+        2)"), so it is both the definition and the recommendation node. `bands`
+        stays null as a checked result: no node prints the <=6 / 7-8 / >=9
+        categories, and the only REVEAL thresholds the corpus does print are the
+        transplant cut-offs in `tbl_ehac237-T20`, which are actions, not floors.
+        """
         guideline = calculator.guideline
         assert guideline.episode == "ehac237"
-        assert guideline.definition is None
+        assert guideline.definition == "chk_054_02_9a23d970"
         assert guideline.bands is None
         assert "6.2.7" in guideline.recommendation
 
@@ -634,9 +643,28 @@ class TestEnvelopeShape:
         assert measure.outcome == "all_cause_mortality"
         assert measure.band_scale == ["low", "intermediate", "high"]
 
-    def test_measure_declares_no_actions(self, calculator):
-        """No sourced recommendation exists for any REVEAL 2.0 stratum (design §7)."""
-        assert get_measure(calculator.calculate(_valid_data()), POINTS_KEY).actions is None
+    def test_the_transplant_thresholds_are_declared_as_actions(self, calculator):
+        """Task 29's action pass.
+
+        `tbl_ehac237-T20` ("Criteria for lung transplantation and listing in
+        patients with pulmonary arterial hypertension") is the only node in the
+        corpus attaching an action to a REVEAL score threshold: Referral — "ESC/ERS
+        intermediate-high or high risk or REVEAL risk score >7 on appropriate PAH
+        medication"; Listing — "ESC/ERS high risk or REVEAL risk score >10 on
+        appropriate PAH medication". Both are strict, so on this integer grid they
+        become `at_least=8` and `at_least=11` (design §6.3). They are transplant
+        thresholds, not this ladder's band floors.
+        """
+        assert [
+            (a.at_least, a.action, a.source) for a in PAH_MORTALITY_POINTS.actions
+        ] == [
+            (8, "referral for lung transplantation", "tbl_ehac237-T20"),
+            (11, "listing for lung transplantation", "tbl_ehac237-T20"),
+        ]
+        low = get_measure(calculator.calculate(_input_for_total(6)), POINTS_KEY)
+        assert low.actions == []
+        crossed = get_measure(calculator.calculate(_input_for_total(11)), POINTS_KEY)
+        assert [a.at_least for a in crossed.actions] == [8, 11]
 
     def test_no_assumptions_are_recorded(self, calculator):
         """Nothing is defaulted, imputed, capped or bucketed: every input is required."""

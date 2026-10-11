@@ -565,11 +565,15 @@ class TestMeasureDeclarations:
         guideline = calculator.guideline
         assert guideline.episode == "ehac262"
         assert guideline.definition == "tbl_ehac262-T10"
-        # T10 publishes the criteria and their point values, never the
-        # probability strata: the 1.5 / 3.5 floors are the 1993 paper's own
-        # bands, so `primary_publication` carries them and `bands` stays null
-        # rather than citing a node that does not print them (design §16 step 5).
-        assert guideline.bands is None
+        # Task 29 split the two floors. T10 publishes the criteria and their point
+        # values only — the score-interpretation rows are not in the node — so it is
+        # the definition node. The upper floor IS stated by the guideline:
+        # `chk_055_02_e97522ca`, "a QTc >=480 ms or a LQTS risk score >3
+        # (ehac262-T10) for clinical diagnosis", which is the `high` rung at 3.5 on
+        # this measure's 0.5 grid. The `intermediate` floor at 1.5 is printed by no
+        # node in the episode, so `primary_publication` carries the 1993 paper for
+        # that half (design §16 step 5).
+        assert guideline.bands == "chk_055_02_e97522ca"
         assert guideline.recommendation.startswith("chk_055_02_e97522ca")
         assert "PMID 8339437" in guideline.primary_publication
 

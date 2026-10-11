@@ -240,6 +240,15 @@ class FraminghamHardCHDCalculator(BaseCalculator[FraminghamHardCHDInput]):
     # so. The 10% / 20% thresholds are the NCEP ATP III categories the deleted
     # `_get_risk_level` docstring cites, and they are named in that warning rather
     # than cited to a node that does not exist.
+    #
+    # Task 29 searched all 42 episodes. The Framingham score appears only as a
+    # comparator, never as a definition or a threshold we implement: `ehae177`
+    # `chk_029_06_0962e8f0` ("adding the Framingham Risk Score to the functional
+    # test result improved its prognostic value"), `ehae177` `chk_084_02_d7a06f8e`,
+    # `ehae179` `chk_013_01_e42cf959` (lists it among traditional risk-factor tools),
+    # `ehy339` `chk_079_03_c94b0083` ("a Framingham 10 year coronary risk score
+    # >20%" as a feature of pseudo-resistant hypertension — a different outcome, a
+    # different use, and no action). The nulls are checked, not unsearched.
     guideline = Guideline(
         primary_publication=(
             "D'Agostino RB Sr, Vasan RS, Pencina MJ, et al. General cardiovascular "

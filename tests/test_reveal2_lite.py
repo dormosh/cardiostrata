@@ -581,14 +581,23 @@ class TestCalculatorMetadata:
         assert not hasattr(Reveal2LiteCalculator, "_calculate_from_validated")
 
     def test_guideline_anchor(self, calculator):
-        """Episode and publication are the ones the repo already carries; audit §3
-        leaves definition and bands unconfirmed, so they stay null pending Task 29."""
+        """Task 29 read `ehac237`.
+
+        `chk_054_02_9a23d970` names Lite 2 ("... and an abridged version (REVEAL
+        Lite 2)"), so it is both the definition and the recommendation node. `bands`
+        stays null: no node prints the <=5 / 6-7 / >=8 categories. `actions` stays
+        null for a sharper reason — `tbl_ehac237-T20`'s ">7" and ">10" are stated on
+        the REVEAL 2.0 point scale, and Lite 2's six-item scale is a different set of
+        numbers, so borrowing them would attach a threshold to a measure it was never
+        stated on.
+        """
         guideline = calculator.guideline
         assert guideline.episode == "ehac237"
-        assert guideline.definition is None
+        assert guideline.definition == "chk_054_02_9a23d970"
         assert guideline.bands is None
         assert "6.2.7" in guideline.recommendation
         assert "Benza" in guideline.primary_publication
+        assert PAH_MORTALITY_POINTS.actions is None
 
 
 class TestEnvelopeShape:

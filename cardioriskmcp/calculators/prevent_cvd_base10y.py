@@ -44,7 +44,7 @@ from cardioriskmcp.core.declaration import (
     MeasureSpec,
     NoBandsPublished,
 )
-from cardioriskmcp.core.envelope import Assumption, Guideline
+from cardioriskmcp.core.envelope import Assumption, Guideline, Warning
 
 
 # =========================================================
@@ -365,6 +365,29 @@ def _headline_for(p: PreventCvdBase10yInput) -> str:
 # PREVENT Base Calculator
 # =========================================================
 
+
+def _no_esc_anchor_warning() -> Warning:
+    """Say out loud that this score has no ESC anchor (design §16 step 4).
+
+    Task 29's contract check is that a null `guideline.episode` is always
+    announced: `framingham_hard_chd` and `qrisk3` already carried this warning,
+    and PREVENT did not, so a caller reading `band_thresholds: [3.0, 5.0, 10.0]`
+    could take the AHA/ACC categories for ESC ones. The 3 / 5 / 10% rungs are the
+    PREVENT paper's ASCVD categories; the ESC equivalent for this population is the
+    SCORE2 family.
+    """
+    return Warning(
+        code="no_esc_anchor",
+        message=(
+            "prevent_cvd_base10y has no ESC guideline anchor: guideline.episode is "
+            "null and guideline.primary_publication carries Khan 2024 (Circulation "
+            "149:430-449). The 3% / 5% / 10% band thresholds are AHA/ACC PREVENT "
+            "ASCVD categories, not ESC risk categories; the ESC equivalent for "
+            "this population is the SCORE2 family."
+        ),
+    )
+
+
 class PreventCvdBase10yCalculator(BaseCalculator[PreventCvdBase10yInput]):
     """PREVENT 10-year base cardiovascular risk calculator.
 
@@ -378,8 +401,14 @@ class PreventCvdBase10yCalculator(BaseCalculator[PreventCvdBase10yInput]):
 
     # PREVENT has no ESC anchor (audit §3: episode `—`, definition/band/recommendation
     # all ❓), so `episode` stays null and the publication is the AHA/ACC equation
-    # paper this module's docstring already cites. Task 29 runs the design §16
-    # procedure over every calculator and records the PMID and any corpus node.
+    # paper this module's docstring already cites.
+    #
+    # Task 29 searched all 42 episodes and the near-miss is worth recording so no
+    # one re-derives it: `ehag100` `chk_024_01_5845df18` names "The American Heart
+    # Association (AHA) PREVENT-HF risk score", which is the AHA heart-failure
+    # model, not the PREVENT base equations this calculator implements, and it
+    # carries no definition and no ASCVD cut-off. The 3 / 5 / 10% ladder comes from
+    # the AHA paper alone. The nulls are checked, not unsearched.
     guideline = Guideline(
         primary_publication=(
             "Khan SS, et al. Development and validation of the American Heart "
@@ -462,6 +491,7 @@ class PreventCvdBase10yCalculator(BaseCalculator[PreventCvdBase10yInput]):
                 *self._chol_unit_assumptions(validated_input),
                 *self._outcome_assumptions(validated_input),
             ],
+            warnings=[_no_esc_anchor_warning()],
         )
 
     @staticmethod

@@ -333,11 +333,12 @@ class TestMeasureDeclarations:
     def test_guideline_is_anchored_to_the_ckd_episode(self, calculator):
         guideline = calculator.guideline
         assert guideline.episode == "ehag098"
-        # No categories are published, so there is no band node to cite; the
-        # definition node is marked unconfirmed in the audit table and Task 29's
-        # design §16 pass fills it.
+        # Task 29: no categories are published, so there is no band node to cite.
+        # `tbl_ehag098-T4` ("Scores for estimating risk of cardiovascular disease
+        # incorporating estimated glomerular filtration rate") states the population,
+        # age criteria and outcome, so it is the definition node.
         assert guideline.bands is None
-        assert guideline.definition is None
+        assert guideline.definition == "tbl_ehag098-T4"
         assert guideline.recommendation.startswith("tbl_ehag098-ILT7 (Class I, Level B")
         assert "ehac056" in guideline.primary_publication
 

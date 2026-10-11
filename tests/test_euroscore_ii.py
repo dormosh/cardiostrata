@@ -361,11 +361,17 @@ class TestMeasureDeclaration:
         assert len(calculator.measures) == 1
         assert calculator.headline == KEY
 
-    def test_the_measure_declares_no_actions(self):
-        """Design §7: no action is attached without a source node, and Task 29 runs
-        that pass. The <4% surgical-risk threshold in `ehaf194-ILT4` is a band floor
-        here, not a declared action."""
-        assert IN_HOSPITAL_MORTALITY_PCT.actions is None
+    def test_the_high_rung_declares_the_published_action(self):
+        """Task 29's action pass. `tbl_ehaf194-T4` prints the action against the
+        upper threshold: "TAVI is recommended in older patients (>=75 years), or in
+        those who are high risk (STS-PROM/EuroSCORE II >8%) or unsuitable for
+        surgery" (Class I, Level A) — high surgical risk alone qualifies. The
+        mirror row, "SAVR is recommended in younger patients who are low risk for
+        surgery (<75 years and STS-PROM/EuroSCORE II <4%)" (Class I, Level B), is a
+        ceiling and has no `at_least` form (design §7)."""
+        assert [(a.at_least, a.action, a.source) for a in IN_HOSPITAL_MORTALITY_PCT.actions] == [
+            (8.01, "TAVI is recommended", "tbl_ehaf194-T4")
+        ]
 
     def test_the_measure_cannot_return_null(self, calculator):
         """The declaration states no `null_reason`, and the call proves it.
@@ -461,17 +467,22 @@ class TestEnvelopeShape:
         )
 
     def test_guideline_is_anchored_to_the_2025_vhd_episode(self, calculator):
-        """Audit §3 records `ehab395` / `ehaf194` for this score; the 2025 VHD
-        episode is the current edition and carries the <4% surgical-risk threshold
-        in Table ILT4 (docs/calculators.md). No corpus node defines EuroSCORE II's
-        coefficients, so `definition` stays null and `primary_publication` carries
-        the Nashef 2012 paper this module's coefficient table cites. Task 29 runs
-        the design §16 procedure and records the confirmation."""
+        """Task 29 read the episode and split one citation into two.
+
+        `tbl_ehaf194-T4` is the node that prints both boundaries (`>8%` and `<4%`),
+        so it is the bands node; `tbl_ehaf194-ILT4` carries the Class I, Level B row
+        whose footnote defines low surgical risk as "STS-PROM ... and EuroSCORE II
+        ... <4%", so it is the recommendation node. Both ids were written without
+        the `tbl_` prefix the graph uses. `chk_023_01_1a65491a` states what the score
+        is and where it lives; no node lists its coefficients, so
+        `primary_publication` still carries the Nashef 2012 paper.
+        """
         guideline = calculator.calculate(ON_HIGH_FLOOR).guideline
         assert guideline.episode == "ehaf194"
-        assert guideline.bands == "ehaf194-ILT4"
+        assert guideline.bands == "tbl_ehaf194-T4"
+        assert guideline.recommendation.startswith("tbl_ehaf194-ILT4")
         assert "Class I, Level B" in guideline.recommendation
-        assert guideline.definition is None
+        assert guideline.definition == "chk_023_01_1a65491a"
         assert "Nashef" in guideline.primary_publication
 
 

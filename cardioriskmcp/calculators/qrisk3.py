@@ -520,6 +520,12 @@ class QRISK3Calculator(BaseCalculator[QRISK3Input]):
     # ❓ no ESC anchor. Design §16 step 4 therefore leaves `episode`, `definition`,
     # `bands` and `recommendation` null and puts the development paper in
     # `primary_publication`; the `no_esc_anchor` warning says so on every result.
+    # Task 29 searched all 42 episodes: QRISK3 appears once, in `ehab484`
+    # `chk_023_01_af86d4a3` ("The most contemporary relevant data come from the
+    # QRISK3 findings in the UK, although this focuses on a wider range of CVD
+    # outcomes and not simply on CVD mortality") — a mention in a section about
+    # ethnicity, not a definition, and no ESC node publishes the 5% / 10% NICE
+    # categories this ladder uses. The nulls are checked, not unsearched.
     guideline = Guideline(
         primary_publication=(
             "Hippisley-Cox J, Coupland C, Brindle P. Development and validation of "

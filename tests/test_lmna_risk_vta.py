@@ -35,7 +35,6 @@ from cardioriskmcp.calculators.lmna_risk_vta import (
 from cardioriskmcp.core.envelope import RiskResult
 from cardioriskmcp.core.resolution import resolve_band
 from tests.helpers.envelope import (
-    assert_action,
     assert_band,
     assert_headline,
     assert_value,
@@ -44,7 +43,6 @@ from tests.helpers.envelope import (
 
 KEY = "vta_risk_5y"
 THRESHOLDS = [5.0, 15.01]
-ACTION_SOURCE = "ehad194"
 
 # Model coefficients for manual verification
 _COEFFS = {
@@ -273,51 +271,41 @@ class TestRoundThenBand:
         assert_band(result, KEY, "intermediate", THRESHOLDS)
 
 
-class TestActionLadder:
-    """The ICD ladder as declared data (design §7).
+class TestNoActionLadder:
+    """No ICD action is attached to a threshold of this measure (design §7).
 
-    `Measure.actions` lists the actions whose threshold the value has crossed, so
-    the sentence attached to the open `low` rung could only be attached at 0.0 and
-    would then be crossed by every patient. It is not declared as an action at all;
-    the empty list on a low-risk patient is the distinction between "nothing is
-    indicated for you" and "no action ladder is published here".
+    Task 29 searched `ehad194`: `tbl_ehad194-ILT26` keys its ICD recommendations on
+    genotype, LVEF and additional risk factors ("An ICD should be considered in
+    patients with NDLVC with a genotype associated with high SCD risk and LVEF >35%
+    in the presence of additional risk factors (see Table 21)"), and
+    `tbl_ehad194-T21` names this score as the gene-specific risk assessment without
+    printing a cut-off. Design §7's rule — no action string without a source node
+    behind it — therefore resolves to `actions: null`, the claim that this guideline
+    attaches no action to any threshold of this measure. That is a different claim
+    from the empty list a declared ladder emits, and the interpretation must not
+    assert an action either.
     """
 
-    def test_the_two_closed_rungs_declare_their_action(self):
-        assert [(a.at_least, a.action, a.source) for a in VTA_RISK_5Y.actions] == [
-            (5.0, "ICD may be considered", ACTION_SOURCE),
-            (15.01, "ICD should be considered", ACTION_SOURCE),
-        ]
+    def test_the_measure_declares_no_action_ladder(self):
+        assert VTA_RISK_5Y.actions is None
 
-    def test_a_low_risk_patient_crosses_no_action_but_still_has_a_ladder(self, calculator):
-        measure = get_measure(calculator.calculate(LOW_RISK_PATIENT), KEY)
-        assert measure.actions == []
-        assert measure.actions is not None
+    def test_a_high_risk_patient_gets_null_actions_not_an_empty_list(self, calculator):
+        measure = get_measure(calculator.calculate(HIGH_RISK_PATIENT), KEY)
+        assert measure.actions is None
 
-    def test_the_intermediate_rung_crosses_one_action(self, calculator):
-        result = calculator.calculate(_valid_data())
-        action = assert_action(result, KEY, 5.0, ACTION_SOURCE)
-        assert action.action == "ICD may be considered"
-        assert [a.at_least for a in get_measure(result, KEY).actions] == [5.0]
-
-    def test_the_high_rung_crosses_both_actions_in_ascending_order(self, calculator):
-        result = calculator.calculate(HIGH_RISK_PATIENT)
-        assert_action(result, KEY, 5.0, ACTION_SOURCE)
-        assert_action(result, KEY, 15.01, ACTION_SOURCE)
-        assert [a.at_least for a in get_measure(result, KEY).actions] == [5.0, 15.01]
-
-    def test_the_action_clause_is_carried_into_the_interpretation(self, calculator):
+    def test_the_interpretation_claims_no_action(self, calculator):
         measure = get_measure(calculator.calculate(HIGH_RISK_PATIENT), KEY)
         assert measure.interpretation == (
             "5-year risk of life-threatening ventricular tachyarrhythmias: "
-            "69.71% — high. ICD may be considered; ICD should be considered."
+            "69.71% \u2014 high."
         )
+        assert "ICD" not in measure.interpretation
 
     def test_the_low_rung_interpretation_claims_no_action(self, calculator):
         measure = get_measure(calculator.calculate(LOW_RISK_PATIENT), KEY)
         assert measure.interpretation == (
             "5-year risk of life-threatening ventricular tachyarrhythmias: "
-            "3.61% — low."
+            "3.61% \u2014 low."
         )
         assert "ICD" not in measure.interpretation
 
@@ -377,13 +365,16 @@ class TestEnvelopeShape:
             assert result.warnings == []
 
     def test_guideline_is_anchored_to_the_cardiomyopathy_episode(self, calculator):
-        """Audit §3 records `ehad194` with the 5 / 15 cut-offs and Table 21 (Class
-        IIa, Level C), all cited in repo prose but unconfirmed (📄), so `definition`
-        and `bands` stay null until the design §16 pass (Task 29) reads the nodes."""
+        """Task 29 read `ehad194`. `tbl_ehad194-T21` is the node that names the LMNA
+        risk score and states what it estimates; the Class IIa, Level C row belongs to
+        `tbl_ehad194-ILT26`, not to T21; and no node in the corpus prints the
+        <5 / 5-15 / >15 categories, so `bands` cites the score's own publication."""
         guideline = calculator.calculate(HIGH_RISK_PATIENT).guideline
         assert guideline.episode == "ehad194"
-        assert guideline.definition is None
-        assert guideline.bands is None
+        assert guideline.definition == "tbl_ehad194-T21"
+        assert "Wahbi" in guideline.bands
+        assert guideline.bands == guideline.primary_publication
+        assert "tbl_ehad194-ILT26" in guideline.recommendation
         assert "Class IIa, Level C" in guideline.recommendation
 
 
@@ -425,11 +416,11 @@ class TestCalculatorMetadata:
     def test_input_model(self, calculator):
         assert calculator.get_input_model() is LmnaRiskVtaInput
 
-    def test_description_keeps_the_low_band_guidance(self, calculator):
-        """"ICD generally not indicated" is guidance about the band, not an assertion
-        about this patient, so it stays in the description rather than becoming an
-        action every patient crosses."""
-        assert "generally not indicated" in calculator.description
+    def test_description_does_not_promise_actions_the_envelope_omits(self, calculator):
+        """Task 29 found no ICD action attached to a threshold of this score, so the
+        description states that no actions are reported instead of describing an ICD
+        ladder the measure does not carry."""
+        assert "attaches no ICD action to a threshold" in calculator.description
 
     def test_schema_lists_the_input_fields(self, calculator):
         properties = calculator.get_input_schema()["properties"]

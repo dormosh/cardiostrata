@@ -473,6 +473,22 @@ class GenevaCalculator(BaseCalculator[GenevaInput]):
     Level A (Sec 4.11, Table 17).
     """
 
+    # Task 29 confirmed all three nodes: `tbl_ehz405-T5` ("The revised Geneva
+    # clinical prediction rule for pulmonary embolism") prints both point scales
+    # and both classifications - three-level low 0-3 / intermediate 4-10 / high
+    # >=11 (original) and 0-1 / 2-4 / >=5 (simplified), two-level PE-unlikely
+    # 0-5 / PE-likely >=6 and 0-2 / >=3 - so it is the definition node and the
+    # bands node. `tbl_ehz405-T17` is the diagnosis recommendations table.
+    #
+    # `actions` stays null although `tbl_ehz405-T17` attaches an action to
+    # clinical probability - "Initiation of anticoagulation is recommended
+    # without delay in patients with high or intermediate clinical probability of
+    # PE while diagnostic workup is in progress" (Class I, Level C). The point
+    # threshold behind "intermediate" is 4 on the original scale and 2 on the
+    # simplified one, and `MeasureSpec.actions` is one flat ladder while only
+    # `bands` is `ByInput` (`core/declaration.py`), so one action list would
+    # attach one version's threshold to the other version's patients. Recorded in
+    # docs/calculators.md as a declaration-surface gap with a follow-up task.
     guideline = Guideline(
         episode="ehz405",
         definition="tbl_ehz405-T5",

@@ -731,18 +731,34 @@ class TestMeasureDeclarations:
         assert ESTIMATED_1Y_MORTALITY_PCT.precision == 1
         assert ESTIMATED_1Y_MORTALITY_PCT.null_reason == _MORTALITY_NULL_REASON
 
-    def test_no_measure_declares_actions(self):
-        """Design §7: no source node attaches an action to a Table 18 threshold."""
-        for measure in PahRisk4StrataCalculator.measures:
-            assert measure.actions is None
+    def test_only_the_banded_measure_declares_its_actions(self):
+        """Task 29's action pass found two threshold-attached actions.
+
+        `fig_ehac237-f9` at follow-up: "Risk (4 strata) (Table 18) — Low -> Continue
+        initial therapy (Class I); Intermediate-low -> Add PRA (Class IIa) OR Switch
+        from PDE5i to sGCs (Class IIb); Intermediate-high or high -> Add i.v. or s.c.
+        PCA and/or evaluate for lung transplantation (Class IIa)". `tbl_ehac237-T20`
+        lists "ESC/ERS high risk" under lung-transplant Listing. The Low and
+        Intermediate-low rows are ranges or ceilings and have no `at_least` form
+        (design §7). The mortality measure is `NOT_APPLICABLE` and declares none.
+        """
+        by_key = {measure.key: measure for measure in PahRisk4StrataCalculator.measures}
+        assert [
+            (a.at_least, a.source) for a in by_key["mean_stratum_grade"].actions
+        ] == [(3, "fig_ehac237-f9"), (4, "tbl_ehac237-T20")]
+        assert by_key["estimated_1y_mortality_pct"].actions is None
 
     def test_guideline_is_anchored_to_table_18(self, calculator):
         guideline = calculator.guideline
         assert guideline.episode == "ehac237"
         assert guideline.definition == "tbl_ehac237-T18"
         assert guideline.bands == "tbl_ehac237-T18"
-        # Sec 6.2.7 recommends the model in prose; no class is assigned.
-        assert guideline.recommendation is None
+        # Task 29: T18 prints the points assigned per stratum and the rounding rule,
+        # so it is both the definition and the bands node. No recommendation table
+        # assigns a class to the score itself; the nodes attaching clinical actions to
+        # these strata are `fig_ehac237-f9` and `tbl_ehac237-T20`.
+        assert guideline.recommendation.startswith("fig_ehac237-f9")
+        assert "no recommendation class assigned to the score itself" in guideline.recommendation
 
 
 class TestEnvelopeShape:

@@ -1226,16 +1226,26 @@ class LifePreservedCalculator(BaseCalculator[LifePreservedInput]):
     pointer and renames the competing-death key; it hides nothing (design §5.2).
     """
 
-    # The 2026 ESC HF guideline (ehag100) Sec 4.3 names LIFE-Preserved without
-    # assigning it a recommendation class, and 2026 ESC/ERA CKD Table 4
-    # (tbl_ehag098-T4) lists it among the scores that incorporate eGFR; that
-    # table's footnote is the source of the do-not-sum warning below. Neither
-    # publishes risk strata for this score, so `bands` stays null and
-    # `primary_publication` carries the model's own source. Task 29 re-runs the
-    # design §16 procedure over every calculator.
+    # Task 29 ran the design §16 procedure. `ehag100` Sec 4.3 names the score in
+    # prose (`chk_030_01_7dc0a3e4`) and assigns it no class, so that chunk is the
+    # recommendation node. The one node that states what the score is for is
+    # `tbl_ehag098-T4` ("Scores for estimating risk of cardiovascular disease
+    # incorporating estimated glomerular filtration rate": population "With
+    # pre-existing HFpEF", age "≥40 years", outcome "Any-year or lifetime risk of
+    # HF hospitalization or CV death"), so it is the definition node; the node id
+    # carries its own episode prefix, so citing it from an `ehag100` episode is
+    # unambiguous. T4 is a scores table, not a recommendations table — it carries
+    # no class, which is why the class-free note now sits on the chunk that
+    # actually discusses the score. Neither node publishes risk strata, so `bands`
+    # stays null and `primary_publication` carries the model's own source. T4's
+    # footnote is the source of the do-not-sum warning below.
     guideline = Guideline(
         episode="ehag100",
-        recommendation="tbl_ehag098-T4 (no recommendation class assigned)",
+        definition="tbl_ehag098-T4",
+        recommendation=(
+            "chk_030_01_7dc0a3e4 (ehag100 Sec 4.3 names LIFE-Preserved; no "
+            "recommendation class assigned)"
+        ),
         primary_publication=(
             "Reitsma TH, Savarese G, Kuzma L, Deo SV, Pennells L, Hageman SHJ, "
             "et al; CVD-COVID-UK/COVID-IMPACT Consortium & the ESC "

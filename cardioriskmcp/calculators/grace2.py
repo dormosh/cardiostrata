@@ -1150,22 +1150,25 @@ class Grace2Calculator(BaseCalculator[Grace2Input]):
     and ST-segment deviation.
     """
 
-    # Task 29 confirms the node ids against the corpus; these are the repo's
-    # existing cites (docs/calculators.md GRACE2 section, audit §3). The two
-    # published ladders come from the GRACE 2.0 publications rather than from an
-    # ESC table, so `bands` is left null until that is recorded.
-    #
-    # Flagged for that pass, not fixed here: audit §3
-    # (docs/audit/result-contract-2026-10.md:111) records `tbl_ehad191-T5` in the
-    # **Band source** column and `(I, A)` in the **Recommendation** column, so
-    # the table id is sitting in `recommendation` with `bands` null. Task 29
-    # either splits them — table id into `bands`, class/level into
-    # `recommendation` — or records that the ladders come from the GRACE
-    # publications and the table is recommendation only. Moving the string now
-    # would be an unverified source claim.
+    # Task 29 read `ehad191` end to end. No node in the episode publishes the
+    # GRACE 2 percentage categories this calculator bands on: the only numeric
+    # GRACE threshold in the guideline is a score, not a risk - "An early
+    # invasive strategy within 24 h should be considered in patients with at
+    # least one of the following high-risk criteria: ... GRACE risk score >140"
+    # (Class IIa, Level A in the 2023 column of `tbl_ehad191-T5`; the 2017/2020
+    # column it is compared against was Class I, Level A, which is the class this
+    # field used to quote). `bands` and `definition` therefore stay null and the
+    # ladders rest on the GRACE publications the primary publication points to.
+    # The >140 recommendation cannot become an action either: it is keyed to the
+    # GRACE score, and no measure this calculator emits is that score.
     guideline = Guideline(
         episode="ehad191",
-        recommendation="tbl_ehad191-T5 (Class I, Level A)",
+        recommendation=(
+            "tbl_ehad191-T5 (Class IIa, Level A: early invasive strategy within "
+            "24 h when the GRACE risk score is >140; no class is assigned to the "
+            "score itself, and the recommendation is keyed to the score, not to "
+            "these percentage measures)"
+        ),
         primary_publication="https://www.outcomes-umassmed.org/grace/acs_risk2/",
     )
     measures = (

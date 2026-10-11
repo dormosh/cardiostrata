@@ -36,7 +36,6 @@ from cardioriskmcp.calculators.pln_risk import (
 from cardioriskmcp.core.envelope import RiskResult
 from cardioriskmcp.core.resolution import resolve_band
 from tests.helpers.envelope import (
-    assert_action,
     assert_band,
     assert_headline,
     assert_value,
@@ -45,7 +44,6 @@ from tests.helpers.envelope import (
 
 KEY = "arrhythmic_event_risk_5y"
 THRESHOLDS = [5.0, 15.01]
-ACTION_SOURCE = "ehad194"
 
 
 @pytest.fixture
@@ -422,50 +420,41 @@ class TestRoundThenBand:
         assert_band(result, KEY, "intermediate", THRESHOLDS)
 
 
-class TestActionLadder:
-    """The ICD ladder as declared data (design §7).
+class TestNoActionLadder:
+    """No ICD action is attached to a threshold of this measure (design §7).
 
-    The plan fixes one action text per rung for all three ICD calculators, so this
-    module's pre-migration prose ("ICD should be considered with stronger
-    recommendation") is not carried into the declaration; Task 29's source check is
-    what settles whether PLN's high rung really is recommended more strongly than
-    HCM's and LMNA's.
+    Task 29 searched `ehad194`: `tbl_ehad194-ILT26` keys its ICD recommendations on
+    genotype, LVEF and additional risk factors, and `tbl_ehad194-T21` names the PLN
+    risk score as the gene-specific risk assessment without printing a cut-off.
+    Design §7's rule — no action string without a source node behind it — therefore
+    resolves to `actions: null`.
+
+    Step 3b of the same pass checked this module's pre-migration claim that PLN's
+    high rung carries a "stronger recommendation" than HCM's and LMNA's. The corpus
+    does not support it: `chk_074_02_2ac60757` puts LMNA and PLN in one sentence,
+    both are rows of the same `tbl_ehad194-T21` under the same `tbl_ehad194-ILT26`
+    Class IIa, Level C row, and T21 gives LMNA a higher annual SCD rate (5-10%) than
+    PLN (3-5%). The claim was deleted from the module rather than carried forward.
     """
 
-    def test_the_two_closed_rungs_declare_their_action(self):
-        assert [(a.at_least, a.action, a.source) for a in ARRHYTHMIC_EVENT_RISK_5Y.actions] == [
-            (5.0, "ICD may be considered", ACTION_SOURCE),
-            (15.01, "ICD should be considered", ACTION_SOURCE),
-        ]
+    def test_the_measure_declares_no_action_ladder(self):
+        assert ARRHYTHMIC_EVENT_RISK_5Y.actions is None
 
-    def test_a_low_risk_patient_crosses_no_action_but_still_has_a_ladder(self, calculator):
-        measure = get_measure(calculator.calculate(LOW_RISK_PATIENT), KEY)
-        assert measure.actions == []
-        assert measure.actions is not None
+    def test_a_high_risk_patient_gets_null_actions_not_an_empty_list(self, calculator):
+        measure = get_measure(calculator.calculate(HIGH_RISK_PATIENT), KEY)
+        assert measure.actions is None
 
-    def test_the_intermediate_rung_crosses_one_action(self, calculator):
-        result = calculator.calculate(INTERMEDIATE_RISK_PATIENT)
-        action = assert_action(result, KEY, 5.0, ACTION_SOURCE)
-        assert action.action == "ICD may be considered"
-        assert [a.at_least for a in get_measure(result, KEY).actions] == [5.0]
-
-    def test_the_high_rung_crosses_both_actions_in_ascending_order(self, calculator):
-        result = calculator.calculate(HIGH_RISK_PATIENT)
-        assert_action(result, KEY, 5.0, ACTION_SOURCE)
-        assert_action(result, KEY, 15.01, ACTION_SOURCE)
-        assert [a.at_least for a in get_measure(result, KEY).actions] == [5.0, 15.01]
-
-    def test_the_action_clause_is_carried_into_the_interpretation(self, calculator):
+    def test_the_interpretation_claims_no_action(self, calculator):
         measure = get_measure(calculator.calculate(HIGH_RISK_PATIENT), KEY)
         assert measure.interpretation == (
-            "5-year risk of sustained ventricular arrhythmia: 52.17% — high. "
-            "ICD may be considered; ICD should be considered."
+            "5-year risk of sustained ventricular arrhythmia: 52.17% \u2014 high."
         )
+        assert "ICD" not in measure.interpretation
 
     def test_the_low_rung_interpretation_claims_no_action(self, calculator):
         measure = get_measure(calculator.calculate(LOW_RISK_PATIENT), KEY)
         assert measure.interpretation == (
-            "5-year risk of sustained ventricular arrhythmia: 2.12% — low."
+            "5-year risk of sustained ventricular arrhythmia: 2.12% \u2014 low."
         )
         assert "ICD" not in measure.interpretation
 
@@ -528,11 +517,14 @@ class TestEnvelopeShape:
             assert result.warnings == []
 
     def test_guideline_is_anchored_to_the_cardiomyopathy_episode(self, calculator):
-        """Audit §3 records `ehad194` with the 5 / 15 cut-offs and Table 21 (Class
-        IIa, Level C), all cited in repo prose but unconfirmed (📄), so `definition`
-        and `bands` stay null until the design §16 pass (Task 29) reads the nodes."""
+        """Task 29 read `ehad194`. `tbl_ehad194-T21` is the node that names the PLN
+        risk score and states what it estimates; the Class IIa, Level C row belongs to
+        `tbl_ehad194-ILT26`, not to T21; and no node in the corpus prints the
+        <5 / 5-15 / >15 categories, so `bands` cites the score's own publication."""
         guideline = calculator.calculate(HIGH_RISK_PATIENT).guideline
         assert guideline.episode == "ehad194"
-        assert guideline.definition is None
-        assert guideline.bands is None
+        assert guideline.definition == "tbl_ehad194-T21"
+        assert "Verstraelen" in guideline.bands
+        assert guideline.bands == guideline.primary_publication
+        assert "tbl_ehad194-ILT26" in guideline.recommendation
         assert "Class IIa, Level C" in guideline.recommendation

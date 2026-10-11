@@ -6,11 +6,14 @@ WHO Group 1 pulmonary arterial hypertension (PAH).
 Guideline anchor: the 2022 ESC/ERS PAH guidelines, Sec 6.2.7 - "Other
 risk-stratification tools have been developed from the US REVEAL, including the
 REVEAL 2.0 risk score calculator, and an abridged version (REVEAL Lite 2)."
-No recommendation class is assigned to it. No node in the loaded corpus prints
-the REVEAL 2.0 strata or the 12-month mortality rates quoted for them, so
-`guideline.definition` and `guideline.bands` stay null until the design §16 pass
-(Task 29) confirms a node, and the unverified range is disclosed on every call
-by a `guideline_gap` warning rather than quietly carried by the module's prose.
+That is node `chk_054_02_9a23d970`, which the design §16 pass recorded as both the
+definition and the recommendation node. No recommendation class is assigned to it.
+No node in the loaded corpus prints the REVEAL 2.0 strata or the 12-month mortality
+rates quoted for them, so `guideline.bands` stays null and the unverified range is
+disclosed on every call by a `guideline_gap` warning rather than quietly carried by
+the module's prose. The one REVEAL threshold the corpus does print is a transplant
+cut-off, `tbl_ehac237-T20`'s ">7" and ">10", and those are declared as actions on
+the measure.
 
 One measure, declared exactly as Appendix A fixes it: `pah_mortality_points`,
 unit points, direction higher_is_worse, horizon 1y (design §5.3 canonicalizes
@@ -43,7 +46,7 @@ from cardioriskmcp.core.declaration import (
     BandLadder,
     MeasureSpec,
 )
-from cardioriskmcp.core.envelope import Guideline, Warning
+from cardioriskmcp.core.envelope import Action, Guideline, Warning
 
 
 def _normalize_who_subgroup(v: Any) -> str:
@@ -148,9 +151,11 @@ class Reveal2Input(CalculatorInput):
 # guideline's "low <= 6" survives as the inclusive floor of the next rung, 7,
 # which is a reachable value on this measure's integer grid (design §6.3), and
 # the deleted `_get_risk_level` tested `<= 6` then `<= 8`, so no floor needed
-# restating. `actions` stays null: the 2022 ESC/ERS text references REVEAL 2.0
-# without attaching a recommendation to any of its strata, and design §7 admits
-# an `Action` only once the §16 pass has sourced it to a node id (Task 29).
+# restating. Actions come from `tbl_ehac237-T20` ("Criteria for lung
+# transplantation and listing in patients with pulmonary arterial hypertension"),
+# the only node in the corpus that attaches a clinical action to a REVEAL score
+# threshold; its ">7" and ">10" are transplant referral and listing, not this
+# ladder's band floors.
 PAH_MORTALITY_POINTS = MeasureSpec(
     key="pah_mortality_points",
     label="REVEAL 2.0 PAH risk points",
@@ -166,6 +171,28 @@ PAH_MORTALITY_POINTS = MeasureSpec(
             Band(slug="high", at_least=9),
         ]
     ),
+    # Task 29 action pass. `tbl_ehac237-T20` ("Criteria for lung transplantation
+    # and listing in patients with pulmonary arterial hypertension") is the only
+    # node in the corpus that attaches a clinical action to a REVEAL score
+    # threshold: Referral — "ESC/ERS intermediate-high or high risk or REVEAL risk
+    # score >7 on appropriate PAH medication"; Listing — "ESC/ERS high risk or
+    # REVEAL risk score >10 on appropriate PAH medication, usually including i.v.
+    # or s.c. prostacyclin analogues". Both are strict, so on this integer grid
+    # `>7` is `at_least=8` and `>10` is `at_least=11` (design §6.3). Note that
+    # these are transplant thresholds, not this ladder's band floors: the 7 / 9
+    # category boundaries are printed by no node in the corpus.
+    actions=[
+        Action(
+            at_least=8,
+            action="referral for lung transplantation",
+            source="tbl_ehac237-T20",
+        ),
+        Action(
+            at_least=11,
+            action="listing for lung transplantation",
+            source="tbl_ehac237-T20",
+        ),
+    ],
 )
 
 # The disclosure design §9.4 defers to §19.2: the published REVEAL 2.0 range has
@@ -204,16 +231,22 @@ class Reveal2Calculator(BaseCalculator[Reveal2Input]):
     every call carries a `guideline_gap` warning; see `_PUBLISHED_RANGE_GAP`.
     """
 
-    # `definition` and `bands` are null rather than guessed: audit §3 marks both
-    # 📄 for this pair, and the design §16 pass (Task 29) is what fills them.
-    # `recommendation` is the Sec 6.2.7 reference the repo already carries, with
-    # its lack of a class stated.
+    # Task 29 ran the design §16 procedure over `ehac237`. The node that names the
+    # calculator is `chk_054_02_9a23d970` (Sec 6.2.7): "Other risk-stratification
+    # tools have been developed from the US REVEAL, including the REVEAL 2.0 risk
+    # score calculator, and an abridged version (REVEAL Lite 2)" — prose with no
+    # class, so it is both the definition node and the recommendation node.
+    # `bands` stays null as a checked result: no node in the corpus prints the
+    # <=6 / 7-8 / >=9 categories, and the only REVEAL thresholds the episode does
+    # print are the transplant cut-offs in `tbl_ehac237-T20` (>7 and >10), which
+    # are actions rather than band floors. Those are declared on the measure.
     guideline = Guideline(
         episode="ehac237",
+        definition="chk_054_02_9a23d970",
         recommendation=(
-            "2022 ESC/ERS Sec 6.2.7 references the REVEAL 2.0 risk score "
-            "calculator among the tools developed from the US REVEAL registry; "
-            "no recommendation class is assigned"
+            "chk_054_02_9a23d970 (ehac237 Sec 6.2.7 references the REVEAL 2.0 risk "
+            "score calculator among the tools developed from the US REVEAL "
+            "registry; no recommendation class is assigned)"
         ),
     )
     measures = (PAH_MORTALITY_POINTS,)

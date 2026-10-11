@@ -221,7 +221,7 @@ VTE_RISK_POINTS = MeasureSpec(
         Action(
             at_least=2,
             action="consider thromboprophylaxis with apixaban 2.5 mg twice daily",
-            source="ehac244 / chk_072_07_856b54d0",
+            source="chk_072_07_856b54d0",
         )
     ],
 )
@@ -270,11 +270,17 @@ class KhoranaCalculator(BaseCalculator[KhoranaInput]):
     in cancer patients. J Clin Oncol. 2008;26(16):2755-2756.
     """
 
-    # `definition` and `bands` are null rather than guessed: the audit table
-    # marks both ❓ for this score, and the design §16 pass (Task 29) is what
-    # fills them. `recommendation` is the one confirmed anchor in `ehac244`, the
-    # chunk that supports thromboprophylaxis at Khorana >= 2 and is the source
-    # of the declared Action.
+    # Task 29 ran the design §16 procedure on `ehac244` and both fields stay null
+    # as a checked result, not as an unsearched one: no node in the episode lists
+    # the Khorana components (only `tbl_ehac244-T6`/`-T10` style tables for other
+    # scores exist), and no node publishes the 0 / 1-2 / >=3 risk groups. The
+    # score is named twice in prose — `chk_072_06_e8525f19` ("VTE risk should be
+    # individually determined and proposed scores such as the Khorana or the
+    # COMPASS-CAT ... score may be useful") and `chk_072_07_856b54d0` ("... for
+    # prevention of VTE in high-risk ambulatory patients receiving systemic cancer
+    # therapy (Khorana score >= 2)") — and neither defines it. The ladders and the
+    # observed rates therefore rest on the primary publication, and
+    # `recommendation` is the one confirmed anchor in the episode.
     guideline = Guideline(
         episode="ehac244",
         recommendation=(

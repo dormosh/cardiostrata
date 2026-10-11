@@ -113,7 +113,14 @@ class HcmRiskScdInput(CalculatorInput):
 #
 # The two actions sit on the two closed band floors. The open `low` rung gets no
 # action: `select_actions` is cumulative, so an `at_least=0.0` "ICD generally not
-# indicated" would be crossed by every patient in the corpus (§7).
+# indicated" would be crossed by every patient in the corpus (§7). Task 29
+# confirmed both floors and both classes against `fig_ehad194-f16`, the ICD flow
+# chart for HCM: "Low risk (5-year risk <4%) — If >=1 clinical risk factors -> ICD
+# (Class IIb)", "Intermediate risk (5-year risk >=4 to <6%) -> ICD (Class IIb)",
+# "High risk (5-year risk >=6%) -> ICD (Class IIa) (shared decision making)". The
+# low rung's own action is conditional on a clinical risk factor (extensive LGE
+# >15% on CMR; LVEF <50%), not on this measure's value, so it cannot hang off an
+# `at_least` floor either.
 SCD_RISK_5Y = MeasureSpec(
     key="scd_risk_5y",
     label="5-year risk of sudden cardiac death",
@@ -130,8 +137,16 @@ SCD_RISK_5Y = MeasureSpec(
         ]
     ),
     actions=[
-        Action(at_least=4.0, action="ICD may be considered", source="ehad194"),
-        Action(at_least=6.0, action="ICD should be considered", source="ehad194"),
+        Action(
+            at_least=4.0,
+            action="ICD may be considered",
+            source="fig_ehad194-f16",
+        ),
+        Action(
+            at_least=6.0,
+            action="ICD should be considered",
+            source="fig_ehad194-f16",
+        ),
     ],
 )
 
@@ -143,31 +158,39 @@ class HcmRiskScdCalculator(BaseCalculator[HcmRiskScdInput]):
     of age with hypertrophic cardiomyopathy after their initial evaluation, and
     returns it as one measure, `scd_risk_5y`.
 
-    Risk categories and the ICD guidance each one feeds (2023 ESC cardiomyopathy
-    guideline, episode `ehad194`):
-    - Low risk (<4%): ICD generally not indicated
-    - Intermediate risk (4-6%): ICD may be considered
-    - High risk (≥6%): ICD should be considered
+    Risk categories and the ICD guidance each one feeds, from the 2023 ESC
+    cardiomyopathy guideline (episode `ehad194`, flow chart `fig_ehad194-f16`):
+    - Low risk (<4%): no ICD action from the score alone; the flow chart adds
+      Class IIb when >=1 clinical risk factor (extensive LGE >15% on CMR, or
+      LVEF <50%) is present
+    - Intermediate risk (4 to <6%): ICD may be considered (Class IIb)
+    - High risk (>=6%): ICD should be considered (Class IIa)
 
     The first line is guidance about the band, not an assertion about this
     patient, so it lives here rather than in `Measure.actions`; see the module
     docstring for why the envelope cannot carry it as an action.
     """
 
-    # Audit §3 records `ehad194` (2023 ESC cardiomyopathy guidelines) as the
-    # episode, with the 4 / 6 cut-offs and the Sec 7.1.5 reference cited in repo
-    # prose but not yet confirmed against the corpus (📄). `definition` and
-    # `bands` therefore stay null until the design §16 pass (Task 29) reads the
-    # nodes; the recommendation text below is the quote `docs/calculators.md`
-    # already carries.
+    # Task 29 read the episode. `fig_ehad194-f16` is the node that prints the
+    # <4 / >=4 to <6 / >=6 categories and the ICD class attached to each, so it is
+    # both the bands node and the recommendation node; `ehad194` has no
+    # primary-prevention ICD recommendations table for HCM - `tbl_ehad194-ILT23`
+    # carries secondary prevention only (Class I, Level B). `chk_062_13_d51a88dc`
+    # is where the score itself is named and described ("The 2014 ESC Guidelines
+    # ... recommended a risk-prediction model - HCM Risk-SCD
+    # (https://qxmd.com/calculate/calculator_303/hcm-risk-scd) - that provides
+    # individualized, quantitative risk estimates"), so it is the definition node.
     guideline = Guideline(
         episode="ehad194",
+        definition="chk_062_13_d51a88dc",
+        bands="fig_ehad194-f16",
         recommendation=(
-            "Sec 7.1.5: the Task Force maintains the recommendation to first "
-            "estimate SCD risk using the HCM Risk-SCD tool as the first step in "
-            "sudden death prevention in patients aged 16 years or more. No class "
-            "is assigned to the score itself; the ICD recommendations are "
-            "structured around these risk categories."
+            "fig_ehad194-f16 (Class IIb at 5-year risk >=4 to <6%; Class IIa at "
+            ">=6%; Class I, Level B secondary prevention in tbl_ehad194-ILT23). "
+            "No class is assigned to the score itself: Sec 7.1.5 maintains the "
+            "recommendation to first estimate SCD risk using the HCM Risk-SCD "
+            "tool as the first step in sudden death prevention in patients aged "
+            "16 years or more."
         ),
     )
     measures = (SCD_RISK_5Y,)

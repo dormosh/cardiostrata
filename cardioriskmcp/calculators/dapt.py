@@ -8,19 +8,22 @@ stent, stent diameter <3 mm (1 point each), congestive heart failure or LVEF
 <30%, and vein-graft stent (2 points each). Total range -2 to 10.
 
 Guideline standing (2017 ESC/EACTS focused update on DAPT, Sec 3.5 Table 7
-`ehx419-T7`, Class IIb, Level A): the use of risk scores designed to evaluate
+`tbl_ehx419-T7`, Class IIb, Level A): the use of risk scores designed to evaluate
 the benefits and risks of different DAPT durations may be considered. The score
-is also referenced in the 2023 ESC ACS guidelines (Sec 8.2.2). The repo docs
-cite T7 for both the categories and the class, and the design §16 pass (Task 29)
-confirms the node id.
+is also referenced in the 2023 ESC ACS guidelines (Sec 8.2.2). The design §16 pass
+confirmed the ids - the repo had written them without the `tbl_` prefix the graph
+uses - and found that the >=2 cut-off is printed by prose, not by a table:
+`chk_017_02_a44dfbb3`.
 
 One measure, banded on the published single cut: `low`(<2) / `high`(>=2), which
 is the guideline's own rule - score >=2 favors prolonged DAPT, score <2 favors
 standard 12-month DAPT. The age terms are negative, so the total can be -2 or
 -1; the ladder's open bottom rung covers those, because `at_least=None` means
-"no lower bound", not "zero". `actions` stays null: the prolonged-versus-standard
-wording above is repo prose, and design §7 admits an `Action` only once the §16
-pass has sourced it to a node id (Task 29).
+"no lower bound", not "zero". `actions` stays null: `chk_017_02_a44dfbb3` says a
+score >=2 *selected* patients who benefited from prolonged DAPT in the DAPT trial,
+which is a report of trial results, and `tbl_ehx419-T7` attaches its Class IIb to
+using a risk score at all rather than to a threshold of this one. Design §7 admits
+an `Action` only where the guideline attaches one to a threshold.
 """
 
 from typing import Dict
@@ -112,10 +115,24 @@ DAPT_POINTS = MeasureSpec(
 class DaptCalculator(BaseCalculator[DaptInput]):
     """DAPT Score to predict which patients will benefit from prolonged DAPT after coronary stent placement."""
 
+    # Task 29 read the nodes. The band cut-off is not printed by any table:
+    # `tbl_ehx419-T3` ("Risk scores validated for dual antiplatelet therapy
+    # duration decision-making") lost its DAPT-score column in the corpus, so
+    # the only node that prints the >=2 / <2 split is the prose chunk
+    # `chk_017_02_a44dfbb3` - "a high-risk score (i.e. a score >=2) selected
+    # patients who showed a reduction in MI/stent thrombosis ... after a
+    # prolonged, 30-month DAPT ... a low-risk score (<2) selected patients ...
+    # who did not derive any reduction of ischaemic events from prolonging
+    # DAPT". That chunk also states the nine factors and the -2 to +10 range, so
+    # it is the definition node too. `tbl_ehx419-T7` is the recommendation
+    # ("The use of risk scores designed to evaluate the benefits and risks of
+    # different DAPT durations may be considered", Class IIb, Level A); it
+    # attaches no action to a score threshold, so `actions` stays null.
     guideline = Guideline(
         episode="ehx419",
-        bands="ehx419-T7",
-        recommendation="ehx419-T7 (Class IIb, Level A)",
+        definition="chk_017_02_a44dfbb3",
+        bands="chk_017_02_a44dfbb3",
+        recommendation="tbl_ehx419-T7 (Class IIb, Level A)",
     )
     measures = (DAPT_POINTS,)
     headline = "dapt_points"

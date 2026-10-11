@@ -358,10 +358,16 @@ class TestEnvelopeShape:
         assert measure.band_scale == ["non_high_bleeding_risk", "high_bleeding_risk"]
 
     def test_interpretation_is_the_banded_template(self, calculator):
-        """No proximity clause: a binary ladder has two unbounded bands (design §8.3)."""
+        """No proximity clause: a binary ladder has two unbounded bands (design §8.3).
+
+        The action clause is present because Task 29's action pass declared it:
+        `tbl_ehx419-T3` states "Score >=25 -> Short DAPT; Score <25 -> Standard/long
+        DAPT" with "Short DAPT (3-6 months)" as the strategy assessed.
+        """
         measure = get_measure(calculator.calculate(_base_input(age=50)), POINTS_KEY)
         assert measure.interpretation == (
-            f"{measure.label}: 30.0 points — high_bleeding_risk."
+            f"{measure.label}: 30.0 points — high_bleeding_risk. "
+            "short DAPT (3-6 months)."
         )
 
     def test_no_assumptions_and_no_warnings_are_recorded(self, calculator):

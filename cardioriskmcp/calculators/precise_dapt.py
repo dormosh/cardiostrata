@@ -7,19 +7,19 @@ count (>=10 / >=15 / >=20 x10^3/uL for 5 / 10 / 15 points), creatinine clearance
 (<90 / <60 / <30 mL/min for 10 / 15 / 25 points) and prior spontaneous bleeding
 (26 points). Total range 0-111.
 
-Guideline standing (2017 ESC/EACTS focused update on DAPT, Table 7 `ehx419-T7`,
-Class IIb, Level A): the use of risk scores designed to evaluate the benefits and
-risks of different DAPT durations may be considered. Table 3 of the same update
-(`ehx419-T3`) lists PRECISE-DAPT as validated for DAPT duration decision-making
-with the cut-off >=25, and the 2023 ESC ACS guidelines (Fig F12) print the same
-threshold: "Patients with a PRECISE-DAPT score of >=25 are regarded as high
-bleeding risk." The repo docs cite both nodes, and the design §16 pass (Task 29)
-confirms the ids.
+Guideline standing (2017 ESC/EACTS focused update on DAPT, Table 7
+`tbl_ehx419-T7`, Class IIb, Level A): the use of risk scores designed to evaluate
+the benefits and risks of different DAPT durations may be considered. Table 3 of
+the same update (`tbl_ehx419-T3`) lists PRECISE-DAPT as validated for DAPT duration
+decision-making with the cut-off >=25, and the 2023 ESC ACS guidelines
+(`fig_ehad191-f12`) print the same threshold: "patients with a PRECISE-DAPT score of
+>=25 are regarded as high bleeding risk". The design §16 pass confirmed the ids -
+the repo had written both without the `tbl_` prefix the graph uses.
 
 One measure, banded on the published single cut: `non_high_bleeding_risk`(<25) /
-`high_bleeding_risk`(>=25). `actions` stays null: the short-DAPT wording above is
-repo prose, and design §7 admits an `Action` only once the §16 pass has sourced it
-to a node id (Task 29).
+`high_bleeding_risk`(>=25). The action comes from `tbl_ehx419-T3`'s own decision
+row, "Score >=25 -> Short DAPT; Score <25 -> Standard/long DAPT", so the >=25 rung
+carries "short DAPT (3-6 months)" with that node as its source (design §7).
 """
 
 from typing import Dict
@@ -28,7 +28,7 @@ from pydantic import Field
 
 from cardioriskmcp.core.base import BaseCalculator, CalculatorInput, Computation
 from cardioriskmcp.core.declaration import Band, BandLadder, MeasureSpec
-from cardioriskmcp.core.envelope import Guideline
+from cardioriskmcp.core.envelope import Action, Guideline
 
 # Hemoglobin coefficient mapping: threshold (g/dL) -> points
 _HEMOGLOBIN_COEFFS: Dict[float, int] = {
@@ -103,16 +103,38 @@ PRECISE_DAPT_POINTS = MeasureSpec(
             Band(slug="high_bleeding_risk", at_least=25),
         ]
     ),
+    # Task 29 action pass. `tbl_ehx419-T3` states the decision, not just the
+    # boundary: "Decision making cut-off suggested | Score >=25 -> Short DAPT;
+    # Score <25 -> Standard/long DAPT", with "DAPT duration strategies assessed |
+    # Short DAPT (3-6 months) vs. Standard/long DAPT (12-24 months)". The
+    # `at_least=25` rung therefore carries the short-DAPT action; the `<25` arm is
+    # a ceiling and has no `at_least` form (design §7).
+    actions=[
+        Action(
+            at_least=25,
+            action="short DAPT (3-6 months)",
+            source="tbl_ehx419-T3",
+        ),
+    ],
 )
 
 
 class PreciseDaptCalculator(BaseCalculator[PreciseDaptInput]):
     """PRECISE-DAPT Score to estimate out-of-hospital bleeding risk in patients treated with DAPT after PCI."""
 
+    # Task 29 confirmed the nodes and restored the `tbl_` prefix both ids were
+    # written without: bare `ehx419-T3` and `ehx419-T7` are not node ids in the
+    # graph. `tbl_ehx419-T3` ("Risk scores validated for dual antiplatelet therapy
+    # duration decision-making") lists the PRECISE-DAPT variables, the 0-100 range
+    # and the >=25 cut-off, so it is both the definition node and the bands node.
+    # `tbl_ehx419-T7` is the recommendation: "The use of risk scores designed to
+    # evaluate the benefits and risks of different DAPT durations may be
+    # considered" (Class IIb, Level A).
     guideline = Guideline(
         episode="ehx419",
-        bands="ehx419-T3",
-        recommendation="ehx419-T7 (Class IIb, Level A)",
+        definition="tbl_ehx419-T3",
+        bands="tbl_ehx419-T3",
+        recommendation="tbl_ehx419-T7 (Class IIb, Level A)",
     )
     measures = (PRECISE_DAPT_POINTS,)
     headline = "precise_dapt_points"

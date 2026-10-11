@@ -38,7 +38,7 @@ from cardioriskmcp.core.base import (
     normalize_sex,
 )
 from cardioriskmcp.core.declaration import Band, BandLadder, MeasureSpec
-from cardioriskmcp.core.envelope import Guideline, Warning
+from cardioriskmcp.core.envelope import Action, Guideline, Warning
 
 
 # =========================================================
@@ -259,6 +259,27 @@ CVD_10Y = MeasureSpec(
             Band(slug="very_high", at_least=15.0),
         ]
     ),
+    # Task 29 action pass. `tbl_ehab484-T23` attaches treatment to these two
+    # thresholds verbatim, in its last two rows: "Treatment of ASCVD risk factors
+    # is recommended in apparently healthy people ... who are at very high CVD risk
+    # (... SCORE2-OP >=15% for age >=70 years)" (Class I, Level C) and "Treatment
+    # of ASCVD risk factors should be considered in apparently healthy people ...
+    # who are at high CVD risk (... SCORE2-OP 7.5 to <15% for age >=70 years)"
+    # (Class IIa, Level C). SCORE2-OP has one ladder, not a `ByInput` pair, so both
+    # actions can be declared here — unlike `score2`, where the floors differ by age
+    # band and the flat action ladder cannot carry them.
+    actions=[
+        Action(
+            at_least=7.5,
+            action="treatment of ASCVD risk factors should be considered",
+            source="tbl_ehab484-T23",
+        ),
+        Action(
+            at_least=15.0,
+            action="treatment of ASCVD risk factors is recommended",
+            source="tbl_ehab484-T23",
+        ),
+    ],
 )
 
 
@@ -328,13 +349,15 @@ class Score2OPCalculator(BaseCalculator[Score2OPInput]):
     """
 
     # Audit §3 puts `score2_op` on the same row as `score2`: episode `ehab484`,
-    # band source ✅ `tbl_ehab484-T5` ("Cardiovascular disease risk categories based
-    # on SCORE2 and SCORE2-OP in apparently healthy people according to age"), which
-    # is the table that prints the ≥70 row's 7.5 / 15.0 cut-offs, and recommendation
-    # ✅ `tbl_ehab484-T23` (Class I, Level B). Task 29 re-runs the design §16
-    # procedure over every calculator.
+    # band source `tbl_ehab484-T5` ("Cardiovascular disease risk categories based
+    # on SCORE2 and SCORE2-OP in apparently healthy people according to age"),
+    # which Task 29 confirmed prints the >=70 row this ladder is built from
+    # ("<7.5% / 7.5 to <15% / >=15%"), and recommendation `tbl_ehab484-T23`
+    # (Class I, Level B). `chk_019_05_4691d189` is the node that states what the
+    # SCORE2 family estimates, so it is the definition node.
     guideline = Guideline(
         episode="ehab484",
+        definition="chk_019_05_4691d189",
         bands="tbl_ehab484-T5",
         recommendation="tbl_ehab484-T23 (Class I, Level B)",
     )

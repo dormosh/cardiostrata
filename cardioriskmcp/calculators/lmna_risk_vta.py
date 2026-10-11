@@ -11,11 +11,18 @@ not 15.0 (design §6.3). The deleted `_get_risk_level` banded the unrounded valu
 so a raw 15.0039% printed `15.0` and claimed `high` while its own threshold list
 said otherwise; round-then-band moves that patient down to `intermediate`.
 
-The ICD guidance is escalation-only in this contract (design §7), so the two
-closed rungs carry their action and the open `low` rung carries none; a low-risk
-patient gets `actions: []`, meaning "this measure has an action ladder and this
-value crossed none of it", which is not the same claim as `actions: null`. "ICD
-generally not indicated" stays in the calculator description.
+Task 29's action pass found no ICD action attached to a score threshold anywhere
+in the ESC corpus for this score, so `actions` is null: `tbl_ehad194-ILT26` keys
+its ICD recommendations on genotype, LVEF and additional risk factors ("An ICD
+should be considered in patients with NDLVC with a genotype associated with high
+SCD risk and LVEF >35% in the presence of additional risk factors (see Table 21)",
+Class IIa, Level C), and `tbl_ehad194-T21` names this score as the gene-specific
+risk assessment without printing a cut-off. The only numeric score threshold in the
+corpus is a different guideline with a different cut-off - `ehac262`
+`chk_049_06_73aaf57c` and `fig_ehac262-f19`, "5-year risk of VA >=10%" - so it is
+not this ladder's. The `<5 / 5-15 / >15` categories come from the score's own
+publication, which `guideline.bands` and `primary_publication` both cite; no ESC
+node prints them.
 
 Reference:
     Wahbi et al. Development and Validation of a New Risk Prediction Score
@@ -35,7 +42,7 @@ from cardioriskmcp.core.base import (
     normalize_sex,
 )
 from cardioriskmcp.core.declaration import Band, BandLadder, MeasureSpec
-from cardioriskmcp.core.envelope import Action, Guideline
+from cardioriskmcp.core.envelope import Guideline
 
 # Model coefficients extracted from the official calculator
 # https://lmna-risk-vta.fr/
@@ -59,9 +66,9 @@ _AVBLOCK_VALUES = ("absent", "1st_degree", "high_degree")
 # `5y`. The 15.01 floor is the guideline's strict `>15%` stated on the 2 dp grid
 # the measure is reported on (design §6.3); it is not a typo for 15.0, and it
 # reproduces the deleted `_get_risk_level`'s `score <= 15.0 → intermediate`.
-# The two actions sit on those floors; the open `low` rung declares none, because
-# `select_actions` is cumulative and an `at_least=0.0` "ICD generally not
-# indicated" would be crossed by every patient (design §7).
+# `actions` is omitted (null) because Task 29 searched `ehad194` and found no
+# clinical action attached to a threshold of this measure; design §7 admits an
+# `Action` only with a source node behind it. See the module docstring.
 VTA_RISK_5Y = MeasureSpec(
     key="vta_risk_5y",
     label="5-year risk of life-threatening ventricular tachyarrhythmias",
@@ -77,10 +84,6 @@ VTA_RISK_5Y = MeasureSpec(
             Band(slug="high", at_least=15.01),
         ]
     ),
-    actions=[
-        Action(at_least=5.0, action="ICD may be considered", source="ehad194"),
-        Action(at_least=15.01, action="ICD should be considered", source="ehad194"),
-    ],
 )
 
 
@@ -153,24 +156,44 @@ class LmnaRiskVtaCalculator(BaseCalculator[LmnaRiskVtaInput]):
     1) sudden cardiac death, 2) appropriate ICD therapy (shock to terminate VTA),
     or 3) other manifestations of hemodynamically unstable VTA.
 
-    Returns one measure, `vta_risk_5y`. Risk categories and the ICD guidance each
-    one feeds (2023 ESC cardiomyopathy guideline, episode `ehad194`):
-    - Low risk (<5%): ICD generally not indicated
-    - Intermediate risk (5-15%): ICD may be considered
-    - High risk (>15%): ICD should be considered
+    Returns one measure, `vta_risk_5y`. Risk categories (from the score's own
+    publication, not from an ESC node): low <5%, intermediate 5-15%, high >15%.
+    The 2023 ESC cardiomyopathy guideline (episode `ehad194`) recommends using
+    gene-specific risk scores to guide primary prevention ICD implantation in
+    non-dilated left ventricular cardiomyopathy, but attaches no ICD action to a
+    threshold of this score; see the module docstring for what the corpus does
+    and does not say.
     """
 
-    # Audit §3 records `ehad194` with the 5 / 15 cut-offs (📄: cited in repo prose,
-    # not yet confirmed against the corpus) and Table 21, Class IIa, Level C, as
-    # the recommendation. `definition` and `bands` stay null until the design §16
-    # pass (Task 29) reads the nodes.
+    # Task 29 ran the design §16 procedure over `ehad194`. `tbl_ehad194-T21`
+    # ("High-risk genotypes and associated predictors of sudden cardiac death") is
+    # the node that names this score and states what it produces - LMNA row:
+    # "Estimated 5-year risk of life-threatening arrhythmia using LMNA risk score
+    # (https://lmna-risk-vta.fr)" - so it is the definition node. `bands` cites the
+    # score's publication rather than an ESC node, because no node in any episode
+    # prints the <5 / 5-15 / >15 categories: a node id would be a fabrication and a
+    # null would hide a real, sourced ladder. `recommendation` is corrected from
+    # "T21 (Class IIa, Level C)": T21 carries no class, the class belongs to
+    # `tbl_ehad194-ILT26`, and the id needed its `tbl_` prefix.
     guideline = Guideline(
         episode="ehad194",
+        definition="tbl_ehad194-T21",
+        bands=(
+            "Wahbi et al. Development and Validation of a New Risk Prediction "
+            "Score for Life-Threatening Ventricular Tachyarrhythmias in "
+            "Laminopathies. Circulation. 2019 Jul 23;140(4):293-302."
+        ),
         recommendation=(
-            "ehad194-T21 (Class IIa, Level C): an ICD should be considered in "
-            "patients with NDLVC with a genotype associated with high SCD risk "
-            "and LVEF >35% in the presence of additional risk factors; LMNA-Risk "
-            "VTA is listed among the SCD predictors for high-risk genotypes."
+            "tbl_ehad194-ILT26 (Class IIa, Level C): an ICD should be considered "
+            "in patients with NDLVC with a genotype associated with high SCD risk "
+            "and LVEF >35% in the presence of additional risk factors (see Table "
+            "21); tbl_ehad194-T21 lists the LMNA risk score among the predictors, "
+            "with no threshold and no class of its own"
+        ),
+        primary_publication=(
+            "Wahbi et al. Development and Validation of a New Risk Prediction "
+            "Score for Life-Threatening Ventricular Tachyarrhythmias in "
+            "Laminopathies. Circulation. 2019 Jul 23;140(4):293-302."
         ),
     )
     measures = (VTA_RISK_5Y,)
@@ -186,10 +209,11 @@ class LmnaRiskVtaCalculator(BaseCalculator[LmnaRiskVtaInput]):
             "LMNA-Risk VTA estimates the 5-year risk of life-threatening "
             "ventricular tachyarrhythmias in patients with LMNA gene mutations "
             "(laminopathies). The result is one measure, vta_risk_5y, banded "
-            "low (<5%) / intermediate (5-15%) / high (>15%), and the ICD "
-            "guidance that goes with the two upper bands is reported as actions "
-            "on that measure: below 5% an ICD is generally not indicated, at "
-            "5-15% it may be considered, and above 15% it should be considered."
+            "low (<5%) / intermediate (5-15%) / high (>15%). The 2023 ESC "
+            "cardiomyopathy guideline recommends gene-specific risk scores when "
+            "considering primary prevention ICD implantation, but attaches no "
+            "ICD action to a threshold of this score, so no actions are "
+            "reported on the measure."
         )
 
     def get_input_model(self) -> type[LmnaRiskVtaInput]:

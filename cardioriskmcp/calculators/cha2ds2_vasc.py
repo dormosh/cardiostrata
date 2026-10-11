@@ -5,7 +5,7 @@ Stroke risk score for non-valvular atrial fibrillation: seven items, 0-9 points
 prior stroke, TIA or thromboembolism 2, vascular disease 1, and the sex
 criterion (female) 1.
 
-Guideline standing (2020 AF, Table 29 `ehaa612-T29`, Class I, Level A): for
+Guideline standing (2020 AF, Table 29 `tbl_ehaa612-T29`, Class I, Level A): for
 stroke risk assessment, a risk-factor-based approach is recommended, using the
 CHA2DS2-VASc clinical stroke risk score. The 2024 AF update (episode `ehae176`)
 supersedes it with the sex-neutral CHA2DS2-VA, which is the sibling calculator
@@ -17,6 +17,13 @@ male `low`(0) / `moderate`(1) / `high`(>=2), female `low`(<=1) / `moderate`(2) /
 `high`(>=3). A total of 2 is `high` for a man and `moderate` for a woman, so
 `band_thresholds` is not decoration - it is how a consumer tells the two apart -
 and the base records which bucket resolved it as a `ladder_selected` assumption.
+
+`actions` stays null even though `tbl_ehaa612-T29` attaches oral anticoagulation to
+thresholds ("OAC is recommended ... >=2 in men or >=3 in women", Class I, Level A;
+"OAC should be considered ... 1 in men or 2 in women", Class IIa, Level B): those
+floors differ by sex and `MeasureSpec.actions` is one flat ladder, so declaring them
+would attach one sex's threshold to the other sex's patients. See the note above the
+`guideline` block and docs/calculators.md.
 """
 
 from typing import Annotated, Literal
@@ -116,10 +123,26 @@ STROKE_RISK_POINTS = MeasureSpec(
 class Cha2ds2VascCalculator(BaseCalculator[Cha2ds2VascInput]):
     """CHA2DS2-VASc stroke risk calculator for non-valvular atrial fibrillation."""
 
+    # Task 29 confirmed the nodes and restored the `tbl_` prefix: bare
+    # `ehaa612-T29` is not a node id in the graph. `tbl_ehaa612-T8` is
+    # "CHA2DS2-VASc score" (the components and points), `tbl_ehaa612-T29` is
+    # "Recommendations for the prevention of thrombo-embolic events in AF", the
+    # table that prints the sex-specific score thresholds this ladder is built
+    # from.
+    #
+    # `actions` stays null although the guideline does attach oral
+    # anticoagulation to thresholds: "OAC is recommended ... >=2 in men or >=3
+    # in women" (Class I, Level A) and "OAC should be considered ... 1 in men or
+    # 2 in women" (Class IIa, Level B), both in `tbl_ehaa612-T29`. Those floors
+    # differ by sex, and `MeasureSpec.actions` is one flat ladder while only
+    # `bands` is `ByInput` (`core/declaration.py`), so a single action list
+    # would attach one sex's threshold to the other sex's patients. Recorded in
+    # docs/calculators.md as a declaration-surface gap with a follow-up task.
     guideline = Guideline(
         episode="ehaa612",
-        bands="ehaa612-T29",
-        recommendation="ehaa612-T29 (Class I, Level A)",
+        definition="tbl_ehaa612-T8",
+        bands="tbl_ehaa612-T29",
+        recommendation="tbl_ehaa612-T29 (Class I, Level A)",
     )
     measures = (STROKE_RISK_POINTS,)
     headline = "stroke_risk_points"

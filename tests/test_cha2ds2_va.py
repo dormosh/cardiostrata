@@ -457,11 +457,32 @@ class TestEnvelopeShape:
 
     def test_interpretation_is_the_banded_template(self, calculator):
         """No proximity clause: on an integer ladder a value is either exactly on
-        a closed edge (suppressed) or a whole point away from it (design §8.3)."""
+        a closed edge (suppressed) or a whole point away from it (design §8.3).
+
+        The action clause is present because Task 29's action pass declared the
+        anticoagulation ladder: `tbl_ehae176-ILT6` states "A CHA2DS2-VA score of 1
+        should be considered an indicator of elevated thromboembolic risk for
+        decisions on initiating oral anticoagulation" (Class IIa, Level C).
+        """
         measure = get_measure(calculator.calculate(INPUT_BY_SCORE[1]), POINTS_KEY)
         assert measure.interpretation == (
-            f"{measure.label}: 1.0 points — moderate."
+            f"{measure.label}: 1.0 points — moderate. "
+            "oral anticoagulation should be considered."
         )
+
+    def test_the_two_published_thresholds_are_declared_as_actions(self, calculator):
+        """Both action floors come from the same recommendations table (design §7)."""
+        at_one = get_measure(calculator.calculate(INPUT_BY_SCORE[1]), POINTS_KEY)
+        assert [(a.at_least, a.source) for a in at_one.actions] == [
+            (1, "tbl_ehae176-ILT6")
+        ]
+        at_two = get_measure(calculator.calculate(INPUT_BY_SCORE[2]), POINTS_KEY)
+        assert [(a.at_least, a.action, a.source) for a in at_two.actions] == [
+            (1, "oral anticoagulation should be considered", "tbl_ehae176-ILT6"),
+            (2, "oral anticoagulation is recommended", "tbl_ehae176-ILT6"),
+        ]
+        at_zero = get_measure(calculator.calculate(INPUT_BY_SCORE[0]), POINTS_KEY)
+        assert at_zero.actions == []
 
     def test_no_assumptions_and_no_warnings_are_recorded(self, calculator):
         """Nothing is defaulted, imputed, capped or bucketed on this input model,

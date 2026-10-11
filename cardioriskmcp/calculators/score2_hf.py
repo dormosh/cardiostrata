@@ -635,16 +635,26 @@ class Score2HfCalculator(BaseCalculator[Score2HfInput]):
     module used to write itself.
     """
 
-    # 2026 ESC HF guideline (ehag100) Sec 4.1.2 names SCORE2-HF without
-    # assigning it a recommendation class, and 2026 ESC/ERA CKD Table 4
-    # (tbl_ehag098-T4) lists it among the scores that incorporate eGFR; that
-    # table's footnote is the source of the do-not-sum warning below. There is
-    # no band node to cite, so `bands` stays null and `primary_publication`
-    # carries the model's own source (audit §3: definition node is the PMID).
-    # Task 29 re-runs the design §16 procedure over every calculator.
+    # Task 29 ran the design §16 procedure. `ehag100` Sec 4.1.2 names the score
+    # in prose (`chk_024_01_5845df18`: "The American Heart Association (AHA)
+    # PREVENT-HF risk score and the ESC SCORE2-HF were both derived to estimate
+    # risk in people without pre-existing HF over a 10-and 30-year horizon") and
+    # assigns it no class — 2026 HF Table ILT1, the prevention recommendations
+    # table, contains no row about risk scores at all — so that chunk is the
+    # recommendation node. The node that states what the score is for is
+    # `tbl_ehag098-T4` (population "Without pre-existing ASCVD", age "≥40 years",
+    # outcome "Incident HF"), so it is the definition node; it carries no class,
+    # which is why the class-free note moved to the chunk that discusses the
+    # score. Neither node publishes risk strata, so `bands` stays null and
+    # `primary_publication` carries the model's own source. T4's footnote is the
+    # source of the do-not-sum warning below.
     guideline = Guideline(
         episode="ehag100",
-        recommendation="tbl_ehag098-T4 (no recommendation class assigned)",
+        definition="tbl_ehag098-T4",
+        recommendation=(
+            "chk_024_01_5845df18 (ehag100 Sec 4.1.2 names SCORE2-HF; no "
+            "recommendation class assigned)"
+        ),
         primary_publication=(
             "SCORE2-HF Writing Group and European Society of Cardiology's "
             "Cardiovascular Risk Collaboration. Prediction of incident heart "

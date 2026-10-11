@@ -356,14 +356,21 @@ class LqtsDiagnosticScoreCalculator(BaseCalculator[LqtsDiagnosticScoreInput]):
     al., Circulation 1993.
     """
 
-    # `bands` is null on purpose: Table 10 publishes the criteria and the point
-    # values, never the probability strata. The 1.5 / 3.5 floors are the 1993
-    # Schwartz paper's own bands, so `primary_publication` carries that source
-    # rather than citing T10 for cut-offs it does not print (design §16 step 5);
-    # Task 29's node-id pass can confirm or correct this.
+    # Task 29 read the episode and split the two floors. `tbl_ehac262-T10`
+    # ("Modified long QT syndrome diagnostic score") publishes the items and their
+    # point values — and nothing else: the score-interpretation rows (<1 low risk,
+    # 1.5-3 intermediate, >3 high) are not in the node, so it is the definition
+    # node only. Of the two ladder floors, the upper one IS stated by the guideline:
+    # `chk_055_02_e97522ca` — "a QTc >=480 ms or a LQTS risk score >3 (ehac262-T10)
+    # for clinical diagnosis" — which is the `high` rung at `at_least=3.5` on this
+    # measure's 0.5 grid. The `intermediate` floor at 1.5 is printed by no node in
+    # `ehac262`; it comes from the 1993 Schwartz paper, which is why
+    # `primary_publication` carries that source (design §16 step 5). Recorded in
+    # docs/calculators.md.
     guideline = Guideline(
         episode="ehac262",
         definition="tbl_ehac262-T10",
+        bands="chk_055_02_e97522ca",
         recommendation="chk_055_02_e97522ca (diagnostic criterion: QTc >=480 ms "
                        "or LQTS risk score >3; no class assigned to the score)",
         primary_publication=(

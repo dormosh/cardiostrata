@@ -334,10 +334,15 @@ class RcriCalculator(BaseCalculator[RcriInput]):
     """
 
     # `bands` is null: Table 6 publishes no categories to cite, so there is no
-    # node to name. `definition` is the row that states the six criteria, the
-    # point rule and the event rates; `recommendation` is the Class I for
-    # pre-operative risk assessment, which the guideline does not attach to the
-    # RCRI by name (Sec 4.1.1 recommends it on accessibility grounds).
+    # node to name. Task 29 confirmed this against the corpus: `tbl_ehac270-T6`
+    # ("Risk score calculators") gives the RCRI row as "Score 1; risk 6.0%
+    # (4.9-7.4) / Score 2; risk 10.1% / Score >=3; risk 15%" - an event rate per
+    # score, not a risk category with a boundary - which is why the measures
+    # declare `NoBandsPublished`. `definition` is that row, which states the six
+    # criteria, the point rule and the event rates; `recommendation` is the Class
+    # I, Level B for pre-operative risk assessment in `tbl_ehac270-ILT2`, which the
+    # guideline does not attach to the RCRI by name (Sec 4.1.1 recommends it on
+    # accessibility grounds). No action is attached to an RCRI count anywhere.
     guideline = Guideline(
         episode="ehac270",
         definition="tbl_ehac270-T6",

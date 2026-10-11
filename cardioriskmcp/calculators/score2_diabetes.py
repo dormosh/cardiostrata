@@ -392,17 +392,29 @@ class Score2DiabetesCalculator(BaseCalculator[Score2DiabetesInput]):
     The result is one measure, `cvd_risk_10y`, in percent.
     """
 
-    # Audit §3 gives `score2_diabetes` episode `ehad192` with a 📄 definition node,
-    # a 📄 recommendation (`ehad192-T3`, Class I, Level B — the wording
-    # docs/calculators.md already carries) and a ❓ band source: no corpus node in
-    # the audit prints the 5 / 10 / 20 categories, so `bands` stays null rather than
-    # citing an unverified node, and `definition` stays null for the same reason.
-    # The plan names this calculator as one of the cases the design §16 procedure
-    # still owes, so Task 29 fills `bands` (and `primary_publication`, which audit
-    # §3 requires for a ❓ source) rather than this migration inventing either.
+    # Task 29 ran the design §16 procedure over `ehad192` and filled both fields
+    # the audit left open. `tbl_ehad192-T7` ("Cardiovascular risk categories in
+    # type 2 diabetes") prints this ladder exactly: "Low CV risk ... 10-year CVD
+    # risk <5% using SCORE2-Diabetes", "Moderate ... 5 to <10%", "High ... 10 to
+    # <20%", "Very high ... >=20%". `chk_028_03_7883376e` (Sec 4.1.2) is where the
+    # model is described — "SCORE2-Diabetes integrates information on conventional
+    # CVD risk factors (i.e. age, smoking status, systolic blood pressure [SBP], and
+    # total and high-density lipoprotein [HDL]-cholesterol) with diabetes-specific
+    # information" — so it is the definition node. `tbl_ehad192-T3` carries the
+    # Class I, Level B row ("In patients with T2DM without symptomatic ASCVD or
+    # severe TOD, it is recommended to estimate 10-year CVD risk via
+    # SCORE2-Diabetes"); its id was written without the `tbl_` prefix, which is not
+    # how the graph names it. The dedicated recommendations table for this section,
+    # `tbl_ehad192-ILT2`, was checked and does not contain the SCORE2-Diabetes row,
+    # so T3 stays. `actions` stays null: the treatment rows in this episode are
+    # keyed to the CV risk categories, which severe target-organ damage or
+    # established ASCVD also satisfy on their own, so no action is conditional on
+    # these score thresholds alone.
     guideline = Guideline(
         episode="ehad192",
-        recommendation="ehad192-T3 (Class I, Level B)",
+        definition="chk_028_03_7883376e",
+        bands="tbl_ehad192-T7",
+        recommendation="tbl_ehad192-T3 (Class I, Level B)",
     )
     measures = (CVD_10Y,)
     headline = "cvd_risk_10y"

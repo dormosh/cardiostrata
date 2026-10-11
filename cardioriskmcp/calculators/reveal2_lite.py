@@ -6,10 +6,11 @@ patients with pulmonary arterial hypertension (PAH).
 Guideline anchor: the 2022 ESC/ERS PAH guidelines, Sec 6.2.7 - "Other
 risk-stratification tools have been developed from the US REVEAL, including the
 REVEAL 2.0 risk score calculator, and an abridged version (REVEAL Lite 2)."
-No recommendation class is assigned to it. No node in the loaded corpus prints
-the Lite 2 strata, so `guideline.definition` and `guideline.bands` stay null
-until the design §16 pass (Task 29) confirms a node, and the unverified range is
-disclosed on every call by a `guideline_gap` warning.
+That is node `chk_054_02_9a23d970`, which the design §16 pass recorded as both the
+definition and the recommendation node. No recommendation class is assigned to it.
+No node in the loaded corpus prints the Lite 2 strata, so `guideline.bands` stays
+null and the unverified range is disclosed on every call by a `guideline_gap`
+warning.
 
 One measure, declared exactly as Appendix A fixes it: `pah_mortality_points`,
 unit points, direction higher_is_worse, horizon 1y (design §5.3 canonicalizes
@@ -98,9 +99,11 @@ class Reveal2LiteInput(CalculatorInput):
 # guideline's "low <= 5" survives as the inclusive floor of the next rung, 6,
 # which is a reachable value on this measure's integer grid (design §6.3), and
 # the deleted `_get_risk_level` tested `<= 5` then `<= 7`, so no floor needed
-# restating. `actions` stays null: the 2022 ESC/ERS text references Lite 2
-# without attaching a recommendation to any of its strata, and design §7 admits
-# an `Action` only once the §16 pass has sourced it to a node id (Task 29).
+# restating. `actions` stays null for a sharper reason than absence of a node:
+# the one threshold-attached action in the episode, `tbl_ehac237-T20`'s "REVEAL
+# risk score >7" and ">10", is stated on the REVEAL 2.0 point scale, and Lite 2's
+# six-item scale is a different set of numbers. Borrowing those cut-offs would
+# attach a threshold to a measure it was never stated on (design §7).
 PAH_MORTALITY_POINTS = MeasureSpec(
     key="pah_mortality_points",
     label="REVEAL Lite 2 PAH risk points",
@@ -150,15 +153,26 @@ class Reveal2LiteCalculator(BaseCalculator[Reveal2LiteInput]):
     Reference: Benza RL, et al. Chest. 2021;159(1):337-346.
     """
 
-    # `definition` and `bands` are null rather than guessed: audit §3 marks both
-    # 📄 for this pair, and the design §16 pass (Task 29) is what fills them.
-    # `primary_publication` carries the citation this module already holds.
+    # Task 29 ran the design §16 procedure over `ehac237`. The node that names the
+    # tool is `chk_054_02_9a23d970` (Sec 6.2.7): "Other risk-stratification tools
+    # have been developed from the US REVEAL, including the REVEAL 2.0 risk score
+    # calculator, and an abridged version (REVEAL Lite 2)"; `chk_054_05_bd5610e8`
+    # adds its limitation — "REVEAL Lite 2 provides accurate prediction when one
+    # key variable (WHO-FC, 6MWD, or BNP/NT-proBNP) is unavailable, but is no
+    # longer accurate when two of these variables are missing". Both are prose with
+    # no class. `bands` stays null as a checked result: no node prints the <=5 / 6-7
+    # / >=8 categories. `actions` stays null for a sharper reason than absence — the
+    # one threshold-attached action in the episode, `tbl_ehac237-T20`'s "REVEAL risk
+    # score >7" and ">10", is stated on the REVEAL 2.0 point scale, and Lite 2's
+    # six-item scale is a different set of numbers. Borrowing those cut-offs would
+    # attach a threshold to a measure it was never stated on.
     guideline = Guideline(
         episode="ehac237",
+        definition="chk_054_02_9a23d970",
         recommendation=(
-            "2022 ESC/ERS Sec 6.2.7 references REVEAL Lite 2 as the abridged "
-            "version of the REVEAL 2.0 risk score calculator; no recommendation "
-            "class is assigned"
+            "chk_054_02_9a23d970 (ehac237 Sec 6.2.7 references REVEAL Lite 2 as "
+            "the abridged version of the REVEAL 2.0 risk score calculator; no "
+            "recommendation class is assigned)"
         ),
         # Verbatim from this module's pre-migration docstring - the only form of
         # this citation the repo carries.

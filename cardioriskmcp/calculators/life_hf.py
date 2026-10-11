@@ -1454,11 +1454,22 @@ class LifeHfCalculator(BaseCalculator[LifeHfInput]):
     (design §5.4).
     """
 
-    # The 2026 ESC HF guideline discusses LIFE-HF (module docstring cross-
-    # reference) without assigning it a class or risk strata; Task 29 runs the
-    # design §16 procedure and records definition/band nodes if any exist.
+    # Task 29 ran the design §16 procedure over `ehag100`. The guideline names
+    # LIFE-HF in one place only — `chk_030_01_7dc0a3e4` (Sec 4.3), "Several risk
+    # scores have been developed to predict HFH and mortality among ambulatory
+    # patients with established HF, including ... the more recent ESC initiated
+    # LIFE-HF (HFrEF) and LIFE-Preserved (HFpEF)" — and assigns it no class and no
+    # risk strata, so that chunk is both the definition node and the
+    # recommendation node, and `bands` stays null because there is no category
+    # node to cite.
     guideline = Guideline(
         episode="ehag100",
+        definition="chk_030_01_7dc0a3e4",
+        recommendation=(
+            "chk_030_01_7dc0a3e4 (Sec 4.3 names LIFE-HF and notes these scores "
+            "'may be helpful in identifying high-risk patients that may benefit "
+            "from closer follow-up'; no recommendation class is assigned)"
+        ),
         primary_publication=(
             "Burger PM, Savarese G, Tromp J, et al. Personalized lifetime "
             "prediction of survival and treatment benefit in patients with "

@@ -892,14 +892,22 @@ class TestCalculatorMetadata:
         assert "outcome" in schema["properties"]
 
     def test_guideline_names_the_acs_episode(self, calculator):
-        """Task 29 confirms the node ids against the corpus; these are the repo's
-        existing cites (`docs/calculators.md` GRACE2 section, audit §3).
+        """Task 29 read `ehad191` end to end and resolved the audit §3 placement.
 
-        Pinned as-is, including the placement that pass has to resolve: audit §3
-        puts `tbl_ehad191-T5` in the **Band source** column and `(I, A)` in the
-        **Recommendation** column, so the table id sits in `recommendation` while
-        `bands` is null. Expect this assertion to change in Task 29, not here.
+        No node in the episode publishes the GRACE 2 percentage categories these
+        ladders band on, so `bands` and `definition` stay null and the ladders rest
+        on the GRACE publications in `primary_publication`. The only numeric GRACE
+        threshold in the guideline is a score, not a risk — "An early invasive
+        strategy within 24 h should be considered in patients with at least one of
+        the following high-risk criteria: ... GRACE risk score >140" — and its class
+        in the 2023 column of `tbl_ehad191-T5` is **IIa, Level A**, not the I, A of
+        the 2017/2020 column that table prints beside it. The repo had quoted the
+        superseded class.
         """
         guideline = calculator.calculate(make_input()).guideline
         assert guideline.episode == "ehad191"
-        assert guideline.recommendation == "tbl_ehad191-T5 (Class I, Level A)"
+        assert guideline.recommendation.startswith("tbl_ehad191-T5")
+        assert "Class IIa, Level A" in guideline.recommendation
+        assert "GRACE risk score is >140" in guideline.recommendation
+        assert guideline.bands is None
+        assert guideline.definition is None

@@ -985,17 +985,21 @@ class TestCalculatorMetadata:
             assert phrase in description, phrase
 
     def test_guideline_records_the_esc_anchor_and_the_publication(self, calculator):
-        """Audit §3: episode `ehag100` §4.1.2, no band node, `ehag098-T4` for use.
+        """Task 29 read `ehag100` and split the one citation the field carried.
 
-        `bands` stays null because no guideline table publishes risk categories
-        for this score; the primary publication carries the model's own source.
-        Task 29 re-runs the design §16 procedure over every calculator.
+        `tbl_ehag098-T4` is a scores table, not a recommendations table: it states the
+        population, age criteria and outcome, so it is the definition node and carries
+        no class. The prose that discusses the score is `ehag100` Sec 4.1.2
+        (`chk_024_01_5845df18`), and 2026 HF Table ILT1 contains no row about risk
+        scores at all, which is why no class is assigned. `bands` stays null because no
+        guideline table publishes risk categories for this score; the primary
+        publication carries the model's own source.
         """
         guideline = calculator.calculate({**EXCEL_PATIENT, "region": "low"}).guideline
         assert guideline.episode == "ehag100"
-        assert guideline.definition is None
+        assert guideline.definition == "tbl_ehag098-T4"
         assert guideline.bands is None
-        assert "tbl_ehag098-T4" in guideline.recommendation
+        assert guideline.recommendation.startswith("chk_024_01_5845df18")
         assert "PMID 41810943" in guideline.primary_publication
 
 

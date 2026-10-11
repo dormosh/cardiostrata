@@ -43,7 +43,7 @@ from cardioriskmcp.core.declaration import (
     MeasureSpec,
     NOT_APPLICABLE,
 )
-from cardioriskmcp.core.envelope import Guideline, Warning
+from cardioriskmcp.core.envelope import Action, Guideline, Warning
 from cardioriskmcp.core.resolution import resolve_band
 
 
@@ -848,6 +848,20 @@ MEAN_STRATUM_GRADE = MeasureSpec(
             Band(slug="high", at_least=2.5),
         ]
     ),
+    # Task 29 action pass. `fig_ehac237-f9`, the evidence-based PAH treatment
+    # algorithm, keys initial therapy to the three strata of Table 16: "Risk (3
+    # strata) (Table 16) — Low or intermediate -> Initial ERA + PDE5i therapy
+    # (Class I); High -> Initial ERA + PDE5i and i.v./s.c. PCA (Class IIa)". Only
+    # the high rung is expressible as an `at_least` floor; the "low or
+    # intermediate" row is a range, and the escalation-only ladder (design §7) has
+    # no range form.
+    actions=[
+        Action(
+            at_least=2.5,
+            action="add an intravenous or subcutaneous prostacyclin analogue to initial oral therapy",
+            source="fig_ehac237-f9",
+        ),
+    ],
 )
 
 # Table 16's mortality column prints an observed RANGE per stratum ("<5", "5-20",
@@ -886,10 +900,22 @@ class PahRisk3StrataCalculator(BaseCalculator[PahRisk3StrataInput]):
     Swedish PAH Registry (SPAHR).
     """
 
+    # Task 29 confirmed the two citations and added the recommendation node.
+    # `tbl_ehac237-T16` ("Comprehensive risk assessment in pulmonary arterial
+    # hypertension (three-strata model)") prints the strata and their estimated
+    # 1-year mortality columns (low <5%, intermediate 5-20%, high >20%), so it is
+    # both the definition node and the bands node. No recommendation table assigns
+    # a class to the score itself; the node that attaches clinical actions to these
+    # strata is the treatment algorithm `fig_ehac237-f9`.
     guideline = Guideline(
         episode="ehac237",
         definition="tbl_ehac237-T16",
         bands="tbl_ehac237-T16",
+        recommendation=(
+            "fig_ehac237-f9 (Class I initial ERA + PDE5i for low or intermediate "
+            "risk; Class IIa adds i.v./s.c. prostacyclin analogue at high risk; no "
+            "recommendation class assigned to the score itself)"
+        ),
     )
     measures = (MEAN_STRATUM_GRADE, ESTIMATED_1Y_MORTALITY_PCT)
     headline = "mean_stratum_grade"

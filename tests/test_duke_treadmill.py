@@ -308,7 +308,7 @@ class TestInvertedDirection:
     @pytest.mark.parametrize(
         "params,expected",
         [
-            (_input(10.0, 0.0, 0), "Duke Treadmill Score: 10.0 points — low."),
+            (_input(10.0, 0.0, 0), "Duke Treadmill Score: 10.0 points — low. good prognosis with limited need for downstream testing and revascularization."),
             (_input(0.0, 2.0, 0), "Duke Treadmill Score: -10.0 points — moderate."),
             (_input(2.0, 3.0, 2), "Duke Treadmill Score: -21.0 points — high."),
         ],
@@ -352,13 +352,25 @@ class TestEnvelopeShape:
         assert measure.horizon == "not_time_indexed"
         assert measure.outcome == "cardiovascular_mortality"
 
-    def test_no_actions_are_published(self, calculator):
-        """`actions` stays null pending the design §16 node check (Task 29).
+    def test_the_low_rung_carries_the_one_published_action(self, calculator):
+        """Task 29's action pass found one threshold-attached statement.
 
-        Null means "no action ladder is published for this measure at all", not
-        "this value crossed none" — the latter would be `[]` (design §7).
+        `chk_021_03_6bfde87d`: "Individuals exercising >10 metabolic equivalents
+        with a negative exercise ECG and a low-risk Duke Treadmill Score have a
+        good prognosis with limited need for downstream testing and
+        revascularization." Because Duke is inverted, the low-risk rung is the top
+        of an ascending-value ladder, so this is expressible as an ordinary
+        `at_least` rung. The high-risk side is not: `tbl_ehae177-ILT14` prints
+        "Duke Treadmill Score < -10", a ceiling (design §7).
         """
-        assert get_measure(calculator.calculate(_input(0.0, 4.0, 2)), SCORE_KEY).actions is None
+        low = get_measure(calculator.calculate(_input(10.0, 0.0, 0)), SCORE_KEY)
+        assert [(a.at_least, a.source) for a in low.actions] == [
+            (5.0, "chk_021_03_6bfde87d")
+        ]
+        moderate = get_measure(calculator.calculate(_input(0.0, 2.0, 0)), SCORE_KEY)
+        assert moderate.actions == []
+        high = get_measure(calculator.calculate(_input(0.0, 4.0, 2)), SCORE_KEY)
+        assert high.actions == []
 
     def test_no_assumptions_and_no_warnings_are_recorded(self, calculator):
         """Nothing is defaulted, imputed, capped or bucketed, and the measure is

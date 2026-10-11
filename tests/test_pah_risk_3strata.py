@@ -1005,18 +1005,34 @@ class TestMeasureDeclarations:
         assert ESTIMATED_1Y_MORTALITY_PCT.precision == 1
         assert ESTIMATED_1Y_MORTALITY_PCT.null_reason == _MORTALITY_NULL_REASON
 
-    def test_no_measure_declares_actions(self):
-        """Design §7: no source node attaches an action to a Table 16 threshold."""
-        for measure in PahRisk3StrataCalculator.measures:
-            assert measure.actions is None
+    def test_only_the_banded_measure_declares_an_action(self):
+        """Task 29's action pass found one threshold-attached action.
+
+        `fig_ehac237-f9`, the evidence-based PAH treatment algorithm, keys initial
+        therapy to the Table 16 strata: "Risk (3 strata) (Table 16) — Low or
+        intermediate -> Initial ERA + PDE5i therapy (Class I); High -> Initial ERA +
+        PDE5i and i.v./s.c. PCA (Class IIa)". Only the high rung is expressible as an
+        `at_least` floor; the "low or intermediate" row is a range and the ladder has
+        no range form (design §7). The mortality measure is `NOT_APPLICABLE` and
+        declares none.
+        """
+        by_key = {measure.key: measure for measure in PahRisk3StrataCalculator.measures}
+        assert [
+            (a.at_least, a.source) for a in by_key["mean_stratum_grade"].actions
+        ] == [(2.5, "fig_ehac237-f9")]
+        assert by_key["estimated_1y_mortality_pct"].actions is None
 
     def test_guideline_is_anchored_to_table_16(self, calculator):
         guideline = calculator.guideline
         assert guideline.episode == "ehac237"
         assert guideline.definition == "tbl_ehac237-T16"
         assert guideline.bands == "tbl_ehac237-T16"
-        # Sec 6.2.7 recommends the model in prose; no class is assigned.
-        assert guideline.recommendation is None
+        # Task 29: T16 prints the three strata and their estimated 1-year mortality
+        # columns, so it is both the definition and the bands node. No recommendation
+        # table assigns a class to the score itself; the node that attaches clinical
+        # actions to these strata is the treatment algorithm `fig_ehac237-f9`.
+        assert guideline.recommendation.startswith("fig_ehac237-f9")
+        assert "no recommendation class assigned to the score itself" in guideline.recommendation
 
 
 class TestEnvelopeShape:

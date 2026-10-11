@@ -327,16 +327,21 @@ class TestEnvelopeShape:
             "19.91% — high. 19.91 sits just below the very_high threshold of 20.0."
         )
 
-    def test_guideline_cites_the_episode_and_recommendation_but_not_a_band_node(self, calculator):
-        """Audit §3 gives `score2_diabetes` episode `ehad192` with a 📄 recommendation
-        and a ❓ band source, so `bands` stays null rather than citing an unverified
-        node. The plan names this calculator's band source as a case the design §16
-        procedure still owes; Task 29 fills it."""
+    def test_guideline_cites_the_band_node_the_audit_left_open(self, calculator):
+        """Task 29 filled both fields audit §3 left as ❓.
+
+        `tbl_ehad192-T7` ("Cardiovascular risk categories in type 2 diabetes") prints
+        this ladder exactly — "<5%", "5 to <10%", "10 to <20%", ">=20%" using
+        SCORE2-Diabetes — and `chk_028_03_7883376e` describes the model. The
+        recommendation id needed its `tbl_` prefix restored; the dedicated
+        recommendations table for the section, `tbl_ehad192-ILT2`, was checked and
+        does not carry the SCORE2-Diabetes row, so T3 stays.
+        """
         guideline = calculator.calculate(self._valid_data()).guideline
         assert guideline.episode == "ehad192"
-        assert guideline.recommendation == "ehad192-T3 (Class I, Level B)"
-        assert guideline.bands is None
-        assert guideline.definition is None
+        assert guideline.recommendation == "tbl_ehad192-T3 (Class I, Level B)"
+        assert guideline.bands == "tbl_ehad192-T7"
+        assert guideline.definition == "chk_028_03_7883376e"
 
     def test_audit_is_null(self, calculator):
         """Design §18 decision 12: no per-item breakdown, so no audit payload."""

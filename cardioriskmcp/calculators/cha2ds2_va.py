@@ -7,23 +7,23 @@ prior stroke, TIA or thromboembolism 2, vascular disease 1. The sex criterion
 of CHA2DS2-VASc is dropped, which is what makes the thresholds the same for
 both sexes.
 
-Guideline standing (2024 AF, ILT6): a score of 2 or more is recommended as an
-indicator of elevated thromboembolic risk for decisions on initiating oral
-anticoagulation (Class I, Level C); score 1 is Class IIa. The repo docs cite
-ILT6 for both the categories and the class, and the design §16 pass (Task 29)
-confirms the node id.
+Guideline standing (2024 AF, ILT6 `tbl_ehae176-ILT6`): a score of 2 or more is
+recommended as an indicator of elevated thromboembolic risk for decisions on
+initiating oral anticoagulation (Class I, Level C); score 1 is Class IIa, Level C.
+The design §16 pass confirmed the node ids - the repo had written them without the
+`tbl_` prefix the graph uses - and found the score's components in
+`tbl_ehae176-T10` ("Updated definitions for the CHA2DS2-VA score").
 
 One measure, banded on the integer grid the points total moves on:
-`low`(0) / `moderate`(1) / `high`(>=2). `actions` stays null: the
-anticoagulation wording above is repo prose, and design §7 admits an action
-only once the §16 pass has sourced it to a node id (Task 29).
+`low`(0) / `moderate`(1) / `high`(>=2). The two actions come from the same ILT6
+rows quoted above, so each carries `tbl_ehae176-ILT6` as its source (design §7).
 """
 
 from pydantic import Field
 
 from cardioriskmcp.core.base import BaseCalculator, CalculatorInput, Computation
 from cardioriskmcp.core.declaration import Band, BandLadder, MeasureSpec
-from cardioriskmcp.core.envelope import Guideline
+from cardioriskmcp.core.envelope import Action, Guideline
 
 
 class Cha2ds2VaInput(CalculatorInput):
@@ -74,6 +74,23 @@ STROKE_RISK_POINTS = MeasureSpec(
             Band(slug="high", at_least=2),
         ]
     ),
+    # Task 29 action pass. `tbl_ehae176-ILT6` attaches oral anticoagulation to
+    # the two score thresholds verbatim: "A CHA2DS2-VA score of 2 or more is
+    # recommended as an indicator of elevated thromboembolic risk for decisions
+    # on initiating oral anticoagulation" (Class I, Level C) and "A CHA2DS2-VA
+    # score of 1 should be considered an indicator..." (Class IIa, Level C).
+    actions=[
+        Action(
+            at_least=1,
+            action="oral anticoagulation should be considered",
+            source="tbl_ehae176-ILT6",
+        ),
+        Action(
+            at_least=2,
+            action="oral anticoagulation is recommended",
+            source="tbl_ehae176-ILT6",
+        ),
+    ],
 )
 
 
@@ -85,11 +102,18 @@ class Cha2ds2VaCalculator(BaseCalculator[Cha2ds2VaInput]):
     score 0, consider for score 1, start for scores >= 2.
     """
 
+    # Task 29 confirmed all three nodes against the corpus and restored the
+    # `tbl_` prefix the ids were written without: bare `ehae176-ILT6` is not a
+    # node id in the graph. `tbl_ehae176-T10` is "Updated definitions for the
+    # CHA2DS2-VA score"; `tbl_ehae176-ILT6` is the recommendations table that
+    # prints both score thresholds, so it is the bands node and the
+    # recommendation node.
     guideline = Guideline(
         episode="ehae176",
-        bands="ehae176-ILT6",
+        definition="tbl_ehae176-T10",
+        bands="tbl_ehae176-ILT6",
         recommendation=(
-            "ehae176-ILT6 (Class I, Level C at score >=2; score 1 is Class IIa)"
+            "tbl_ehae176-ILT6 (Class I, Level C at score >=2; score 1 is Class IIa)"
         ),
     )
     measures = (STROKE_RISK_POINTS,)

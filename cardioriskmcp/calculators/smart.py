@@ -235,19 +235,23 @@ class SmartCalculator(BaseCalculator[SmartInput]):
     out of dynamic range there, and its `[0, 100]` guard never fires to say so.
     """
 
-    # Audit §3 puts `smart` on episode `ehab484` (2021 ESC CVD prevention), with
-    # the definition node 📄 unconfirmed, band source "none published" and the
-    # recommendation "referenced" — Sec 3.2.3 names the SMART score for estimating
-    # 10-year residual CVD risk in stable ASCVD without assigning it a class
-    # (`docs/calculators.md`). `bands` and `definition` therefore stay null: there
-    # is no category node to cite and the definition node is unconfirmed.
-    # `primary_publication` is the citation this module's docstring already carries.
-    # Task 29 re-runs the design §16 procedure over every calculator.
+    # Task 29 ran the design §16 procedure over `ehab484`. The section this field
+    # used to cite, `sec_019_323_cardiovascular_disease_risk_classification`, does
+    # not mention SMART anywhere in its text — the citation pointed at a container,
+    # not at a source. The node that names and describes the score is the chunk
+    # `chk_019_22_ff92f56e`: "Risk stratification tools for secondary prevention
+    # include the SMART (Secondary Manifestations of Arterial Disease) risk score
+    # (available in the ESC CVD Risk app) for estimating 10-year residual CVD risk
+    # in patients with stable ASCVD, defined as CAD, PAD, or cerebrovascular
+    # disease". It is prose with no class attached, so it serves as both the
+    # definition node and the recommendation node. `bands` stays null: no node in
+    # the episode publishes categories for the original SMART score.
     guideline = Guideline(
         episode="ehab484",
+        definition="chk_019_22_ff92f56e",
         recommendation=(
-            "sec_019_323_cardiovascular_disease_risk_classification (referenced; "
-            "no recommendation class assigned to the original SMART score)"
+            "chk_019_22_ff92f56e (referenced; no recommendation class assigned "
+            "to the original SMART score)"
         ),
         primary_publication=(
             "Estimation of recurrent atherosclerotic cardiovascular event risk in "

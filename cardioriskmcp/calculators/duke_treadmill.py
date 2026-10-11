@@ -28,12 +28,15 @@ floor of `band_scale[i + 1]`. The direction lives on the measure as a
 structured field; the interpretation says nothing about it, because prose that
 restates a field can disagree with it.
 
-`actions` stays null. `chk_021_03_6bfde87d` attaches guidance to the **low-risk**
-band ("good prognosis with limited need for downstream testing"), which only
-makes sense because the score is inverted, and design §7's action ladder is
-escalation-only: an `at_least` threshold on a `higher_is_better` measure would
-be crossed by every patient above it, so a floor-band recommendation belongs in
-the calculator description until Task 29 rules on the node.
+One action is declared, at the `low` rung: `chk_021_03_6bfde87d` attaches guidance
+to the **low-risk** band ("Individuals exercising >10 metabolic equivalents with a
+negative exercise ECG and a low-risk Duke Treadmill Score have a good prognosis with
+limited need for downstream testing and revascularization"). Because the score is
+inverted, ascending value means descending severity, so that floor-band guidance is
+expressible as an ordinary `at_least=5.0` rung of the escalation-only ladder (design
+§7) - the ladder walks up the value, and up is better here. The high-risk side is not
+expressible: `tbl_ehae177-ILT14` prints "Duke Treadmill Score < -10", a ceiling, and
+the ladder has no ceiling form.
 """
 
 from typing import Annotated, Any, Literal
@@ -42,7 +45,7 @@ from pydantic import BeforeValidator, Field
 
 from cardioriskmcp.core.base import BaseCalculator, CalculatorInput, Computation
 from cardioriskmcp.core.declaration import Band, BandLadder, MeasureSpec
-from cardioriskmcp.core.envelope import Guideline
+from cardioriskmcp.core.envelope import Action, Guideline
 
 
 def _normalize_angina_index(v: Any) -> int:
@@ -75,10 +78,15 @@ class DukeTreadmillInput(CalculatorInput):
 
 # Appendix A: `high`/None · `moderate`/-10.0 · `low`/5.0, precision 1, listed in
 # ascending value order even though severity runs the other way (design §6.5).
-# The published categories are "< -10", "-10 to 4" and ">= 5"; both floors are
-# already inclusive lower bounds on the 0.1 dp grid the reported value moves on,
-# so nothing is restated and the deleted `_get_risk_level` (`>= 5` then `>= -10`)
-# is reproduced exactly (design §6.3).
+# Task 29 checked both floors against `ehae177`: only "Duke Treadmill Score <
+# -10" is printed by the guideline (`tbl_ehae177-ILT14`, and the same row in
+# `tbl_ehae177-T3` and `tbl_ehae177-T10`). The `>= 5` boundary of the low-risk
+# category is not printed anywhere in the episode - the guideline says only
+# "a low-risk Duke Treadmill Score" - so that floor is unconfirmed and recorded
+# in docs/calculators.md. Both floors are already inclusive lower bounds on the
+# 0.1 dp grid the reported value moves on, so nothing is restated and the
+# deleted `_get_risk_level` (`>= 5` then `>= -10`) is reproduced exactly
+# (design §6.3).
 DUKE_LADDER = BandLadder(
     bands=[
         Band(slug="high", at_least=None),
@@ -96,12 +104,34 @@ DUKE_TREADMILL_SCORE = MeasureSpec(
     outcome="cardiovascular_mortality",
     precision=1,
     bands=DUKE_LADDER,
+    # Task 29 action pass. `chk_021_03_6bfde87d` is the only node in `ehae177`
+    # that attaches a clinical action to a Duke category: "Individuals exercising
+    # >10 metabolic equivalents with a negative exercise ECG and a low-risk Duke
+    # Treadmill Score have a good prognosis with limited need for downstream
+    # testing and revascularization." It is expressible as an `at_least` floor
+    # only because Duke is inverted - ascending value here means descending
+    # severity, so the low-risk rung is the top of the ladder. The high-risk
+    # side cannot be declared: `tbl_ehae177-ILT14` prints "Duke Treadmill Score
+    # < -10", a ceiling, and the escalation-only ladder (design §7) has no
+    # ceiling form.
+    actions=[
+        Action(
+            at_least=5.0,
+            action="good prognosis with limited need for downstream testing and revascularization",
+            source="chk_021_03_6bfde87d",
+        ),
+    ],
 )
 
 
 class DukeTreadmillCalculator(BaseCalculator[DukeTreadmillInput]):
     """Duke Treadmill Score for diagnosing and prognosing suspected CAD based on treadmill exercise test."""
 
+    # Task 29 confirmed the node: `tbl_ehae177-ILT14` ("Recommendations for
+    # definition of high risk of adverse events") both prints the -10 cut-off and
+    # carries the Class I, Level B rows, so it is the bands node and the
+    # recommendation node. `definition` stays null: no node in `ehae177` gives the
+    # Duke Treadmill Score's formula or components.
     guideline = Guideline(
         episode="ehae177",
         bands="tbl_ehae177-ILT14",

@@ -415,6 +415,65 @@ def test_14_scores_cover_the_measures_this_call_emits(case: Case):
 
 
 # ---------------------------------------------------------------------------
+# Task 29 Step 2: the guideline block names a source, or says why it cannot.
+#
+# Every `Guideline` field is optional, so `Guideline()` is a valid model and a
+# calculator can pass all fourteen invariants with no provenance at all. The
+# design §16 procedure is what fills those fields, and step 4 is the one honest
+# way to leave them empty: a score with no ESC anchor keeps `episode` null, puts
+# its publication in `primary_publication`, and says so on every result with a
+# `no_esc_anchor` warning. This test pins both halves of that — at least one
+# source is named, and the no-anchor case is announced rather than silent —
+# because a null that means "checked and absent" and a null that means "nobody
+# looked" are indistinguishable in the payload.
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("calc_id", MIGRATED_IDS)
+def test_guideline_names_at_least_one_source(calc_id: str):
+    guideline = load_calculator(calc_id).guideline
+    named = [
+        field
+        for field, value in (
+            ("episode", guideline.episode),
+            ("definition", guideline.definition),
+            ("bands", guideline.bands),
+            ("recommendation", guideline.recommendation),
+            ("primary_publication", guideline.primary_publication),
+        )
+        if value
+    ]
+    assert named, (
+        f"{calc_id}: `guideline` names no source in any field, so the result carries "
+        "numbers with no provenance (design §16)"
+    )
+
+
+@pytest.mark.parametrize("calc_id", MIGRATED_IDS)
+def test_a_calculator_without_an_esc_anchor_says_so(calc_id: str):
+    """The §16 step 4 escape hatch must be announced, not merely present.
+
+    Only checked where it applies: a calculator with an ESC episode has nothing to
+    announce, and asserting `no_esc_anchor` is absent everywhere else would make the
+    warning code's meaning depend on the other fields rather than on the missing
+    anchor.
+    """
+    calculator = load_calculator(calc_id)
+    guideline = calculator.guideline
+    if guideline.episode is not None:
+        return
+    assert guideline.primary_publication, (
+        f"{calc_id}: `episode` is null, so design §16 step 4 requires the score's "
+        "own publication in `primary_publication`"
+    )
+    for sample in SAMPLE_INPUTS[calc_id]:
+        codes = {warning.code for warning in calculator.calculate(sample).warnings}
+        assert "no_esc_anchor" in codes, (
+            f"{calc_id}: `episode` is null but this result carries no `no_esc_anchor` "
+            "warning, so a caller cannot tell a checked null from an unsearched one"
+        )
+
+
+# ---------------------------------------------------------------------------
 # design §12 (Task 28): the input side. An input field that takes a physical
 # quantity states its unit twice — once in prose a human reads, once as
 # `json_schema_extra={"units": ...}` an agent can act on. The four units checks

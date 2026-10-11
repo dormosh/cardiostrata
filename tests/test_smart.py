@@ -375,16 +375,23 @@ class TestMeasureDeclaration:
         assert_headline(calculator.calculate(SANITY_PATIENT), KEY)
 
     def test_guideline_is_anchored_to_the_prevention_episode(self, calculator):
-        """Audit §3: `smart` sits on `ehab484`, band source "none published",
-        recommendation "referenced". The definition node is unconfirmed, so
-        `definition` and `bands` stay null until Task 29's design §16 pass."""
+        """Task 29 read `ehab484` and corrected a citation that pointed at a container.
+
+        The section the field used to name,
+        `sec_019_323_cardiovascular_disease_risk_classification`, never mentions
+        SMART. The node that names and describes the score is the chunk
+        `chk_019_22_ff92f56e` ("Risk stratification tools for secondary prevention
+        include the SMART (Secondary Manifestations of Arterial Disease) risk score
+        (available in the ESC CVD Risk app) for estimating 10-year residual CVD risk
+        in patients with stable ASCVD"), which is prose with no class, so it serves
+        as both the definition and the recommendation node. `bands` stays null: no
+        node publishes categories for the original SMART score.
+        """
         guideline = calculator.guideline
         assert guideline.episode == "ehab484"
         assert guideline.bands is None
-        assert guideline.definition is None
-        assert guideline.recommendation.startswith(
-            "sec_019_323_cardiovascular_disease_risk_classification"
-        )
+        assert guideline.definition == "chk_019_22_ff92f56e"
+        assert guideline.recommendation.startswith("chk_019_22_ff92f56e")
         assert "no recommendation class assigned" in guideline.recommendation
         assert "SMART risk score algorithm" in guideline.primary_publication
 

@@ -228,8 +228,28 @@ class Score2Calculator(BaseCalculator[Score2Input]):
     and cholesterol levels, with region-specific recalibration.
     """
 
+    # Task 29 confirmed the two citations and added the definition node.
+    # `chk_019_05_4691d189` is where the guideline states what SCORE2 is ("The
+    # updated SCORE algorithm - SCORE2 - used in these guidelines ... estimates an
+    # individual's 10-year risk of fatal and non-fatal CVD events (myocardial
+    # infarction, stroke) in apparently healthy people aged 40-69 years"),
+    # `tbl_ehab484-T5` prints the age-stratified category cut-offs this ladder uses
+    # (<50 years: <2.5 / 2.5 to <7.5 / >=7.5; 50-69 years: <5 / 5 to <10 / >=10),
+    # and `tbl_ehab484-T23` carries the Class I, Level B estimation recommendation.
+    #
+    # `actions` stays null although `tbl_ehab484-T23` attaches treatment to these
+    # exact thresholds — "Treatment of ASCVD risk factors is recommended ... very
+    # high CVD risk (SCORE2 >=7.5% for age under 50; SCORE2 >=10% for age 50-69 ...)"
+    # (Class I, Level C) and "... should be considered ... high CVD risk (SCORE2 2.5
+    # to <7.5% for age under 50; SCORE2 5 to <10% for age 50-69 ...)" (Class IIa,
+    # Level C). The floors differ by age band, and `MeasureSpec.actions` is one flat
+    # ladder while only `bands` is `ByInput` (`core/declaration.py`), so a single
+    # action list would attach one age band's threshold to the other band's
+    # patients. `score2_op` has one ladder and declares its actions. Recorded in
+    # docs/calculators.md as a declaration-surface gap with a follow-up task.
     guideline = Guideline(
         episode="ehab484",
+        definition="chk_019_05_4691d189",
         bands="tbl_ehab484-T5",
         recommendation="tbl_ehab484-T23 (Class I, Level B)",
     )

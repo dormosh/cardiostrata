@@ -292,12 +292,24 @@ class TestEnvelopeShape:
         assert Score2OPCalculator.measures == (CVD_10Y,)
         assert Score2OPCalculator.headline == KEY
 
-    def test_the_measure_declares_no_actions(self):
-        """Design §7: no action string without a source node behind it, and Task 29
-        owns the action pass. `null`, not `[]`: no ladder is published at all."""
-        assert CVD_10Y.actions is None
+    def test_the_two_published_thresholds_are_declared_as_actions(self):
+        """Task 29's action pass.
+
+        `tbl_ehab484-T23` attaches treatment to these exact thresholds in its last
+        two rows: "Treatment of ASCVD risk factors is recommended in apparently
+        healthy people ... who are at very high CVD risk (... SCORE2-OP >=15% for
+        age >=70 years)" (Class I, Level C) and "Treatment of ASCVD risk factors
+        should be considered ... who are at high CVD risk (... SCORE2-OP 7.5 to <15%
+        for age >=70 years)" (Class IIa, Level C). SCORE2-OP has one ladder, so both
+        actions are declarable here — unlike `score2`, whose floors differ by age
+        band.
+        """
+        assert [(a.at_least, a.action, a.source) for a in CVD_10Y.actions] == [
+            (7.5, "treatment of ASCVD risk factors should be considered", "tbl_ehab484-T23"),
+            (15.0, "treatment of ASCVD risk factors is recommended", "tbl_ehab484-T23"),
+        ]
         result = Score2OPCalculator().calculate(patient())
-        assert get_measure(result, KEY).actions is None
+        assert [a.at_least for a in get_measure(result, KEY).actions] == [7.5, 15.0]
 
     def test_the_measure_cannot_return_null(self, calculator):
         """Every input is required and the recalibration is defined for every linear
@@ -362,7 +374,8 @@ class TestEnvelopeShape:
         measure = get_measure(calculator.calculate(self._valid_data()), KEY)
         assert measure.interpretation == (
             "10-year risk of fatal and non-fatal atherothrombotic CVD: "
-            "17.09% — very_high."
+            "17.09% — very_high. treatment of ASCVD risk factors should be "
+            "considered; treatment of ASCVD risk factors is recommended."
         )
 
     def test_interpretation_carries_a_proximity_clause_near_a_floor(self, calculator):
@@ -372,15 +385,21 @@ class TestEnvelopeShape:
         assert measure.value == 7.51
         assert measure.interpretation == (
             "10-year risk of fatal and non-fatal atherothrombotic CVD: 7.51% — high. "
-            "7.51 sits just above the low_to_moderate threshold of 7.5."
+            "treatment of ASCVD risk factors should be considered. 7.51 sits just "
+            "above the low_to_moderate threshold of 7.5."
         )
 
     def test_guideline_cites_the_band_and_recommendation_nodes(self, calculator):
-        """Audit §3 puts `score2_op` on `score2`'s row: Table 5 is the CVD risk
-        categories table for both instruments, Table 23 carries the Class I, B
-        recommendation (§19.3)."""
+        """Task 29 confirmed audit §3's row and added the definition node.
+
+        Table 5 is the CVD risk categories table for both instruments and prints the
+        >=70 row this ladder is built from ("<7.5% / 7.5 to <15% / >=15%"); Table 23
+        carries the Class I, Level B recommendation (§19.3); `chk_019_05_4691d189`
+        states what the SCORE2 family estimates.
+        """
         guideline = calculator.calculate(self._valid_data()).guideline
         assert guideline.episode == "ehab484"
+        assert guideline.definition == "chk_019_05_4691d189"
         assert guideline.bands == "tbl_ehab484-T5"
         assert guideline.recommendation == "tbl_ehab484-T23 (Class I, Level B)"
 

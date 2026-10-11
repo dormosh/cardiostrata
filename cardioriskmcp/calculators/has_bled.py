@@ -9,10 +9,10 @@ and alcohol abuse.
 The guideline standing of this score reversed, and the envelope discloses it rather
 than hiding it:
 
-- 2020 ESC AF guidelines, Table 29 `ehaa612-T29`, Class I, Level B: "For bleeding
+- 2020 ESC AF guidelines, Table 29 `tbl_ehaa612-T29`, Class I, Level B: "For bleeding
   risk assessment, a formal structured risk-score-based bleeding risk assessment is
   recommended."
-- 2024 ESC AF guidelines, ILT12 `ehae176-ILT12`, Class III, Level B: "Use of
+- 2024 ESC AF guidelines, ILT12 `tbl_ehae176-ILT12`, Class III, Level B: "Use of
   bleeding risk scores to decide on starting or withdrawing oral anticoagulation is
   not recommended in patients with AF to avoid under-use of anticoagulation."
 
@@ -23,10 +23,15 @@ that guidance in a warning rather than in control flow: the score still computes
 because it is still what identifies modifiable bleeding risk factors, but a consumer
 must not read a high score as a reason to withhold anticoagulation.
 
-One measure, banded on the published rungs: `low`(<=1) / `moderate`(2) /
-`high`(3-4) / `very_high`(>=5). `actions` stays null: the "identify modifiable risk
-factors" wording above is repo prose, and design §7 admits an `Action` only once the
-§16 pass has sourced it to a node id (Task 29).
+One measure, banded on the rungs this module declares: `low`(<=1) / `moderate`(2) /
+`high`(3-4) / `very_high`(>=5). `actions` stays null: the 2024 recommendation that
+carries a class is a prohibition on using the score to decide anticoagulation
+(`tbl_ehae176-ILT12`, Class III, Level B), not an action attached to a threshold, and
+the 2020 Class I, Level B row in `tbl_ehaa612-T29` keys its "early and more frequent
+clinical review" on "patients potentially at high risk of bleeding" without naming a
+score cut-off. Design §7 admits an `Action` only where the guideline attaches one to
+a threshold. Task 29 also found that no node publishes the 2 / 3 / 5 rungs; see the
+note above the `guideline` block.
 """
 
 from pydantic import Field
@@ -120,14 +125,30 @@ MAJOR_BLEEDING_POINTS = MeasureSpec(
 class HasBledCalculator(BaseCalculator[HasBledInput]):
     """HAS-BLED major bleeding risk calculator for patients on anticoagulation."""
 
-    # `episode` is a single anchor, and it is the edition that speaks now. The
-    # band rungs themselves are printed by the 2020 table, so `bands` cites that
-    # node; the node id carries its own episode prefix, so nothing is ambiguous.
+    # `episode` is a single anchor, and it is the edition that speaks now. Task
+    # 29 read both episodes and restored the `tbl_` prefix the ids were written
+    # without: bare `ehaa612-T29` and `ehae176-ILT12` are not node ids in the
+    # graph. `tbl_ehaa612-T10` ("Clinical risk factors in the HAS-BLED score") is
+    # the definition node. `tbl_ehaa612-T29`'s last row carries the 2020 Class I,
+    # Level B bleeding-risk recommendation and `tbl_ehae176-ILT12` the 2024 Class
+    # III, Level B one ("Use of bleeding risk scores to decide on starting or
+    # withdrawing oral anticoagulation is not recommended").
+    #
+    # `bands` is null, and this is a found contradiction rather than an unfound
+    # citation. No node in `ehaa612` or `ehae176` publishes the 2 / 3 / 5 rungs
+    # this ladder declares. The one numeric HAS-BLED statement in the corpus is
+    # `chk_052_03_c45101e7`: "... there was no long-term advantage of ABC-bleeding
+    # over HAS-BLED score (Table ehaa612-T10), whereas HAS-BLED was better in
+    # identifying patients at low risk of bleeding (HAS-BLED 0 - 2)" — the
+    # guideline calls 0-2 LOW risk, which is where this calculator puts
+    # `low` (0) and `moderate` (2-3). A future reader does not need to re-search
+    # this: the boundary exists, and it is not the one we implement. Recorded in
+    # docs/calculators.md.
     guideline = Guideline(
         episode="ehae176",
-        bands="ehaa612-T29",
+        definition="tbl_ehaa612-T10",
         recommendation=(
-            "ehaa612-T29 (Class I, Level B, 2020 AF) / ehae176-ILT12 "
+            "tbl_ehaa612-T29 (Class I, Level B, 2020 AF) / tbl_ehae176-ILT12 "
             "(Class III, Level B, 2024 AF)"
         ),
     )
@@ -207,9 +228,9 @@ class HasBledCalculator(BaseCalculator[HasBledInput]):
                     code="recommendation_superseded",
                     message=(
                         "The 2020 ESC AF guidelines recommended this score for "
-                        "bleeding risk assessment (ehaa612-T29, Class I, Level B). "
+                        "bleeding risk assessment (tbl_ehaa612-T29, Class I, Level B). "
                         "The 2024 ESC AF guidelines supersede that: "
-                        f"'{_CLASS_III_2024_AF}' (ehae176-ILT12, Class III, Level B). "
+                        f"'{_CLASS_III_2024_AF}' (tbl_ehae176-ILT12, Class III, Level B). "
                         "The score is still computed and is still what identifies "
                         "modifiable bleeding risk factors, but a high score is not a "
                         "reason to withhold or stop anticoagulation."
