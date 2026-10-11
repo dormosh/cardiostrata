@@ -499,6 +499,7 @@ Same cycle as **Standard Migration Steps**. Each task below lists only what diff
 
 **Files:** `docs/calculators.md`, all 33 calculator modules (the `guideline` field only)
 
+- [ ] **Access note.** Worker children do not have the `ecs-guidelines` MCP tools in their allowlist. The parent authorised calling the **same read-only server** over its configured HTTP endpoint from bash (`list_guidelines`, `get_toc`, `list_tables`, `list_figures`, `search`, `get_node`, `get_context` only). Every confirmation must record the tool, the query, the node id returned and the title/caption text that shows the match — a bare "confirmed" is not re-runnable. Anything that does not resolve stays null and is listed as UNCONFIRMED.
 - [ ] **Step 1: Run the spec §16 procedure** for every calculator marked 📄 or ❓ in `docs/audit/result-contract-2026-10.md` §3, using the `ecs-guidelines` MCP tools. Record `definition`, `bands` and `recommendation` separately per calculator.
 
 - [ ] **Step 2: Add a test** in `tests/test_contract_envelope.py` asserting that every calculator's `guideline` has at least one non-null source, and that any calculator with `episode: null` emits `no_esc_anchor`.
