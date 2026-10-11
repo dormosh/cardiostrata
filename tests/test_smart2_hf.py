@@ -1,4 +1,5 @@
-"""Tests for the SMART2-HF incident heart failure risk calculator.
+"""Tests for the SMART2-HF incident heart failure risk calculator, migrated to
+the result envelope.
 
 All coefficients, baseline survivals and recalibration factors are those of
 Supplementary Tables S7, S8 and S10 of:
@@ -15,8 +16,8 @@ Diabetes = 0, Atrial fibrillation = 1, Current smoker = 0, BMI = 30 kg/m2,
 SBP = 150 mmHg, CRP = 5 mg/L, eGFR = 70 mL/min/1.73 m2, non-HDL = 2.0 mmol/L,
 yearsSinceFirstDiagnosis = 2 years"). `TestPublishedLifetable` reproduces every
 row of it, which pins Table S7 transcription, both linear predictors, the sex
-centering and regional EO factors, the additive event-free-survival rule and
-the competing-risk weighting of interval incidences all at once.
+centering and regional EO factors, the additive event-free-survival rule and the
+competing-risk weighting of interval incidences all at once.
 
 The official reference implementation (https://tessa-r.shinyapps.io/smart2-hfapp/)
 computes server-side in R and self-describes as "a place holder ... not
@@ -25,6 +26,21 @@ Note also that the medxy.ai page for this score publishes a single-hazard
 10-year formula, regional factors of 0.88/1.05/1.35 and risk tiers of
 <5/5-10/10-20/>20%; none of those three come from the paper and none are
 implemented here.
+
+Every expected number carries over verbatim from the pre-envelope assertions
+(design §17.1): `result.score` becomes `hf_risk_<years>`,
+`result.lifetime_risk_pct` becomes `hf_risk_lifetime`,
+`result.competing_non_hf_death_pct` becomes `competing_non_hf_death_<years>`,
+and `result.hf_free_life_expectancy_years` becomes `hf_free_life_expectancy` —
+each read through `get_measure` at the same 2 dp / 1 dp the old `round()` calls
+produced. The arithmetic in `_compute` is the arithmetic the module ran before,
+so a mismatch below is a migration bug, not a test to update.
+
+What changed is the shape. `risk_level == "Not available"` becomes a null band
+triple on all four measures plus the design §6.6 standing warning the base emits
+from the two shared `NoBandsPublished` declarations; the six free-text notes
+become warnings with registered codes; and the `years` default becomes a
+`defaulted_selector` assumption (design §9.3).
 """
 
 import math
@@ -34,15 +50,45 @@ from pydantic import ValidationError
 
 from cardioriskmcp.calculators.smart2_hf import (
     CRP_DEFAULT_MG_L,
-    MAX_AGE,
     _BASELINE_1Y_SURVIVAL,
+    _NO_BANDS_REASON,
     _linear_predictors,
+    _measures_for_years,
     _run_lifetable,
     Smart2HfCalculator,
     Smart2HfInput,
     Smart2HfRegion,
-    Smart2HfResult,
 )
+from cardioriskmcp.core.declaration import NOT_APPLICABLE, NoBandsPublished
+from cardioriskmcp.core.envelope import RiskResult
+from tests.helpers.envelope import (
+    assert_headline,
+    assert_no_band,
+    assert_value,
+    assert_warning,
+    get_measure,
+)
+
+
+# ── The measure keys this calculator declares (plan Appendix A, Task 13) ──────
+
+LIFETIME_KEY = "hf_risk_lifetime"
+EXPECTANCY_KEY = "hf_free_life_expectancy"
+
+
+def hf_key(years: int) -> str:
+    """The incident-HF risk measure at the selected horizon (the headline)."""
+    return f"hf_risk_{years}y"
+
+
+def competing_key(years: int) -> str:
+    """The competing non-HF death measure over the SAME horizon as the headline."""
+    return f"competing_non_hf_death_{years}y"
+
+
+def measure_keys(years: int) -> tuple[str, ...]:
+    """All four keys one call emits."""
+    return (hf_key(years), LIFETIME_KEY, competing_key(years), EXPECTANCY_KEY)
 
 
 # ── The published worked example (Supplementary Methods) ─────────────────────
@@ -234,13 +280,27 @@ class TestPublishedLifetable:
         assert 76.0 < lifetable.hf_free_life_expectancy < 77.0
 
     def test_calculator_end_to_end_for_the_published_patient(self):
+        """The published patient, end to end, as four measures.
+
+        `years` is omitted, so the default 10-year horizon is the one pinned
+        here — the same default the pre-migration `score` carried.
+        """
         result = Smart2HfCalculator().calculate(PUBLISHED_PATIENT)
-        assert result.score == 17.0
-        assert result.lifetime_risk_pct == 69.59
-        assert result.competing_non_hf_death_pct == 5.2
-        assert result.hf_free_life_expectancy_years == 76.4
-        assert Smart2HfCalculator().calculate({**PUBLISHED_PATIENT, "years": 1}).score == 1.05
-        assert Smart2HfCalculator().calculate({**PUBLISHED_PATIENT, "years": 5}).score == 6.53
+        assert_headline(result, hf_key(10))
+        assert_value(result, hf_key(10), 17.0)
+        assert_value(result, LIFETIME_KEY, 69.59)
+        assert_value(result, competing_key(10), 5.2)
+        assert_value(result, EXPECTANCY_KEY, 76.4)
+        assert_value(
+            Smart2HfCalculator().calculate({**PUBLISHED_PATIENT, "years": 1}),
+            hf_key(1),
+            1.05,
+        )
+        assert_value(
+            Smart2HfCalculator().calculate({**PUBLISHED_PATIENT, "years": 5}),
+            hf_key(5),
+            6.53,
+        )
 
 
 # ── Table S7 ─────────────────────────────────────────────────────────────────
@@ -519,6 +579,18 @@ class TestInputModel:
         assert Smart2HfInput.model_validate(_params(age=62.7)).age == 62.7
         assert _lps(age=62.7)[0] == _lps(age=62)[0]
 
+    def test_age_guard_keeps_the_headline_non_null(self):
+        """Design §5.4: a null headline is unreachable, and this guard is why.
+
+        `age + years <= 90` means the selected horizon always has lifetable
+        intervals left to read, so `hf_risk_<years>` — the headline — is never
+        null. The guard must not be relaxed to produce a null headline case.
+        """
+        for years in range(1, 11):
+            result = Smart2HfCalculator().calculate(_params(age=90 - years, years=years))
+            assert get_measure(result, hf_key(years)).value is not None
+            assert_headline(result, hf_key(years))
+
 
 # ── Calculator metadata ──────────────────────────────────────────────────────
 
@@ -570,6 +642,108 @@ class TestCalculatorMetadata:
             "region",
         } == required
 
+    def test_guideline_records_the_esc_anchor_and_the_publication(self, calc):
+        """Audit §3: episode `ehag100` §4.1.2, no band node, `ehag098-T4` for use.
+
+        `bands` stays null because no guideline table publishes risk categories
+        for this score; the primary publication carries the model's own source.
+        Task 29 re-runs the design §16 procedure over every calculator.
+        """
+        guideline = calc.calculate(_params(age=60)).guideline
+        assert guideline.episode == "ehag100"
+        assert guideline.definition is None
+        assert guideline.bands is None
+        assert "tbl_ehag098-T4" in guideline.recommendation
+        assert "PMID 41810961" in guideline.primary_publication
+
+
+# ── Measure declarations (plan Appendix A, Task 13) ─────────────────────────
+
+class TestMeasureDeclarations:
+    """What the base assembles from, pinned as data rather than as behaviour."""
+
+    @pytest.fixture
+    def calc(self):
+        return Smart2HfCalculator()
+
+    def test_measures_names_the_default_horizon(self, calc):
+        """`measures` is the declaration; `measures_for` is what one call emits."""
+        assert tuple(spec.key for spec in calc.measures) == measure_keys(10)
+
+    @pytest.mark.parametrize("years", [1, 2, 5, 10])
+    def test_measures_for_resolves_the_horizon_keyed_pair(self, calc, years):
+        validated = Smart2HfInput.model_validate(_params(years=years))
+        assert tuple(spec.key for spec in calc.measures_for(validated)) == measure_keys(
+            years
+        )
+
+    def test_headline_is_the_selected_horizon(self, calc):
+        for years in (1, 4, 10):
+            validated = Smart2HfInput.model_validate(_params(years=years))
+            assert calc.headline(validated) == hf_key(years)
+
+    def test_keys_horizons_units_directions_and_precisions(self, calc):
+        declared = {spec.key: spec for spec in calc.measures_for(
+            Smart2HfInput.model_validate(_params(years=10))
+        )}
+        assert set(declared) == set(measure_keys(10))
+        assert declared[hf_key(10)].horizon == "10y"
+        assert declared[competing_key(10)].horizon == "10y"
+        assert declared[LIFETIME_KEY].horizon == "lifetime"
+        # Appendix A: `hf_free_life_expectancy` is the one non-percent measure,
+        # on the 1 dp grid the deleted `round(..., 1)` used.
+        assert declared[EXPECTANCY_KEY].horizon == "not_time_indexed"
+        assert declared[EXPECTANCY_KEY].unit == "years"
+        assert declared[EXPECTANCY_KEY].direction == "higher_is_better"
+        assert declared[EXPECTANCY_KEY].precision == 1
+        for key in (hf_key(10), LIFETIME_KEY, competing_key(10)):
+            assert declared[key].unit == "percent"
+            assert declared[key].direction == "higher_is_worse"
+            # Appendix A: percent measures are 2 dp unless stated, and the old
+            # code rounded all three percentages to 2 dp, so nothing moves.
+            assert declared[key].precision == 2
+        assert declared[hf_key(10)].outcome == "incident_heart_failure"
+        assert declared[LIFETIME_KEY].outcome == "incident_heart_failure"
+        assert declared[competing_key(10)].outcome == "non_hf_death"
+
+    def test_the_two_hf_measures_publish_no_bands_and_share_one_reason(self, calc):
+        """One shared reason, so the base emits ONE §6.6 warning naming both keys."""
+        specs = {spec.key: spec for spec in self._specs(calc)}
+        unbanded = [key for key, spec in specs.items() if isinstance(spec.bands, NoBandsPublished)]
+        assert unbanded == [hf_key(10), LIFETIME_KEY]
+        assert {specs[key].bands.reason for key in unbanded} == {_NO_BANDS_REASON}
+
+    def test_competing_death_and_life_expectancy_are_not_applicable(self, calc):
+        """Not risk strata, so no standing warning may name them (design §6.1)."""
+        specs = {spec.key: spec for spec in self._specs(calc)}
+        assert specs[competing_key(10)].bands is NOT_APPLICABLE
+        assert specs[EXPECTANCY_KEY].bands is NOT_APPLICABLE
+
+    @staticmethod
+    def _specs(calc, years: int = 10):
+        """The measures a `years=` call declares."""
+        return calc.measures_for(Smart2HfInput.model_validate(_params(years=years)))
+
+    def test_no_measure_declares_actions(self, calc):
+        """Design §7: no source node attaches an action to a SMART2-HF threshold.
+
+        The paper's decision curve shows net benefit of individualised treatment
+        at decision thresholds of 15-30%, which is not a recommendation, so no
+        `Action` may be written for it.
+        """
+        for spec in self._specs(calc):
+            assert spec.actions is None
+
+    def test_no_measure_declares_a_null_reason(self, calc):
+        """Every measure is a number on every accepted call (design §5.4).
+
+        The `age + years <= 90` guard keeps the selected horizon inside Table S7
+        and the lifetime run ends at age 90, so SMART2-HF has no model gap to
+        state a reason for.
+        """
+        for spec in _measures_for_years(10):
+            assert spec.null_reason is None
+
 
 # ── Horizons, monotonicity, region ordering ──────────────────────────────────
 
@@ -602,18 +776,27 @@ class TestHorizonsAndMonotonicity:
     )
     def test_expected_values(self, calc, overrides, years, expected_hf, expected_non_hf_death):
         result = calc.calculate(_params(**overrides, years=years))
-        assert result.score == pytest.approx(expected_hf, abs=0.01)
-        assert result.competing_non_hf_death_pct == pytest.approx(expected_non_hf_death, abs=0.01)
+        assert get_measure(result, hf_key(years)).value == pytest.approx(
+            expected_hf, abs=0.01
+        )
+        assert get_measure(result, competing_key(years)).value == pytest.approx(
+            expected_non_hf_death, abs=0.01
+        )
 
     def test_risk_is_non_decreasing_in_horizon(self, calc):
         overrides = dict(sex="male", age=55, region="europe_moderate", atrial_fibrillation=True)
-        scores = [calc.calculate(_params(**overrides, years=y)).score for y in (1, 3, 5, 10)]
+        scores = [
+            get_measure(calc.calculate(_params(**overrides, years=y)), hf_key(y)).value
+            for y in (1, 3, 5, 10)
+        ]
         assert scores == sorted(scores)
         assert scores[0] < scores[-1]
 
     def test_lifetime_risk_is_at_least_the_horizon_risk(self, calc):
         result = calc.calculate(_params(sex="male", age=45, region="europe_moderate"))
-        assert result.lifetime_risk_pct >= result.score
+        assert get_measure(result, LIFETIME_KEY).value >= get_measure(
+            result, hf_key(10)
+        ).value
 
     @pytest.mark.parametrize(
         "overrides",
@@ -631,14 +814,22 @@ class TestHorizonsAndMonotonicity:
         ],
     )
     def test_risk_rises_with_each_adverse_predictor(self, calc, overrides):
-        low = calc.calculate(_params(age=60, region="europe_moderate")).score
-        high = calc.calculate(_params(age=60, region="europe_moderate", **overrides)).score
+        low = get_measure(
+            calc.calculate(_params(age=60, region="europe_moderate")), hf_key(10)
+        ).value
+        high = get_measure(
+            calc.calculate(_params(age=60, region="europe_moderate", **overrides)),
+            hf_key(10),
+        ).value
         assert high > low
 
     def test_egfr_is_u_shaped_with_a_minimum_near_87(self, calc):
         """HF eGFR terms: -0.02571108205*(eGFR-80) + 0.00014837565*(eGFR^2-80^2)."""
         risks = {
-            e: calc.calculate(_params(age=60, region="europe_moderate", egfr=e)).score
+            e: get_measure(
+                calc.calculate(_params(age=60, region="europe_moderate", egfr=e)),
+                hf_key(10),
+            ).value
             for e in (15, 45, 70, 86, 87, 100, 130, 150)
         }
         assert risks[15] > risks[70] > risks[86]
@@ -648,7 +839,10 @@ class TestHorizonsAndMonotonicity:
     def test_sbp_is_monotonic_over_the_input_range(self, calc):
         # The SBP turning point is at ~78 mmHg, below the 90-200 domain.
         risks = [
-            calc.calculate(_params(age=60, region="europe_moderate", systolic_bp=s)).score
+            get_measure(
+                calc.calculate(_params(age=60, region="europe_moderate", systolic_bp=s)),
+                hf_key(10),
+            ).value
             for s in (90, 110, 130, 150, 170, 190)
         ]
         assert risks == sorted(risks)
@@ -657,19 +851,27 @@ class TestHorizonsAndMonotonicity:
         params = _params(age=65, region="europe_moderate")
         man = calc.calculate({**params, "sex": "male"})
         woman = calc.calculate({**params, "sex": "female"})
-        assert man.competing_non_hf_death_pct > woman.competing_non_hf_death_pct
+        assert get_measure(man, competing_key(10)).value > get_measure(
+            woman, competing_key(10)
+        ).value
 
     def test_regional_ordering_for_men_is_monotonic(self, calc):
         params = _params(sex="male", age=65, region="europe_low", diabetes=True,
                          systolic_bp=140, bmi=27, hscrp=2.1, egfr=72, non_hdl_c=3.8,
                          years_since_ascvd=5)
-        low = calc.calculate({**params, "region": "europe_low"}).score
-        moderate = calc.calculate({**params, "region": "europe_moderate"}).score
-        high = calc.calculate({**params, "region": "europe_high"}).score
-        very_high = calc.calculate({**params, "region": "europe_very_high"}).score
-        assert low < moderate < high
-        assert very_high == high
-        assert (low, moderate, high) == (13.76, 17.02, 19.10)
+        risks = {
+            region: get_measure(
+                calc.calculate({**params, "region": region}), hf_key(10)
+            ).value
+            for region in ("europe_low", "europe_moderate", "europe_high", "europe_very_high")
+        }
+        assert risks["europe_low"] < risks["europe_moderate"] < risks["europe_high"]
+        assert risks["europe_very_high"] == risks["europe_high"]
+        assert (
+            risks["europe_low"],
+            risks["europe_moderate"],
+            risks["europe_high"],
+        ) == (13.76, 17.02, 19.10)
 
 
 # ── Clamping and warnings ────────────────────────────────────────────────────
@@ -689,93 +891,189 @@ class TestClampingAndWarnings:
 
     def test_extreme_risk_saturates_across_horizons(self, calc):
         """Event-free survival is exhausted in the first interval at age 80."""
-        scores = [calc.calculate(_params(**EXTREME, years=y)).score for y in (1, 5, 10)]
+        scores = [
+            get_measure(calc.calculate(_params(**EXTREME, years=y)), hf_key(y)).value
+            for y in (1, 5, 10)
+        ]
         assert scores == [76.43, 76.43, 76.43]
 
     def test_clamped_interval_warns(self, calc):
         result = calc.calculate(_params(**EXTREME, years=1))
-        assert any("no event-free survival" in w for w in result.warnings)
+        [warning] = assert_warning(result, "lifetable_interval_clamped")
+        assert "no event-free survival" in warning.message
 
-    def test_imputed_crp_warns(self, calc):
+    def test_imputed_crp_warns_and_records(self, calc):
         params = _params(age=60)
         del params["hscrp"]
         result = calc.calculate(params)
-        assert any("CRP was not supplied" in w for w in result.warnings)
+        [warning] = assert_warning(result, "imputed_input")
+        assert "CRP was not supplied" in warning.message
+        # The same decision is a typed disclosure record as well (design §9.1).
+        records = [a for a in result.assumptions if a.kind == "imputed_input"]
+        assert [(a.field, a.value) for a in records] == [("hscrp", CRP_DEFAULT_MG_L)]
 
     def test_supplied_crp_does_not_warn(self, calc):
         result = calc.calculate(_params(age=60, hscrp=12))
-        assert not any("CRP was not supplied" in w for w in result.warnings)
+        assert not any("CRP was not supplied" in w.message for w in result.warnings)
+        assert not [a for a in result.assumptions if a.kind == "imputed_input"]
 
     def test_age_above_eighty_warns(self, calc):
         result = calc.calculate(_params(age=82, years=8))
-        assert any("external validation" in w for w in result.warnings)
+        warnings = assert_warning(result, "extrapolated_predictor")
+        assert any("external validation" in w.message for w in warnings)
 
     def test_low_egfr_warns(self, calc):
         result = calc.calculate(_params(age=60, egfr=25))
-        assert any("kidney failure" in w for w in result.warnings)
+        warnings = assert_warning(result, "extrapolated_predictor")
+        assert any("kidney failure" in w.message for w in warnings)
 
     def test_censored_life_expectancy_warns(self, calc):
         result = calc.calculate(_params(sex="male", age=85, region="europe_moderate", years=5))
-        assert result.hf_free_life_expectancy_years == 90.0
-        assert any("age ceiling" in w for w in result.warnings)
+        assert_value(result, EXPECTANCY_KEY, 90.0)
+        [warning] = assert_warning(result, "median_age_censored")
+        assert "age ceiling" in warning.message
 
     def test_do_not_sum_with_smart2_warning_is_always_present(self, calc):
         result = calc.calculate(_params(age=60))
-        assert any("Do not sum this risk with smart2" in w for w in result.warnings)
+        [warning] = assert_warning(result, "do_not_sum_with_score2_cvd")
+        assert "Do not sum this risk with smart2" in warning.message
 
     def test_event_free_survival_never_goes_negative_and_accounts_for_everything(self, calc):
         for overrides in (dict(age=60), EXTREME, dict(sex="male", age=45, region="europe_low")):
-            result = calc.calculate(_params(**overrides, years=10 if int(overrides.get("age", 45)) <= 80 else 5))
-            assert 0.0 <= result.score <= 100.0
-            assert 0.0 <= result.competing_non_hf_death_pct <= 100.0
+            years = 10 if int(overrides.get("age", 45)) <= 80 else 5
+            result = calc.calculate(_params(**overrides, years=years))
+            assert 0.0 <= get_measure(result, hf_key(years)).value <= 100.0
+            assert 0.0 <= get_measure(result, competing_key(years)).value <= 100.0
 
 
-# ── Result contract ──────────────────────────────────────────────────────────
+# ── Result envelope ──────────────────────────────────────────────────────────
 
-class TestResultContract:
-    """The result stays a CalculatorResult with a small, stable extras set."""
+class TestEnvelopeShape:
+    """The shape every migrated calculator must produce (design §17.2)."""
 
     @pytest.fixture
     def calc(self):
         return Smart2HfCalculator()
 
-    def test_is_a_calculator_result(self, calc):
-        assert isinstance(calc.calculate(_params(age=60)), Smart2HfResult)
+    def test_result_is_a_risk_result(self, calc):
+        result = calc.calculate(_params(age=60))
+        assert isinstance(result, RiskResult)
+        assert result.calculator_id == "smart2_hf"
 
-    def test_dumped_keys_are_exactly_base_plus_declared_extras(self, calc):
-        assert set(calc.calculate(_params(age=60)).model_dump()) == {
-            "score",
-            "score_type",
-            "risk_level",
-            "lifetime_risk_pct",
-            "competing_non_hf_death_pct",
-            "hf_free_life_expectancy_years",
-            "warnings",
+    def test_dumped_keys_are_the_envelope(self, calc):
+        result = calc.calculate(_params(age=60))
+        assert set(result.model_dump().keys()) == {
+            "calculator_id", "guideline", "headline", "scores",
+            "audit", "assumptions", "warnings",
         }
 
-    def test_base_fields_keep_their_meaning(self, calc):
-        result = calc.calculate(_params(age=60))
-        assert isinstance(result.score, float)
-        assert result.score_type == "percentage"
-        # No risk categories are defined by the paper or either guideline.
-        assert result.risk_level == "Not available"
+    def test_audit_is_null(self, calc):
+        """Design §13/§18 decision 12: SMART2-HF has no per-item breakdown.
 
-    def test_score_is_the_selected_horizon_not_a_fixed_one(self, calc):
-        one = calc.calculate(_params(age=60, years=1)).score
-        ten = calc.calculate(_params(age=60, years=10)).score
-        assert one < ten
+        The four extras the old `Smart2HfResult` carried are measures now, so
+        there is nothing left for an audit model to hold.
+        """
+        assert calc.calculate(_params(age=60)).audit is None
 
-    def test_competing_mortality_shares_the_horizon_of_the_score(self, calc):
+    def test_four_measures_on_every_call(self, calc):
+        """Compared as a set: `scores[]` position carries no meaning (design §5.1)."""
+        for years in (1, 2, 7, 10):
+            keys = [measure.key for measure in calc.calculate(_params(years=years)).scores]
+            assert len(keys) == len(set(keys)) == 4
+            assert set(keys) == set(measure_keys(years))
+
+    def test_years_selector_moves_the_headline_and_two_key_names_only(self, calc):
+        two = calc.calculate(_params(age=60, years=2))
+        five = calc.calculate(_params(age=60, years=5))
+        assert_headline(two, hf_key(2))
+        assert_headline(five, hf_key(5))
+        # The fixed-horizon measures are identical whatever `years` says.
+        assert get_measure(two, LIFETIME_KEY).value == get_measure(
+            five, LIFETIME_KEY
+        ).value
+        assert get_measure(two, EXPECTANCY_KEY).value == get_measure(
+            five, EXPECTANCY_KEY
+        ).value
+        # The competing measure follows the headline's horizon, not its own.
+        assert get_measure(two, competing_key(2)).value is not None
+        assert get_measure(five, competing_key(5)).value is not None
+
+    def test_competing_mortality_shares_the_horizon_of_the_headline(self, calc):
         """5-year competing death (3.93%) is far below the lifetime figure (49.34%)."""
         result = calc.calculate(
             _params(sex="male", age=65, region="europe_low", diabetes=True, systolic_bp=140,
                     bmi=27, hscrp=2.1, egfr=72, non_hdl_c=3.8, years_since_ascvd=5, years=5)
         )
-        assert result.competing_non_hf_death_pct == pytest.approx(3.93, abs=0.01)
-        assert result.score == pytest.approx(5.33, abs=0.01)
-        assert result.competing_non_hf_death_pct < result.lifetime_risk_pct
+        assert get_measure(result, competing_key(5)).value == pytest.approx(3.93, abs=0.01)
+        assert get_measure(result, hf_key(5)).value == pytest.approx(5.33, abs=0.01)
+        assert get_measure(result, competing_key(5)).value < get_measure(
+            result, LIFETIME_KEY
+        ).value
+
+    def test_no_measure_is_ever_banded(self, calc):
+        for years in (1, 10):
+            result = calc.calculate(_params(age=60, years=years))
+            for key in measure_keys(years):
+                assert_no_band(result, key)
+
+    def test_one_standing_warning_names_both_hf_measures_only(self, calc):
+        """design §6.6: one warning per distinct reason, naming every key that shares it."""
+        result = calc.calculate(_params(age=60, years=2))
+        warnings = assert_warning(result, "no_published_risk_categories")
+        assert len(warnings) == 1
+        message = warnings[0].message
+        assert _NO_BANDS_REASON in message
+        assert hf_key(2) in message
+        assert LIFETIME_KEY in message
+        assert "Do not assign a risk category" in message
+        # NOT_APPLICABLE measures are named nowhere (design §17.2(12)).
+        assert competing_key(2) not in message
+        assert EXPECTANCY_KEY not in message
+
+    def test_the_hf_measures_use_the_no_categories_template(self, calc):
+        """design §8.2: label, value in the measure's own unit, then the fixed clause."""
+        result = calc.calculate(PUBLISHED_PATIENT)
+        assert get_measure(result, hf_key(10)).interpretation == (
+            "10-year risk of incident heart failure: 17.0%. No published risk "
+            "categories — do not categorise."
+        )
+        assert get_measure(result, LIFETIME_KEY).interpretation == (
+            "Lifetime risk of incident heart failure, to age 90: 69.59%. No "
+            "published risk categories — do not categorise."
+        )
+
+    def test_not_applicable_measures_carry_no_interpretation(self, calc):
+        """design §8.1: a sentence for a competing risk or a life expectancy would
+        restate the label and the value."""
+        result = calc.calculate(PUBLISHED_PATIENT)
+        assert get_measure(result, competing_key(10)).interpretation is None
+        assert get_measure(result, EXPECTANCY_KEY).interpretation is None
+
+    def test_values_are_reported_on_the_declared_grid(self, calc):
+        """The base rounds to 2 dp / 1 dp, which is what the deleted `round()`s did."""
+        result = calc.calculate(PUBLISHED_PATIENT)
+        assert_value(result, hf_key(10), 17.0)
+        assert_value(result, LIFETIME_KEY, 69.59)
+        assert_value(result, competing_key(10), 5.2)
+        assert_value(result, EXPECTANCY_KEY, 76.4)
+
+    def test_defaulted_years_is_disclosed(self, calc):
+        """Design §9.3: `years` defaults to 10, moving the headline pointer."""
+        defaulted = calc.calculate(_params(age=60))
+        records = [a for a in defaulted.assumptions if a.kind == "defaulted_selector"]
+        assert [(a.field, a.value) for a in records] == [("years", 10)]
+        assert "headline" in records[0].reason
+
+        supplied = calc.calculate(_params(age=60, years=10))
+        assert not [a for a in supplied.assumptions if a.kind == "defaulted_selector"]
 
     def test_result_is_frozen(self, calc):
         result = calc.calculate(_params(age=60))
         with pytest.raises(Exception):
-            result.score = 1.0
+            result.headline = hf_key(1)
+
+    def test_no_sentinel_band_string_survives(self, calc):
+        """The old `_get_risk_level` returned "Not available" for every input."""
+        dumped = calc.calculate(_params(age=60)).model_dump_json()
+        for sentinel in ("Not available", "Not applicable"):
+            assert sentinel not in dumped

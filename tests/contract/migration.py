@@ -28,6 +28,7 @@ MIGRATED_IDS: list[str] = [
     "prevent_cvd_base10y",
     "life_hf",
     "score2_hf",
+    "smart2_hf",
 ]
 
 SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
@@ -275,6 +276,71 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "region": "western_europe", "years": 2,
             "proposed_raas_therapy": "arni",
             "proposed_add_on_therapies": ["mra", "sglt2_inhibitor"],
+        },
+    ],
+    "smart2_hf": [
+        # The published worked example the Supplementary Methods print a whole
+        # lifetable for, the input
+        # `tests/test_smart2_hf.py::TestPublishedLifetable::test_calculator_end_to_end_for_the_published_patient`
+        # pins to 17.0 / 69.59 / 5.2 / 76.4 at the default 10-year horizon. It
+        # exercises the `defaulted_selector` record for `years`, the two
+        # `NoBandsPublished` keys sharing one reason (one §6.6 warning naming
+        # both), and the two `NOT_APPLICABLE` keys named nowhere.
+        {
+            "age": 60, "sex": "female", "years_since_ascvd": 2, "cad": True,
+            "cevd": False, "pad": False, "aaa": False,
+            "atrial_fibrillation": True, "diabetes": False,
+            "current_smoking": False, "systolic_bp": 150, "bmi": 30,
+            "hscrp": 5, "egfr": 70, "non_hdl_c": 2.0, "region": "europe_low",
+        },
+        # The same patient at `years=1`, pinned to 1.05 by the same test: a
+        # supplied selector (no `defaulted_selector` record) and the other shape
+        # of the horizon-keyed pair, `hf_risk_1y` + `competing_non_hf_death_1y`.
+        {
+            "age": 60, "sex": "female", "years_since_ascvd": 2, "cad": True,
+            "cevd": False, "pad": False, "aaa": False,
+            "atrial_fibrillation": True, "diabetes": False,
+            "current_smoking": False, "systolic_bp": 150, "bmi": 30,
+            "hscrp": 5, "egfr": 70, "non_hdl_c": 2.0, "region": "europe_low",
+            "years": 1,
+        },
+        # The `EXTREME` profile `test_extreme_risk_saturates_across_horizons`
+        # pins to 76.43 at every horizon, so the contract suite sees the
+        # `lifetable_interval_clamped` warning and a saturated additive
+        # event-free survival.
+        {
+            "age": 80, "sex": "female", "years_since_ascvd": 15, "cad": True,
+            "cevd": True, "pad": True, "aaa": True,
+            "atrial_fibrillation": True, "diabetes": True,
+            "current_smoking": True, "systolic_bp": 180, "bmi": 35,
+            "hscrp": 20, "egfr": 45, "non_hdl_c": 5, "region": "europe_high",
+            "years": 1,
+        },
+        # `test_censored_life_expectancy_warns`'s patient: the median
+        # event-free age never crosses 50% inside Table S7, so
+        # `hf_free_life_expectancy` is the ceiling 90.0 with a
+        # `median_age_censored` warning, next to the `extrapolated_predictor`
+        # warning for age above 80. `smart2_hf` cannot produce a null measure
+        # value — the `age + years <= 90` guard keeps the selected horizon
+        # inside Table S7 and the lifetime run always ends at 90 — so no
+        # null-triggering sample is required.
+        {
+            "age": 85, "sex": "male", "years_since_ascvd": 1, "cad": True,
+            "cevd": False, "pad": False, "aaa": False,
+            "atrial_fibrillation": False, "diabetes": False,
+            "current_smoking": False, "systolic_bp": 120, "bmi": 25,
+            "hscrp": 2, "egfr": 80, "non_hdl_c": 2.5,
+            "region": "europe_moderate", "years": 5,
+        },
+        # The published patient with `hscrp` omitted, the case
+        # `test_imputed_crp_warns_and_records` pins: the CRP default is both an
+        # `imputed_input` Assumption and a coded warning.
+        {
+            "age": 60, "sex": "female", "years_since_ascvd": 2, "cad": True,
+            "cevd": False, "pad": False, "aaa": False,
+            "atrial_fibrillation": True, "diabetes": False,
+            "current_smoking": False, "systolic_bp": 150, "bmi": 30,
+            "egfr": 70, "non_hdl_c": 2.0, "region": "europe_low",
         },
     ],
 }

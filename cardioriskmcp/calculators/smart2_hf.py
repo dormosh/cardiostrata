@@ -92,10 +92,15 @@ from pydantic import BeforeValidator, Field, model_validator
 from cardioriskmcp.core.base import (
     BaseCalculator,
     CalculatorInput,
-    CalculatorResult,
-    ScoreType,
+    Computation,
     normalize_sex,
 )
+from cardioriskmcp.core.declaration import (
+    NOT_APPLICABLE,
+    MeasureSpec,
+    NoBandsPublished,
+)
+from cardioriskmcp.core.envelope import Assumption, Guideline, Warning
 
 
 # ── Model constants ──────────────────────────────────────────────────────────
@@ -451,9 +456,108 @@ class Smart2HfInput(CalculatorInput):
                 f"Age {int(self.age)} with a {self.years}-year horizon exceeds "
                 f"the model's age ceiling of {MAX_AGE} years. Use a horizon of "
                 f"at most {MAX_AGE - int(self.age)} years, or read "
-                "lifetime_risk_pct from the result for the risk up to age 90."
+                "hf_risk_lifetime from the result for the risk up to age 90."
             )
         return self
+
+
+# ── Measure declarations (design §6.1, plan Appendix A) ──────────────────────
+
+# The reason the base writes into the design §6.6 standing warning. Both HF risk
+# measures share it, so the base emits ONE warning naming both keys rather than
+# two saying the same thing. The wording is the prose this module has always
+# carried in `_get_risk_level` and in docs/calculators.md: "No risk categories
+# exist. Neither the paper nor either guideline defines cut-offs."
+_NO_BANDS_REASON = (
+    "neither the SMART2-HF publication nor the 2026 ESC HF / CKD guidelines "
+    "define cut-offs"
+)
+
+
+def _hf_risk_measure(years: int) -> MeasureSpec:
+    """The incident-HF risk at the SELECTED horizon, which the headline points at.
+
+    The key and the horizon name the call's `years`, which is why this cannot be
+    one static declaration: a `_2y` measure is wrong for a `years=5` call
+    (`measures_for`, design §10.2).
+    """
+    return MeasureSpec(
+        key=f"hf_risk_{years}y",
+        label=f"{years}-year risk of incident heart failure",
+        unit="percent",
+        direction="higher_is_worse",
+        horizon=f"{years}y",
+        outcome="incident_heart_failure",
+        precision=2,
+        bands=NoBandsPublished(_NO_BANDS_REASON),
+    )
+
+
+# The risk to age 90, the end of Table S7. `horizon="lifetime"` because it is not
+# a fixed number of years: it is whatever intervals remain above the patient's
+# age (design §5.3).
+HF_RISK_LIFETIME = MeasureSpec(
+    key="hf_risk_lifetime",
+    label="Lifetime risk of incident heart failure, to age 90",
+    unit="percent",
+    direction="higher_is_worse",
+    horizon="lifetime",
+    outcome="incident_heart_failure",
+    precision=2,
+    bands=NoBandsPublished(_NO_BANDS_REASON),
+)
+
+
+def _competing_death_measure(years: int) -> MeasureSpec:
+    """The competing non-HF death risk over the SAME horizon as the headline.
+
+    `NOT_APPLICABLE`, not `NoBandsPublished`: this is the other arm of the
+    competing-risk decomposition, not a risk stratum a category could be assigned
+    to, so it must not drag the "do not assign a risk category" warning along
+    with it (design §6.1, and the `geneva` prevalence precedent).
+    """
+    return MeasureSpec(
+        key=f"competing_non_hf_death_{years}y",
+        label=f"Competing non-HF death risk over {years} years",
+        unit="percent",
+        direction="higher_is_worse",
+        horizon=f"{years}y",
+        outcome="non_hf_death",
+        precision=2,
+        bands=NOT_APPLICABLE,
+    )
+
+
+# Not a percentage at all: an age. `higher_is_better` because a later median
+# event-free age is a better outcome, which is exactly why `direction` lives on
+# the measure rather than on the result (design §5.5).
+HF_FREE_LIFE_EXPECTANCY = MeasureSpec(
+    key="hf_free_life_expectancy",
+    label=(
+        "Age at which predicted heart failure-free survival falls below 50%"
+    ),
+    unit="years",
+    direction="higher_is_better",
+    horizon="not_time_indexed",
+    outcome="incident_heart_failure",
+    precision=1,
+    bands=NOT_APPLICABLE,
+)
+
+
+def _measures_for_years(years: int) -> tuple[MeasureSpec, ...]:
+    """The four measures one call emits, two of them named for `years`."""
+    return (
+        _hf_risk_measure(years),
+        HF_RISK_LIFETIME,
+        _competing_death_measure(years),
+        HF_FREE_LIFE_EXPECTANCY,
+    )
+
+
+def _headline_for(p: Smart2HfInput) -> str:
+    """The measure the `years` selector points at; the other three stay put."""
+    return f"hf_risk_{p.years}y"
 
 
 # ── Linear predictors ────────────────────────────────────────────────────────
@@ -664,31 +768,6 @@ def _run_lifetable(
     )
 
 
-# ── Result model ─────────────────────────────────────────────────────────────
-
-class Smart2HfResult(CalculatorResult):
-    """Result of the SMART2-HF incident heart failure risk calculation.
-
-    Extends the shared CalculatorResult with the quantities a single `years`
-    selection cannot express: the lifetime risk (the `years` field stops at
-    10), and HF-free life expectancy (not a percentage at all), plus the
-    competing outcome the lifetable exists to adjust for.
-    """
-
-    """Lifetime risk of incident HF up to age 90, in percent."""
-    lifetime_risk_pct: float
-    """Risk of competing non-HF death over the SAME horizon as `score`, in percent."""
-    competing_non_hf_death_pct: float
-    """Age at which predicted HF-free survival falls below 50%, to 1 decimal place.
-
-    Equal to 90.0 when the median is beyond the model's age ceiling.
-    """
-    hf_free_life_expectancy_years: float
-    """Non-blocking notes: imputed hsCRP, age beyond the validated range,
-    clamped interval survival, do-not-sum-with-smart2."""
-    warnings: list[str] = []
-
-
 # ── Calculator ───────────────────────────────────────────────────────────────
 
 class Smart2HfCalculator(BaseCalculator[Smart2HfInput]):
@@ -696,10 +775,40 @@ class Smart2HfCalculator(BaseCalculator[Smart2HfInput]):
 
     Runs two cause-specific linear predictors (incident HF and competing
     non-HF death) and combines them in a 1-year age lifetable, so the reported
-    risk is a competing-risk cumulative incidence. Reports the risk for the
-    requested horizon (default 10 years) as `score`, with lifetime risk,
-    competing non-HF death and HF-free life expectancy as extra fields.
+    risk is a competing-risk cumulative incidence. Each call emits four
+    measures: the incident-HF risk at the selected horizon (default 10 years),
+    which is the headline, the risk to age 90, the competing non-HF death risk
+    over the same horizon as the headline, and HF-free life expectancy. The two
+    HF risk measures declare `NoBandsPublished`, so the base emits the design
+    §6.6 standing warning; the competing-death and life-expectancy measures are
+    `NOT_APPLICABLE` and stay silent.
     """
+
+    # The 2026 ESC HF guideline (ehag100) Sec 4.1.2 names SMART2-HF without
+    # assigning it a recommendation class, and 2026 ESC/ERA CKD Table 4
+    # (tbl_ehag098-T4) lists it among the scores that incorporate eGFR; that
+    # table's footnote is the source of the do-not-sum warning below. There is
+    # no band node to cite, so `bands` stays null and `primary_publication`
+    # carries the model's own source (audit §3: definition node is the PMID).
+    # Task 29 re-runs the design §16 procedure over every calculator.
+    guideline = Guideline(
+        episode="ehag100",
+        recommendation="tbl_ehag098-T4 (no recommendation class assigned)",
+        primary_publication=(
+            "Reitsma TH, Lim CE, Gynnild MN, Kaptoge S, Loo L, Holtrop J, et al; "
+            "UCC-SMART study group & the ESC Cardiovascular Risk Collaboration. "
+            "Prediction of incident heart failure in established atherosclerotic "
+            "cardiovascular disease: the SMART2-HF model. Eur Heart J "
+            "2026;47(34):4743-4757. doi:10.1093/eurheartj/ehag153. "
+            "PMID 41810961, PMC13549727."
+        ),
+    )
+    # What a DEFAULT call (years=10) declares; the per-call set is resolved by
+    # `measures_for`, because two of the four keys name the selected horizon.
+    measures = _measures_for_years(10)
+    # `staticmethod` because a function stored on the class is a descriptor: the
+    # base's `self.headline(validated)` would bind `self` and pass it first.
+    headline = staticmethod(_headline_for)
 
     @property
     def name(self) -> str:
@@ -725,81 +834,169 @@ class Smart2HfCalculator(BaseCalculator[Smart2HfInput]):
         )
 
     @property
-    def score_unit(self) -> ScoreType:
+    def score_unit(self) -> Literal["points", "percentage"]:
         return "percentage"
 
     def get_input_model(self) -> type[Smart2HfInput]:
         return Smart2HfInput
 
-    def _calculate_from_validated(self, validated_input: Smart2HfInput) -> Smart2HfResult:
-        """Compute the SMART2-HF risk from validated input."""
-        p = validated_input
+    def measures_for(self, validated: Smart2HfInput) -> tuple[MeasureSpec, ...]:
+        """The four measures this call emits, two of them named for `years`.
+
+        `hf_risk_<years>` and `competing_non_hf_death_<years>` carry the selected
+        horizon in their key, so that pair cannot be declared once on the class
+        (design §10.2). The `years` selector moves the headline pointer and
+        renames those two keys; nothing is hidden by its default, because the
+        lifetime risk is emitted whatever `years` says (design §5.2).
+        """
+        return _measures_for_years(validated.years)
+
+    def _compute(self, p: Smart2HfInput) -> Computation:
+        """Compute the SMART2-HF lifetables from validated input.
+
+        The arithmetic is untouched by the migration: the same two linear
+        predictors, the same `exp()` of each, the same 1-year lifetable run
+        twice (once for the selected horizon, once to age 90), and the same
+        `* 100`. Only the three `round(..., 2)` calls and the one
+        `round(..., 1)` leave, to become the measures' declared 2 dp / 1 dp
+        precisions (design §10.1).
+        """
         lp_hf, lp_non_hf_death = _linear_predictors(p)
         start_age = int(p.age)
 
         horizon = _run_lifetable(start_age, math.exp(lp_hf), math.exp(lp_non_hf_death), p.years)
         lifetime = _run_lifetable(start_age, math.exp(lp_hf), math.exp(lp_non_hf_death), None)
 
-        warnings = self._build_warnings(p, horizon, lifetime)
-
-        return Smart2HfResult(
-            score=round(horizon.hf_risk * 100, 2),
-            score_type=self.score_unit,
-            risk_level=self._get_risk_level(horizon.hf_risk * 100, validated_input=p),
-            lifetime_risk_pct=round(lifetime.hf_risk * 100, 2),
-            competing_non_hf_death_pct=round(horizon.non_hf_death_risk * 100, 2),
-            hf_free_life_expectancy_years=round(lifetime.hf_free_life_expectancy, 1),
-            warnings=warnings,
+        return Computation(
+            values={
+                f"hf_risk_{p.years}y": horizon.hf_risk * 100,
+                "hf_risk_lifetime": lifetime.hf_risk * 100,
+                f"competing_non_hf_death_{p.years}y": horizon.non_hf_death_risk * 100,
+                "hf_free_life_expectancy": lifetime.hf_free_life_expectancy,
+            },
+            assumptions=self._input_assumptions(p),
+            warnings=self._build_warnings(p, horizon, lifetime),
         )
+
+    @staticmethod
+    def _input_assumptions(p: Smart2HfInput) -> list[Assumption]:
+        """Disclose what the calculator decided on the caller's behalf (§9.1, §9.3).
+
+        The input model has two defaults and they are different kinds of
+        decision. `years` is a selector: it moves the headline pointer and names
+        the horizon of two measure keys, but hides no number, so it is a
+        `defaulted_selector` record and never a warning. `hscrp` is a predictor
+        the patient may simply not have, and the model's centring value is put in
+        its place, which is an imputation.
+        """
+        assumptions: list[Assumption] = []
+
+        if "years" not in p.model_fields_set:
+            assumptions.append(
+                Assumption(
+                    kind="defaulted_selector",
+                    field="years",
+                    value=p.years,
+                    reason=(
+                        "'years' was not supplied, so the headline and the two "
+                        "measure keys that name the selected horizon use the "
+                        "default 10-year horizon; the lifetime risk is reported "
+                        "regardless."
+                    ),
+                )
+            )
+        if "hscrp" not in p.model_fields_set:
+            assumptions.append(
+                Assumption(
+                    kind="imputed_input",
+                    field="hscrp",
+                    value=CRP_DEFAULT_MG_L,
+                    reason=(
+                        "'hscrp' was not supplied, so the model's own centring "
+                        f"value of {CRP_DEFAULT_MG_L:g} mg/L was used and the CRP "
+                        "term contributes exactly zero."
+                    ),
+                )
+            )
+        return assumptions
 
     def _build_warnings(
         self, p: Smart2HfInput, horizon: _Lifetable, lifetime: _Lifetable
-    ) -> list[str]:
-        """Non-blocking notes about the prediction (never exceptions)."""
-        warnings: list[str] = []
+    ) -> list[Warning]:
+        """Non-blocking notes about the prediction (never exceptions).
+
+        The prose is the same as before the migration; only the container
+        changes, from a bare string to a registered code plus that message, so
+        the contract suite can assert a disclosure by code instead of matching
+        text (design §9.2). The `no_published_risk_categories` warning is absent
+        here on purpose: the base emits it from the two `NoBandsPublished`
+        declarations. The paper's 15-30% decision-curve thresholds are not
+        attached to any clinical action, so design §7 leaves `actions` null on
+        every measure here.
+        """
+        warnings: list[Warning] = []
 
         if "hscrp" not in p.model_fields_set:
             warnings.append(
-                "CRP was not supplied and was set to 2.0 mg/L, the model's "
-                "centring value (derivation-cohort median 1.8-2.1 mg/L)."
+                Warning(
+                    code="imputed_input",
+                    message=(
+                        "CRP was not supplied and was set to 2.0 mg/L, the model's "
+                        "centring value (derivation-cohort median 1.8-2.1 mg/L)."
+                    ),
+                )
             )
         if int(p.age) > 80:
             warnings.append(
-                "Age above 80: external validation of 10-year predicted risk "
-                "covered patients up to age 80."
+                Warning(
+                    code="extrapolated_predictor",
+                    message=(
+                        "Age above 80: external validation of 10-year predicted risk "
+                        "covered patients up to age 80."
+                    ),
+                )
             )
         if p.egfr < 30:
             warnings.append(
-                "eGFR below 30 mL/min/1.73 m2: the 2026 ESC/ERA CKD guideline "
-                "notes these scores are not for use in patients with kidney "
-                "failure (eGFR <15 is rejected outright)."
+                Warning(
+                    code="extrapolated_predictor",
+                    message=(
+                        "eGFR below 30 mL/min/1.73 m2: the 2026 ESC/ERA CKD guideline "
+                        "notes these scores are not for use in patients with kidney "
+                        "failure (eGFR <15 is rejected outright)."
+                    ),
+                )
             )
         if horizon.clamped_intervals or lifetime.clamped_intervals:
             warnings.append(
-                "Predicted risk is very high: at least one 1-year interval had "
-                "no event-free survival left, so longer horizons return the "
-                "same value."
+                Warning(
+                    code="lifetable_interval_clamped",
+                    message=(
+                        "Predicted risk is very high: at least one 1-year interval had "
+                        "no event-free survival left, so longer horizons return the "
+                        "same value."
+                    ),
+                )
             )
         if lifetime.life_expectancy_censored:
             warnings.append(
-                "HF-free survival stays above 50% to age 90, so HF-free life "
-                "expectancy is reported as the model's age ceiling (90.0) "
-                "rather than a median."
+                Warning(
+                    code="median_age_censored",
+                    message=(
+                        "HF-free survival stays above 50% to age 90, so HF-free life "
+                        "expectancy is reported as the model's age ceiling (90.0) "
+                        "rather than a median."
+                    ),
+                )
             )
         warnings.append(
-            "Do not sum this risk with smart2: the 2026 ESC/ERA CKD guideline "
-            "warns that combined estimates from separate equations could be "
-            "inflated."
+            Warning(
+                code="do_not_sum_with_score2_cvd",
+                message=(
+                    "Do not sum this risk with smart2: the 2026 ESC/ERA CKD guideline "
+                    "warns that combined estimates from separate equations could be "
+                    "inflated."
+                ),
+            )
         )
         return warnings
-
-    def _get_risk_level(
-        self, score: float, *, validated_input: Smart2HfInput | None = None
-    ) -> str:
-        """No risk categories are defined for SMART2-HF.
-
-        Neither the publication nor the 2026 ESC HF / CKD guidelines define
-        cut-offs. The paper's decision curve analysis only shows net benefit
-        of individualised treatment at decision thresholds of 15-30%.
-        """
-        return "Not available"
