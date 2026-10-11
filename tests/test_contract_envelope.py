@@ -1,25 +1,26 @@
 """The cross-calculator contract suite (design §17.2, §17.3).
 
-Parametrized over `tests/contract/migration.py:MIGRATED_IDS`, so it covers exactly
-the calculators that have been rewritten to the envelope contract while the rest of
-the suite is red. With an empty `MIGRATED_IDS` the file collects and passes
-trivially; each migration task grows its coverage by appending one id and its
-sample inputs.
+Parametrized over the real registry: the ids come from
+`CalculatorRegistry.describe_all()`, so the suite covers every calculator the server
+can reach and there is no list in this file to keep in step. A calculator added to
+`cardioriskmcp/calculators/` joins the suite automatically, and
+`test_harness_covers_every_registered_calculator` fails if its sample inputs are
+missing, because a harness that quietly covers 33 of 34 ids is coverage that asserts
+nothing.
 
 The 14 invariants of design §17.2 are pinned below, one test each. Invariant 13 is
 the partial exception: the §9.3 catalogue rows are per-calculator, so the triggering
 input lives in that calculator's own test file, and what the harness can assert for
-every migrated calculator is that each disclosure record is non-empty and drawn from
-a closed vocabulary.
+every registered calculator is that each disclosure record is non-empty and drawn
+from a closed vocabulary.
 
 Design §17.3's boundary tests are generated from the declarations: every
-`BandLadder` a migrated calculator declares is walked rung by rung and probed at
+`BandLadder` a calculator declares is walked rung by rung and probed at
 `at_least` and at the neighbouring points of that measure's own precision grid,
 `10 ** -precision` (design §6.3). The above-floor probe is skipped where the next
 rung's floor is already the next grid point, because no value exists between the two
 floors; a floor that is not on its measure's grid is reported as the declaration
-error it is. That covers all ~60 band edges from the declarations alone, so no
-migration task writes them by hand.
+error it is. That covers every band edge in the corpus from the declarations alone.
 
 The design §12 input-side checks (Task 28) are parametrized over the same ids but
 walk the input JSON schema rather than a result: an input field that states a unit
@@ -27,20 +28,25 @@ in prose must declare it machine-readably, the declaration must be in the closed
 `INPUT_UNITS` vocabulary, it must never sit on a field that is not a quantity, and
 it must agree with the prose it is supposed to mirror.
 
-The harness loads each calculator module by path instead of going through
-`CalculatorRegistry`, which instantiates all 33 calculators and cannot work while the
-unmigrated ones are abstract. That loader lives in
-`tests/contract/migration.py:load_calculator` and is called for every migrated id by
-`tests/conftest.py` before collection starts, so a test module sorting before this
-one can import its own calculator too. Task 30 replaces both with registry discovery.
+The sample inputs live in `tests/contract/samples.py` — data only, imported here and
+by `tests/test_registry.py`. The path-loading device and the `MIGRATED_IDS` guard
+that held them during the migration are gone: importing any calculator submodule now
+runs `calculators/__init__.py` cleanly, so the harness resolves instances from the
+same modules the registry discovers.
 """
 
+import ast
+import inspect
+import io
 import math
 import re
+import tokenize
+from pathlib import Path
 from typing import Any, NamedTuple
 
 import pytest
 
+import cardioriskmcp
 from cardioriskmcp.core.base import BaseCalculator
 from cardioriskmcp.core.declaration import (
     BandLadder,
@@ -51,13 +57,9 @@ from cardioriskmcp.core.declaration import (
 from cardioriskmcp.core.envelope import HORIZON_PATTERN, AssumptionKind, Measure, RiskResult
 from cardioriskmcp.core.input_units import INPUT_UNITS
 from cardioriskmcp.core.resolution import resolve_band
+from cardioriskmcp.core.registry import CalculatorRegistry, discover_calculator_modules
 from cardioriskmcp.core.warning_codes import WARNING_CODES
-from tests.contract.migration import (
-    MIGRATED_IDS,
-    PRELOADED_IDS,
-    SAMPLE_INPUTS,
-    load_calculator,
-)
+from tests.contract.samples import SAMPLE_INPUTS
 
 # The two strings the contract replaces with a null band triple plus a warning
 # (design §6.6); neither may appear anywhere in an emitted result.
@@ -78,8 +80,56 @@ _HORIZON_AMOUNT = re.compile(r"(\d+(?:\.\d+)?)(y|m|d)$")
 _MONTHS_PER_YEAR = 12
 
 
+# ---------------------------------------------------------------------------
+# Discovery: the corpus is the registry's, not a list maintained here.
+#
+# The registry owns discovery and keeps its instances private; its public surface is
+# descriptions, `calculate` and `has_calculator` (ADR-0001). The invariants below
+# read a calculator's declarations — `measures_for`, `guideline`, the input model,
+# the declared ladders — which no description carries, so the harness resolves the
+# instance from the modules the registry itself imports
+# (`core.registry.discover_calculator_modules`) instead of maintaining an import
+# list of its own. `test_harness_covers_every_registered_calculator` pins the three
+# id sets — registry, this scan, and the samples — together, so a module the registry
+# cannot reach fails here rather than silently shrinking the suite.
+# ---------------------------------------------------------------------------
+
+CALCULATOR_IDS: tuple[str, ...] = tuple(
+    description.id for description in CalculatorRegistry().describe_all()
+)
+
+
+def _instances() -> dict[str, BaseCalculator]:
+    """Every concrete calculator the registry's modules declare, keyed by `name`."""
+    found: dict[str, BaseCalculator] = {}
+    for module in discover_calculator_modules():
+        for _, member in inspect.getmembers(module, inspect.isclass):
+            if member.__module__ != module.__name__:
+                continue
+            if member is BaseCalculator or not issubclass(member, BaseCalculator):
+                continue
+            if inspect.isabstract(member):
+                continue
+            calculator = member()
+            found[calculator.name] = calculator
+    return found
+
+
+_INSTANCES: dict[str, BaseCalculator] | None = None
+
+
+def calculator_for(calc_id: str) -> BaseCalculator:
+    """The instance behind one registered id, resolved once per process."""
+    global _INSTANCES
+    if _INSTANCES is None:
+        _INSTANCES = _instances()
+    if calc_id not in _INSTANCES:
+        raise LookupError(f"no calculator instance for registered id '{calc_id}'")
+    return _INSTANCES[calc_id]
+
+
 class Case(NamedTuple):
-    """One migrated calculator, one of its declared sample inputs, and the result."""
+    """One registered calculator, one of its declared sample inputs, and the result."""
 
     calculator: BaseCalculator
     input_data: dict[str, Any]
@@ -98,13 +148,13 @@ class Case(NamedTuple):
 
 
 # `(id, index, sample)` triples, not assembled cases: the result is built inside the
-# fixture so one migrated calculator whose assembly crashes fails its own cases
-# rather than becoming a collection error for the whole file, which would hide every
-# other migrated calculator's contract results and blur the per-calculator gate.
+# fixture so one calculator whose assembly crashes fails its own cases rather than
+# becoming a collection error for the whole file, which would hide every other
+# calculator's contract results.
 _CASE_PARAMS = [
     (calc_id, index, sample)
-    for calc_id in MIGRATED_IDS
-    for index, sample in enumerate(SAMPLE_INPUTS.get(calc_id, []))
+    for calc_id in CALCULATOR_IDS
+    for index, sample in enumerate(SAMPLE_INPUTS[calc_id])
 ]
 
 
@@ -114,7 +164,7 @@ _CASE_PARAMS = [
 )
 def case(request) -> Case:
     calc_id, _, sample = request.param
-    calculator = load_calculator(calc_id)
+    calculator = calculator_for(calc_id)
     validated = calculator.get_input_model().model_validate(sample)
     return Case(calculator, sample, validated, calculator.calculate(sample))
 
@@ -131,28 +181,24 @@ def _resolved_state(spec: MeasureSpec, validated: Any) -> BandLadder | NoBandsPu
 
 
 # ---------------------------------------------------------------------------
-# Harness hygiene: the guard and the samples cannot drift apart
+# Harness hygiene: the registry, the harness's own discovery and the samples cannot
+# drift apart
 # ---------------------------------------------------------------------------
 
-def test_every_migrated_id_declares_at_least_one_sample_input():
-    assert set(MIGRATED_IDS) == set(SAMPLE_INPUTS)
-    for calc_id, samples in SAMPLE_INPUTS.items():
-        assert samples, f"{calc_id} is migrated but has no sample input"
+def test_harness_covers_every_registered_calculator():
+    """Three id sets, one fact: the suite covers the corpus the server exposes.
 
-
-def test_conftest_preloads_every_migrated_id():
-    """The path-loading device must run at conftest time, not merely at harness time.
-
-    `PRELOADED_IDS` is filled only by `preload_migrated()`, which `tests/conftest.py`
-    calls before collection. A migrated calculator whose test file sorts before this
-    one (`test_cha2ds2_va.py`, `test_cha2ds2_vasc.py`) imports its module during
-    collection, and without that preload the import runs `calculators/__init__.py`,
-    hits the first unmigrated sibling and leaves the file a collection error — so the
-    migration gate's error count stops tracking the work. Asserting the preload set
-    rather than `sys.modules` keeps the check about the ordering, which is the part
-    that can rot silently.
+    The registry's ids, the instances this harness resolves from the same modules,
+    and the keys of `tests/contract/samples.py` must be equal. Without the second
+    and third comparisons a new calculator would join `CALCULATOR_IDS` and be
+    parametrized over an empty sample list, which is coverage that asserts nothing —
+    the failure mode the migration guard's `MIGRATED_IDS` list used to make visible.
     """
-    assert set(MIGRATED_IDS) == PRELOADED_IDS
+    registry_ids = set(CALCULATOR_IDS)
+    assert set(_instances()) == registry_ids
+    assert set(SAMPLE_INPUTS) == registry_ids
+    for calc_id, samples in SAMPLE_INPUTS.items():
+        assert samples, f"{calc_id} is registered but has no sample input"
 
 
 # ---------------------------------------------------------------------------
@@ -323,6 +369,77 @@ def test_10_no_sentinel_band_strings(case: Case):
 
 
 # ---------------------------------------------------------------------------
+# Task 30 step 3, as amended: the residue gate is code-scoped.
+#
+# design §17.2(10) asks that the deleted three-field surface — `risk_level`,
+# `score_type`, `score_unit` and the `"Not available"` / `"Not applicable"`
+# sentinels — be gone from the package. It is gone from live code, and this test is
+# what keeps it gone: every module is parsed, its comments and docstrings blanked,
+# and the remaining lines searched.
+#
+# The gate deliberately does NOT cover comments and docstrings. The calculator
+# modules name the deleted `_get_risk_level` and `_risk_level_from_mean` on purpose:
+# those sentences are the evidence for the band-delta sweeps (design §6.3.1), for
+# which ladder floors were reproduced unchanged and which were restated on the grid,
+# and for where each §6.6 reason string came from. Rewording ~60 of them so a grep
+# reads zero would delete the reasoning a future reviewer needs, so the check asks
+# the prose for tense instead: a mention of a dead symbol must read as history and
+# must name the mechanism that replaced it. Widen this test back to comments only
+# with a ruling that accepts losing that narrative.
+# ---------------------------------------------------------------------------
+
+_DELETED_SURFACE = re.compile(r"risk_level|score_type|score_unit|Not available|Not applicable")
+
+
+def _live_code(source: str) -> str:
+    """The source with every comment and every docstring blanked out.
+
+    String literals that are not docstrings survive the blanking: a calculator that
+    still built a message containing `risk_level` would be live residue, and that is
+    the case the gate exists for.
+    """
+    lines = source.splitlines()
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(
+            node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+        ):
+            continue
+        statement = node.body[0] if node.body else None
+        if not (
+            isinstance(statement, ast.Expr)
+            and isinstance(statement.value, ast.Constant)
+            and isinstance(statement.value.value, str)
+        ):
+            continue
+        for row in range(statement.lineno, statement.end_lineno + 1):
+            start = statement.col_offset if row == statement.lineno else 0
+            end = (
+                statement.end_col_offset if row == statement.end_lineno else len(lines[row - 1])
+            )
+            lines[row - 1] = (
+                f"{lines[row - 1][:start]}{' ' * (end - start)}{lines[row - 1][end:]}"
+            )
+    for token in tokenize.generate_tokens(io.StringIO(source).readline):
+        if token.type == tokenize.COMMENT:
+            row = token.start[0]
+            lines[row - 1] = lines[row - 1][: token.start[1]]
+    return "\n".join(lines)
+
+
+def test_no_live_code_in_the_package_names_the_deleted_result_surface():
+    package_dir = Path(cardioriskmcp.__file__).parent
+    offenders: list[str] = []
+    for path in sorted(package_dir.rglob("*.py")):
+        for number, line in enumerate(_live_code(path.read_text(encoding="utf-8")).splitlines(), 1):
+            match = _DELETED_SURFACE.search(line)
+            if match:
+                offenders.append(f"{path.relative_to(package_dir)}:{number}: '{match.group()}'")
+    assert not offenders, (
+        "the deleted result surface is still named in live code: " + "; ".join(offenders)
+    )
+
+
+# ---------------------------------------------------------------------------
 # Invariants 11 and 13: the disclosure vocabularies are closed
 # ---------------------------------------------------------------------------
 
@@ -335,7 +452,7 @@ def test_11_every_warning_code_is_registered(case: Case):
 def test_13_every_assumption_is_well_formed_and_from_the_closed_vocabulary(case: Case):
     """The §9.3 rows themselves are triggered in each calculator's own test file.
 
-    What the harness can assert for every migrated calculator is that a disclosure
+    What the harness can assert for every registered calculator is that a disclosure
     record is never empty and never invents a kind.
     """
     for assumption in case.result.assumptions:
@@ -428,9 +545,9 @@ def test_14_scores_cover_the_measures_this_call_emits(case: Case):
 # looked" are indistinguishable in the payload.
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("calc_id", MIGRATED_IDS)
+@pytest.mark.parametrize("calc_id", CALCULATOR_IDS)
 def test_guideline_names_at_least_one_source(calc_id: str):
-    guideline = load_calculator(calc_id).guideline
+    guideline = calculator_for(calc_id).guideline
     named = [
         field
         for field, value in (
@@ -448,7 +565,7 @@ def test_guideline_names_at_least_one_source(calc_id: str):
     )
 
 
-@pytest.mark.parametrize("calc_id", MIGRATED_IDS)
+@pytest.mark.parametrize("calc_id", CALCULATOR_IDS)
 def test_a_calculator_without_an_esc_anchor_says_so(calc_id: str):
     """The §16 step 4 escape hatch must be announced, not merely present.
 
@@ -457,7 +574,7 @@ def test_a_calculator_without_an_esc_anchor_says_so(calc_id: str):
     warning code's meaning depend on the other fields rather than on the missing
     anchor.
     """
-    calculator = load_calculator(calc_id)
+    calculator = calculator_for(calc_id)
     guideline = calculator.guideline
     if guideline.episode is not None:
         return
@@ -546,11 +663,11 @@ def _stated_units(description: str) -> set[str]:
     }
 
 
-# One pass per calculator: `load_calculator` memoizes on `sys.modules`, but the
-# schema build is not free, and four checks would otherwise pay for it each.
+# One pass per calculator: `calculator_for` memoizes the instances, but building an
+# input JSON schema is not free and four checks would otherwise pay for it each.
 _INPUT_PROPERTIES: dict[str, dict] = {
-    calc_id: load_calculator(calc_id).get_input_model().model_json_schema()["properties"]
-    for calc_id in MIGRATED_IDS
+    calc_id: calculator_for(calc_id).get_input_model().model_json_schema()["properties"]
+    for calc_id in CALCULATOR_IDS
 }
 
 
@@ -562,7 +679,7 @@ def _fields(calc_id: str):
     ]
 
 
-@pytest.mark.parametrize("calc_id", MIGRATED_IDS)
+@pytest.mark.parametrize("calc_id", CALCULATOR_IDS)
 def test_input_units_are_declared_wherever_the_description_states_a_unit(calc_id: str):
     """§12's point: an agent must be able to convert a value before calling.
 
@@ -580,7 +697,7 @@ def test_input_units_are_declared_wherever_the_description_states_a_unit(calc_id
             )
 
 
-@pytest.mark.parametrize("calc_id", MIGRATED_IDS)
+@pytest.mark.parametrize("calc_id", CALCULATOR_IDS)
 def test_every_declared_input_unit_is_in_the_registered_vocabulary(calc_id: str):
     """A units value outside `INPUT_UNITS` is a contract failure, naming both."""
     for name, prop, _ in _fields(calc_id):
@@ -592,7 +709,7 @@ def test_every_declared_input_unit_is_in_the_registered_vocabulary(calc_id: str)
             )
 
 
-@pytest.mark.parametrize("calc_id", MIGRATED_IDS)
+@pytest.mark.parametrize("calc_id", CALCULATOR_IDS)
 def test_input_units_never_appear_on_a_field_that_is_not_a_quantity(calc_id: str):
     """`units` means "this field takes a physical quantity in this unit".
 
@@ -609,7 +726,7 @@ def test_input_units_never_appear_on_a_field_that_is_not_a_quantity(calc_id: str
             )
 
 
-@pytest.mark.parametrize("calc_id", MIGRATED_IDS)
+@pytest.mark.parametrize("calc_id", CALCULATOR_IDS)
 def test_a_declared_input_unit_is_the_unit_its_description_states(calc_id: str):
     """The two copies must agree, not merely both exist.
 
@@ -629,7 +746,7 @@ def test_a_declared_input_unit_is_the_unit_its_description_states(calc_id: str):
             )
 
 
-@pytest.mark.parametrize("calc_id", MIGRATED_IDS)
+@pytest.mark.parametrize("calc_id", CALCULATOR_IDS)
 def test_no_input_model_names_the_field_gender(calc_id: str):
     """The corpus spells it `sex`; Task 28 removed the last `gender`.
 
@@ -698,8 +815,8 @@ def _edges() -> list[Edge]:
     """
     edges: list[Edge] = []
     seen: set[str] = set()
-    for calc_id in MIGRATED_IDS:
-        calculator = load_calculator(calc_id)
+    for calc_id in CALCULATOR_IDS:
+        calculator = calculator_for(calc_id)
         for sample in SAMPLE_INPUTS.get(calc_id, []):
             validated = calculator.get_input_model().model_validate(sample)
             for spec in calculator.measures_for(validated):

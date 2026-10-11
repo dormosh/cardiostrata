@@ -6,7 +6,7 @@
 <p align="center">
   <a href="https://www.python.org/downloads/" alt="Python 3.12+"><img src="https://img.shields.io/badge/python-3.12%2B-blue"></a>
   <a href="LICENSE" alt="MIT License"><img src="https://img.shields.io/badge/license-MIT-green"></a>
-  <a href="#"><img src="https://img.shields.io/badge/tests-1738-passing"></a>
+  <a href="#"><img src="https://img.shields.io/badge/tests-5616-passing"></a>
 </p>
 
 <p align="center">
@@ -39,9 +39,9 @@ CardioRiskMCP splits the work: the **LLM extracts** variables from natural langu
 
 | Tool | Purpose |
 |------|---------|
-| `list_calculators` | Discover all available scores with descriptions and units |
-| `get_calculator_schema` | Retrieve JSON Schema for dynamic form generation |
-| `calculate` | Execute deterministic computation with structured results |
+| `list_calculators` | Discover all available scores, each with its description and the measures it returns |
+| `get_calculator_schema` | Retrieve the input and output JSON Schemas for dynamic form and parser generation |
+| `calculate` | Execute deterministic computation and return the result envelope |
 
 ### Who It's For
 
@@ -69,7 +69,7 @@ python -m cardioriskmcp.server
 ### Run Tests
 
 ```bash
-pytest tests/ -v  # 1738 tests
+pytest tests/ -v  # 5616 tests
 ```
 
 ---
@@ -148,13 +148,52 @@ AI: CHA2DS2-VASc score: 4.0 (high risk)
 }
 ```
 
-**Response:**
+**Response** — the envelope every calculator returns, printed from this call:
 
 ```json
 {
-  "score": 4.0,
-  "score_type": "points",
-  "risk_level": "high"
+  "calculator_id": "cha2ds2_vasc",
+  "guideline": {
+    "episode": "ehaa612",
+    "definition": "tbl_ehaa612-T8",
+    "bands": "tbl_ehaa612-T29",
+    "recommendation": "tbl_ehaa612-T29 (Class I, Level A)",
+    "primary_publication": null
+  },
+  "headline": "stroke_risk_points",
+  "scores": [
+    {
+      "key": "stroke_risk_points",
+      "label": "CHA2DS2-VASc stroke risk points",
+      "value": 4.0,
+      "unit": "points",
+      "direction": "higher_is_worse",
+      "horizon": "not_time_indexed",
+      "outcome": "stroke_or_systemic_embolism",
+      "band": "high",
+      "band_scale": [
+        "low",
+        "moderate",
+        "high"
+      ],
+      "band_thresholds": [
+        2.0,
+        3.0
+      ],
+      "actions": null,
+      "interpretation": "CHA2DS2-VASc stroke risk points: 4.0 points — high."
+    }
+  ],
+  "audit": null,
+  "assumptions": [
+    {
+      "kind": "ladder_selected",
+      "field": "sex",
+      "value": "female",
+      "reason": "band ladder for 'stroke_risk_points' selected by bucket 'female' of input field 'sex'"
+    }
+  ],
+  "warnings": []
 }
 ```
 
@@ -178,23 +217,71 @@ Calculators that accept an incomplete variable set return the grading detail as 
 
 ```json
 {
-  "score": 2.0,
-  "score_type": "points",
-  "risk_level": "intermediate",
-  "total_points": 10,
-  "variables_used": 5,
-  "variable_grades": {
-    "who_functional_class": 2,
-    "six_minute_walk_distance": 2,
-    "biomarkers": 2,
-    "cmri": 2,
-    "haemodynamics": 2
+  "calculator_id": "pah_risk_3strata",
+  "guideline": {
+    "episode": "ehac237",
+    "definition": "tbl_ehac237-T16",
+    "bands": "tbl_ehac237-T16",
+    "recommendation": "fig_ehac237-f9 (Class I initial ERA + PDE5i for low or intermediate risk; Class IIa adds i.v./s.c. prostacyclin analogue at high risk; no recommendation class assigned to the score itself)",
+    "primary_publication": null
   },
-  "estimated_one_year_mortality_pct": "5-20",
-  "intermediate_substratum": "intermediate_high",
+  "headline": "mean_stratum_grade",
+  "scores": [
+    {
+      "key": "mean_stratum_grade",
+      "label": "Mean grade of the graded Table 16 variables",
+      "value": 2.0,
+      "unit": "points",
+      "direction": "higher_is_worse",
+      "horizon": "1y",
+      "outcome": "all_cause_mortality",
+      "band": "intermediate",
+      "band_scale": [
+        "low",
+        "intermediate",
+        "high"
+      ],
+      "band_thresholds": [
+        1.5,
+        2.5
+      ],
+      "actions": [],
+      "interpretation": "Mean grade of the graded Table 16 variables: 2.0 points — intermediate."
+    },
+    {
+      "key": "estimated_1y_mortality_pct",
+      "label": "Estimated 1-year mortality",
+      "value": null,
+      "unit": "percent",
+      "direction": "higher_is_worse",
+      "horizon": "1y",
+      "outcome": "all_cause_mortality",
+      "band": null,
+      "band_scale": null,
+      "band_thresholds": null,
+      "actions": null,
+      "interpretation": "Estimated 1-year mortality: not available — the 2022 ESC/ERS three-strata table publishes an observed 1-year mortality range per stratum, not a point estimate."
+    }
+  ],
+  "audit": {
+    "total_points": 10,
+    "variables_used": 5,
+    "variable_grades": {
+      "who_functional_class": 2,
+      "six_minute_walk_distance": 2,
+      "biomarkers": 2,
+      "cmri": 2,
+      "haemodynamics": 2
+    },
+    "mortality_pct_range": "5-20",
+    "intermediate_substratum": "intermediate_high"
+  },
+  "assumptions": [],
   "warnings": []
 }
 ```
+
+Two things that example shows and the old three-field response could not. `estimated_1y_mortality_pct` is `null` with its reason in `interpretation`, because the guideline publishes an observed 1-year mortality **range** per stratum — `"5-20"`, in `audit` — rather than a point estimate, and inventing one would put a number in the payload the source does not print. And `actions: []` is not `null`: this measure has a published action ladder and a mean grade of 2.0 has crossed none of it.
 
 ---
 

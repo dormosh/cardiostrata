@@ -473,9 +473,10 @@ class Smart2HfInput(CalculatorInput):
 
 # The reason the base writes into the design §6.6 standing warning. Both HF risk
 # measures share it, so the base emits ONE warning naming both keys rather than
-# two saying the same thing. The wording is the prose this module has always
-# carried in `_get_risk_level` and in docs/calculators.md: "No risk categories
-# exist. Neither the paper nor either guideline defines cut-offs."
+# two saying the same thing. The wording is the prose this module used to carry in
+# its deleted banding helper, and the heading `docs/calculators.md` still carries
+# under it: "No risk categories exist. Neither the paper nor either guideline
+# defines cut-offs."
 _NO_BANDS_REASON = (
     "neither the SMART2-HF publication nor the 2026 ESC HF / CKD guidelines "
     "define cut-offs"

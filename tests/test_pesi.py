@@ -15,11 +15,10 @@ PESI is a 30-day mortality score, so its measure carries `horizon="30d"` — the
 guideline's own phrase, which design §5.3 refuses to coerce into `1m`.
 """
 
-import sys
-
 import pytest
 from pydantic import ValidationError
 
+from cardioriskmcp.calculators import pesi as PESI_MODULE
 from cardioriskmcp.calculators.pesi import (
     PESI_LADDER,
     PESI_POINTS,
@@ -42,11 +41,7 @@ POINTS_KEY = "pesi_points"
 # Appendix A: four floors, one per rung above the open bottom one.
 POINTS_BANDS = [66.0, 86.0, 106.0, 126.0]
 
-# The module object, reached through the calculator rather than by importing
-# `cardioriskmcp.calculators.pesi` under an alias: during the migration the
-# package `__init__` still re-exports the unmigrated siblings, so only the
-# already-path-loaded submodule can be touched.
-PESI_MODULE = sys.modules[PesiCalculator.__module__]
+# The module object, for the assertions below that a deleted table stays deleted.
 
 
 # The zero-point-shaped baseline: a 30-year-old woman with no criteria met, the

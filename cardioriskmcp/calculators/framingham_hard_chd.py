@@ -238,7 +238,7 @@ class FraminghamHardCHDCalculator(BaseCalculator[FraminghamHardCHDInput]):
     # the primary publication here and leaves `episode`, `definition`, `bands` and
     # `recommendation` null; every result carries a `no_esc_anchor` warning saying
     # so. The 10% / 20% thresholds are the NCEP ATP III categories the deleted
-    # `_get_risk_level` docstring cites, and they are named in that warning rather
+    # `_get_risk_level` docstring cited, and they are named in that warning rather
     # than cited to a node that does not exist.
     #
     # Task 29 searched all 42 episodes. The Framingham score appears only as a

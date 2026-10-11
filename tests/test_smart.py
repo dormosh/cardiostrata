@@ -38,8 +38,8 @@ from cardioriskmcp.calculators.smart import (
     _saturation_disclosures,
 )
 from cardioriskmcp.core.envelope import RiskResult
+from cardioriskmcp.core.registry import CalculatorRegistry
 from cardioriskmcp.core.warning_codes import WARNING_CODES
-from tests.contract.migration import MIGRATED_IDS, load_calculator
 from tests.helpers.envelope import (
     assert_headline,
     assert_no_band,
@@ -583,19 +583,19 @@ class TestCalculatorMetadata:
         properties = calculator.get_input_schema()["properties"]
         assert set(SANITY_PATIENT) == set(properties)
 
-    def test_the_id_is_registered_for_the_contract_harness(self):
+    def test_the_id_is_registered(self):
         """The pre-migration `test_smart_registration` asserted
         `CalculatorRegistry().has_calculator("smart")`.
 
-        The registry cannot be imported mid-migration — `core/registry.py:9` still
-        names the deleted `CalculatorResult`, which is why `tests/test_registry.py`
-        is one of the two remaining collection errors — and Task 27 restores that
-        assertion in its own file. What can be pinned here is what the registry
-        discovery depends on: the id is in the migration guard, and the module
-        exposes exactly one concrete calculator class whose `name` is that id.
+        That assertion was parked during the migration because importing the registry
+        ran `calculators/__init__.py`, which died on the first unmigrated sibling.
+        The migration guard is gone, so it lives here again: the contract suite
+        parametrizes over the registry's ids, and the class this module exports is
+        the one behind the id it declares.
         """
-        assert "smart" in MIGRATED_IDS
-        loaded = load_calculator("smart")
-        assert isinstance(loaded, SmartCalculator)
-        assert loaded.name == "smart"
-        assert math.isfinite(get_measure(loaded.calculate(SANITY_PATIENT), KEY).value)
+        registry = CalculatorRegistry()
+        assert registry.has_calculator("smart")
+        assert registry.describe_one("smart").id == "smart"
+        assert math.isfinite(
+            get_measure(registry.calculate("smart", SANITY_PATIENT), KEY).value
+        )

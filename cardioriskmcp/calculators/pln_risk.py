@@ -99,14 +99,12 @@ class PlnRiskInput(CalculatorInput):
 
 # Appendix A: `low`/None · `intermediate`/5.0 · `high`/15.01, precision 2, horizon
 # `5y`. The 15.01 floor is the guideline's strict `>15%` on the 2 dp grid the
-# measure is reported on (design §6.3), reproducing the deleted
-# `_get_risk_level`'s `score <= 15.0 → intermediate`. The two actions sit on those
-# `at_least=15.01`, not 15.0 (design §6.3), reproducing the deleted
-# `_get_risk_level`'s `score <= 15.0 → intermediate`. The two floors come from the
-# score's own publication; no ESC node prints them. `actions` is omitted (null)
-# because Task 29 searched `ehad194` and found no clinical action attached to a
-# threshold of this measure; design §7 admits an `Action` only with a source node
-# behind it. See the module docstring.
+# measure is reported on (design §6.3), which is the partition the deleted
+# `_get_risk_level` already implemented as `score <= 15.0 → intermediate`. The two
+# floors come from the score's own publication; no ESC node prints them. `actions`
+# is omitted (null) because Task 29 searched `ehad194` and found no clinical action
+# attached to a threshold of this measure; design §7 admits an `Action` only with a
+# source node behind it. See the module docstring.
 ARRHYTHMIC_EVENT_RISK_5Y = MeasureSpec(
     key="arrhythmic_event_risk_5y",
     label="5-year risk of sustained ventricular arrhythmia",

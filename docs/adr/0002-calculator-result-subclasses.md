@@ -1,8 +1,8 @@
 # ADR-0002: Calculator-Local Result Subclasses for Per-Variable Breakdown
 
 **Date**: 2026-10-04
-**Status**: Accepted
-**Related**: `docs/plans/pah-three-strata-risk.md` §4.8, ADR-0001 (Registry as deep module)
+**Status**: Amended by ADR-0004 (2026-10-11) — accepted in part; read that ADR before treating any constraint here as binding
+**Related**: `docs/plans/pah-three-strata-risk.md` §4.8, ADR-0001 (Registry as deep module), ADR-0004 (the result envelope, which deletes `CalculatorResult` and its three base fields)
 
 ## Context
 
@@ -21,6 +21,11 @@ Without the breakdown, a caller cannot tell whether a score of 2.0 came from thr
 A calculator may subclass `CalculatorResult` and add fields, keeping the base fields unchanged. `pah_risk_3strata` introduces `PahRisk3StrataResult` with `total_points`, `variables_used`, `variable_grades`, `estimated_one_year_mortality_pct`, `intermediate_substratum` and `warnings`.
 
 Constraints:
+
+ADR-0004 keeps the mechanism — a calculator still owns its per-item breakdown, now as a
+typed `audit` model — and deletes the three base fields constraint 1 protects. Its
+"What survives from ADR-0002" table restates each constraint below in its current form;
+that table, not this list, is what a reviewer should read.
 
 1. **Additive only** — `score`, `score_type`, `risk_level` keep their names, types and meaning.
 2. **No change to `core/`** — the base model, `BaseCalculator` and the Registry are untouched. `registry.calculate()` already returns `model_dump()`, so extra fields flow through the MCP `calculate` tool automatically.

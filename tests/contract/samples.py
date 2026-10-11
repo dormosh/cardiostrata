@@ -1,148 +1,24 @@
-"""The migration guard (plan: Global Constraints).
+"""One or more sample inputs per calculator (design 17.2, 17.3).
 
-`MIGRATED_IDS` is the list of calculator ids whose module has been rewritten to the
-envelope contract. `tests/test_contract_envelope.py` parametrizes the design §17.2
-invariants over it, so the contract suite covers exactly the calculators that can
-pass it while the rest of the suite is red. Each migration task appends its id
-here and its sample inputs below; Task 30 deletes this file and re-parametrizes the
-contract suite over the full registry.
+Data only. `tests/test_contract_envelope.py` and `tests/test_registry.py` both
+import it, and `test_contract_envelope.py::test_harness_covers_every_registered_calculator`
+asserts its keys equal the ids the registry discovers, so a calculator added to
+`cardioriskmcp/calculators/` cannot be silently left out of the contract suite.
 
-`SAMPLE_INPUTS` is the harness's only source of calls. The rules are:
+The rules each entry follows are the ones the migration guard set:
 
-- the first sample for a calculator must be an input its existing golden tests
-  already pin, so the contract suite exercises values already under test rather
-  than new ones;
+- the first sample for a calculator is an input its own golden tests already pin,
+  so the contract suite exercises values already under test rather than new ones;
 - a calculator able to produce a null measure value (`score2_hf`, `life_hf`,
-  `life_preserved`) must contribute a second sample that triggers it, so the null
-  path is covered by the contract suite and not only by that calculator's own file.
+  `life_preserved`) contributes a second sample that triggers it, so the null path
+  is covered by the contract suite and not only by that calculator's own file;
+- a calculator with a `ByInput` ladder contributes a sample per bucket, and one per
+  disclosure branch (`result_clamped`, `saturation_risk`, an imputation) it can take.
 
-Every invariant runs over every sample.
-
-`load_calculator` and `preload_migrated` are the path-loading device, and they live
-here rather than in the harness module because `tests/conftest.py` has to call them
-before pytest imports any test module. Task 30 Step 1 deletes them along with that
-call.
+Every invariant in the contract suite runs over every sample.
 """
 
-import importlib.util
-import inspect
-import sys
-from pathlib import Path
 from typing import Any
-
-import cardioriskmcp
-
-from cardioriskmcp.core.base import BaseCalculator
-
-MIGRATED_IDS: list[str] = [
-    "score2",
-    "geneva",
-    "grace2",
-    "prevent_cvd_base10y",
-    "life_hf",
-    "score2_hf",
-    "smart2_hf",
-    "life_preserved",
-    "pah_risk_3strata",
-    "pah_risk_4strata",
-    "rcri",
-    "lqts_diagnostic_score",
-    "khorana",
-    "smart2",
-    "cha2ds2_va",
-    "cha2ds2_vasc",
-    "dapt",
-    "precise_dapt",
-    "has_bled",
-    "spesi",
-    "euroscore_ii",
-    "framingham_hard_chd",
-    "qrisk3",
-    "hcm_risk_scd",
-    "lmna_risk_vta",
-    "pln_risk",
-    "score2_op",
-    "score2_diabetes",
-    "pesi",
-    "duke_treadmill",
-    "reveal2",
-    "reveal2_lite",
-    "smart",
-]
-
-
-# ── The path-loading device (MIGRATION-ONLY; Task 30 Step 1 deletes it) ──────
-
-# Filled by `preload_migrated()` alone — never by `load_calculator` — so the
-# contract suite can assert the device ran at conftest time and not merely that
-# the modules ended up importable.
-PRELOADED_IDS: set[str] = set()
-
-
-def load_calculator(calc_id: str) -> BaseCalculator:
-    """Instantiate the calculator class declared by `cardioriskmcp/calculators/<id>.py`.
-
-    MIGRATION-ONLY DEVICE: `tests/conftest.py` calls `preload_migrated()`, which
-    uses this, and Task 30 Step 1 deletes both in favour of registry discovery.
-
-    The module is loaded by path, never by `importlib.import_module`: importing
-    `cardioriskmcp.calculators.<id>` executes the package `__init__`, which re-exports
-    all 33 calculators, and until Task 30 the unmigrated ones still name the deleted
-    `CalculatorResult`. That would make any test module importing a migrated
-    calculator an ImportError as soon as `MIGRATED_IDS` gains its first entry. Path
-    loading bypasses the package `__init__` for the duration of the migration, which
-    is what lets the suite cover one migrated calculator while the rest of the corpus
-    is red.
-
-    Known failure mode: a module loaded by path cannot use a relative import, because
-    it has no resolved parent package. All 33 calculator modules import from
-    `cardioriskmcp.core.*` absolutely (plan Global Constraints), so this is safe today;
-    if a calculator ever switches to a relative import, the failure surfaces here as an
-    `ImportError: attempted relative import with no known parent package`, and the fix
-    is the absolute import, not this helper.
-    """
-    module_name = f"cardioriskmcp.calculators.{calc_id}"
-    module = sys.modules.get(module_name)
-    if module is None:
-        path = Path(cardioriskmcp.__file__).parent / "calculators" / f"{calc_id}.py"
-        if not path.exists():
-            raise LookupError(f"no calculator module at {path}")
-        spec = importlib.util.spec_from_file_location(module_name, path)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[module_name] = module
-        spec.loader.exec_module(module)
-    for _, member in inspect.getmembers(module, inspect.isclass):
-        if member.__module__ != module.__name__:
-            continue
-        if member is BaseCalculator or not issubclass(member, BaseCalculator):
-            continue
-        if inspect.isabstract(member):
-            continue
-        return member()
-    raise LookupError(f"no concrete BaseCalculator subclass in cardioriskmcp.calculators.{calc_id}")
-
-
-def preload_migrated() -> None:
-    """Path-load every migrated calculator before pytest imports a test module.
-
-    MIGRATION-ONLY DEVICE. `tests/conftest.py` calls it; Task 30 Step 1 deletes both.
-
-    Why it has to run at conftest time: pytest collects test modules in alphabetical
-    order, and a test module that imports its calculator directly
-    (`from cardioriskmcp.calculators.cha2ds2_va import ...`) would otherwise run the
-    package `__init__` and die on the first unmigrated sibling. Registering the
-    submodule in `sys.modules` first is what makes that import short-circuit. Twelve
-    migrations never exposed this because their test files sort after
-    `test_contract_envelope.py`, whose harness happened to load them; `cha2ds2_va`
-    and `cha2ds2_vasc` sort before it, and without this preload their test files stay
-    collection errors after migration — which does not just leave two red files, it
-    silently stops the plan's central gate ("the error count drops by exactly one")
-    from being measurable.
-    """
-    for calc_id in MIGRATED_IDS:
-        load_calculator(calc_id)
-        PRELOADED_IDS.add(calc_id)
-
 
 SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
     "score2": [

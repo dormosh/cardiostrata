@@ -41,7 +41,7 @@ from cardioriskmcp.core.base import (
 from cardioriskmcp.core.declaration import Band, BandLadder, MeasureSpec
 from cardioriskmcp.core.envelope import Guideline, ResultContractError, RiskResult
 from cardioriskmcp.core.registry import CalculatorRegistry
-from tests.contract.migration import SAMPLE_INPUTS
+from tests.contract.samples import SAMPLE_INPUTS
 from tests.helpers.envelope import (
     assert_band,
     assert_headline,
@@ -60,8 +60,8 @@ EXPECTED_CALCULATOR_IDS = {
     "smart", "smart2", "smart2_hf", "spesi",
 }
 
-# One valid call per calculator, taken from the migration harness so nothing here
-# invents an input the rest of the suite does not already run.
+# One valid call per calculator, taken from `tests/contract/samples.py` so nothing
+# here invents an input the rest of the suite does not already run.
 
 
 @pytest.fixture(scope="module")
@@ -612,8 +612,8 @@ def test_a_measure_key_mismatch_is_a_contract_error():
 def test_describe_and_calculate_agree_on_the_measure_keys(registry: CalculatorRegistry):
     """The discovery surface promises what the call delivers, for all 33.
 
-    The first sample input per calculator comes from the migration harness, so this
-    checks the declared keys against calls the suite already makes rather than
+    The first sample input per calculator comes from `tests/contract/samples.py`, so
+    this checks the declared keys against calls the suite already makes rather than
     against inputs invented here. It is the default-horizon, no-proposal case: the
     three calculators that key measure names on the selected horizon
     (`life_hf`, `life_preserved`, `smart2_hf`) rename those keys for other calls,
