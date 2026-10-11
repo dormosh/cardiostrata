@@ -391,7 +391,7 @@ For each task run the **Standard Migration Steps** cycle. The paragraphs below s
 
 **Files:** `cardioriskmcp/calculators/khorana.py`, `tests/test_khorana.py`
 **Measures:** `vte_risk_points` (headline, ladder `[1, 3]`), `estimated_vte_risk_2.5m` (new).
-**Specifics:** this is the Review Focus 4 reference case — write the test first. `estimated_vte_risk_2.5m` carries `horizon="2.5m"` and a percent ladder derived from the same source. Attach `actions=[Action(at_least=2, action="consider thromboprophylaxis with apixaban 2.5 mg twice daily", source="ehac244 / chk_072_07_856b54d0")]` to `vte_risk_points`. Add a test asserting that a score of exactly 2 yields `band == "intermediate"` **and** a non-empty `actions` list — the mismatch spec §7 exists to fix.
+**Specifics:** this is the Review Focus 4 reference case — write the test first. `estimated_vte_risk_2.5m` carries `horizon="2.5m"` and is **`NOT_APPLICABLE` with `value: null`** — the source publishes an observed range per risk group, not a point estimate — with the range string in audit, mirroring `pah_risk_3strata`. Attach `actions=[Action(at_least=2, action="consider thromboprophylaxis with apixaban 2.5 mg twice daily", source="ehac244 / chk_072_07_856b54d0")]` to `vte_risk_points`. Add a test asserting that a score of exactly 2 yields `band == "intermediate"` **and** a non-empty `actions` list — the mismatch spec §7 exists to fix.
 
 ### Task 19: `smart2`
 
@@ -551,7 +551,7 @@ Values an implementer cannot invent. Ladders are `(slug, at_least)` in ascending
 | `has_bled` | `major_bleeding_points` | — | 0 | `low`/None · `moderate`/2 · `high`/3 · `very_high`/5 |
 | `hcm_risk_scd` | `scd_risk_5y` | `5y` | 2 | `low`/None · `intermediate`/4.0 · `high`/6.0 |
 | `khorana` | `vte_risk_points` | — | 0 | `low`/None · `intermediate`/1 · `high`/3 |
-| `khorana` | `estimated_vte_risk_2.5m` | `2.5m` | 1 | `low`/None · `intermediate`/1.8 · `high`/6.7 |
+| `khorana` | `estimated_vte_risk_2.5m` | `2.5m` | 1 | **`NOT_APPLICABLE`, `value: null`** — Khorana 2015 publishes an observed 2.5-month VTE *range* per risk group (0.3–0.8 / 1.8–2.0 / 6.7–7.1), not a point estimate; the range string stays in `audit`. An earlier draft gave this a percent ladder at 1.8/6.7 — those floors are the lower bounds of the ranges, and lower bound, midpoint and upper bound all band identically under them, so the ladder was decoration over a number the implementer chose. No `guideline_gap` here: unlike PAH, the ranges are disjoint — the absence of a point estimate is what `null_reason` is for |
 | `lmna_risk_vta` | `vta_risk_5y` | `5y` | 2 | `low`/None · `intermediate`/5.0 · `high`/15.01 |
 | `lqts_diagnostic_score` | `lqts_diagnostic_points` | — | 1 | `low`/None · `intermediate`/1.5 · `high`/3.5 |
 | `pah_risk_3strata` | `mean_stratum_grade` | `1y` | 2 | `low`/None · `intermediate`/1.5 · `high`/2.5 |

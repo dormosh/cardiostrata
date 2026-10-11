@@ -202,7 +202,9 @@ Per measure key, a calculator declares exactly one of:
 
 Band state is declared **per measure key**, not per calculator, because `grace2` and `prevent_cvd_base10y` carry banded and unbanded measures in the same response.
 
-A **derived-rate measure** carries its own ladder — expressed in the units of that rate and sourced from the same guideline table as the points ladder it was derived from — **but only where the guideline publishes thresholds in that unit**. It never inherits the points measure's floors, because the numbers differ: `khorana`'s points ladder cuts at 1 and 3 while its `estimated_vte_risk_2.5m` ladder cuts at 1.8% and 6.7%.
+A **derived-rate measure** carries its own ladder — expressed in the units of that rate and sourced from the same guideline table as the points ladder it was derived from — **but only where the guideline publishes thresholds in that unit**. It never inherits the points measure's floors.
+
+**This rule currently has no instance in the corpus, and that is recorded rather than papered over.** Every derived-rate measure we have publishes an observed value or range per category, not a threshold on the rate: `khorana`'s `estimated_vte_risk_2.5m` (0.3–0.8 / 1.8–2.0 / 6.7–7.1), both PAH mortality measures, and `rcri`'s `mace_risk_30d`. An earlier draft of this section cited `khorana` as the positive example at 1.8% and 6.7%; those figures are the **lower bounds of published ranges**, which is precisely the pattern §5.4 forbids. The rule stays — a future source may well publish rate thresholds — but no calculator may reach for it to justify a ladder today.
 
 Where the source publishes only an observed value or range per category, the measure is `NOT_APPLICABLE` (`pah_risk_3strata`'s and `pah_risk_4strata`'s `estimated_1y_mortality_pct`) or `NO_BANDS_PUBLISHED` (`rcri`'s `mace_risk_30d`). See §5.4: the test is what the guideline actually prints.
 
