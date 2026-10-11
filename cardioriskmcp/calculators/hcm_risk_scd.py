@@ -3,17 +3,43 @@
 Estimates the 5-year risk of sudden cardiac death in patients ≥16 years
 of age with hypertrophic cardiomyopathy (HCM) after their initial evaluation.
 
+One measure is returned: `scd_risk_5y`, the 5-year SCD risk in percent at 2 dp,
+banded `low` (<4%) / `intermediate` (4-<6%) / `high` (≥6%). The deleted
+`_get_risk_level` banded the **unrounded** value while displaying
+`round(risk_percentage, 2)`, so a raw 3.9988% printed `4.0` and reported `low` —
+a payload contradicting its own `band_thresholds`. The base rounds first and then
+bands, which is the correction design §6.3.1; the migration sweep found 87 such
+band-only moves on a 126,720-call grid, all of them upward.
+
+The ICD guidance this score feeds is stated per band, and the envelope's action
+ladder is escalation-only (design §7: `Measure.actions` lists the actions whose
+threshold the value has crossed). So the two closed rungs carry their action —
+`at_least=4.0` "ICD may be considered" and `at_least=6.0` "ICD should be
+considered" — and the open `low` rung carries none, because a floor of 0.0 for
+"ICD generally not indicated" would be crossed by every patient and would put
+that sentence in front of a high-risk patient's "ICD should be considered". A
+low-risk patient therefore gets `actions: []`: this measure has an action ladder
+and this value crossed none of it, which is a different claim from `actions:
+null` (no ladder published at all). "ICD generally not indicated" stays in the
+calculator description, where static guidance belongs.
+
 Reference:
     Ojaha B, et al. A new algorithm for the prediction of sudden cardiac
     death in hypertrophic cardiomyopathy. Circulation. 2015;131:1232-1242.
 """
 
 import math
-from typing import Dict
+from typing import Dict, Literal
 
 from pydantic import Field
 
-from cardioriskmcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType
+from cardioriskmcp.core.base import (
+    BaseCalculator,
+    CalculatorInput,
+    Computation,
+)
+from cardioriskmcp.core.declaration import Band, BandLadder, MeasureSpec
+from cardioriskmcp.core.envelope import Action, Assumption, Guideline
 
 # Model coefficients from the published algorithm
 _HCM_RISK_SCD_COEFFICIENTS: Dict[str, float] = {
@@ -60,12 +86,76 @@ class HcmRiskScdInput(CalculatorInput):
     )
 
 
+# ── Measure declaration (design §6.1, §7, §10.2; plan Appendix A) ────────────
+
+# Appendix A: `low`/None · `intermediate`/4.0 · `high`/6.0, precision 2, horizon
+# `5y`. Both floors are reachable values on the 2 dp grid, so the generated
+# boundary probes land on them (design §6.3). The guideline states the rungs as
+# <4 / 4-6 / ≥6, and `at_least` is inclusive, so `intermediate` runs 4.0 up to
+# but not including 6.0 and `high` starts at 6.0 — the same partition the deleted
+# `_get_risk_level` implemented, now applied to the rounded value (§6.3.1).
+#
+# The two actions sit on the two closed band floors. The open `low` rung gets no
+# action: `select_actions` is cumulative, so an `at_least=0.0` "ICD generally not
+# indicated" would be crossed by every patient in the corpus (§7).
+SCD_RISK_5Y = MeasureSpec(
+    key="scd_risk_5y",
+    label="5-year risk of sudden cardiac death",
+    unit="percent",
+    direction="higher_is_worse",
+    horizon="5y",
+    outcome="sudden_cardiac_death",
+    precision=2,
+    bands=BandLadder(
+        bands=[
+            Band(slug="low", at_least=None),
+            Band(slug="intermediate", at_least=4.0),
+            Band(slug="high", at_least=6.0),
+        ]
+    ),
+    actions=[
+        Action(at_least=4.0, action="ICD may be considered", source="ehad194"),
+        Action(at_least=6.0, action="ICD should be considered", source="ehad194"),
+    ],
+)
+
+
 class HcmRiskScdCalculator(BaseCalculator[HcmRiskScdInput]):
     """HCM Risk-SCD calculator for sudden cardiac death risk in hypertrophic cardiomyopathy.
 
     Estimates the 5-year risk of sudden cardiac death in patients ≥16 years
-    of age with hypertrophic cardiomyopathy after their initial evaluation.
+    of age with hypertrophic cardiomyopathy after their initial evaluation, and
+    returns it as one measure, `scd_risk_5y`.
+
+    Risk categories and the ICD guidance each one feeds (2023 ESC cardiomyopathy
+    guideline, episode `ehad194`):
+    - Low risk (<4%): ICD generally not indicated
+    - Intermediate risk (4-6%): ICD may be considered
+    - High risk (≥6%): ICD should be considered
+
+    The first line is guidance about the band, not an assertion about this
+    patient, so it lives here rather than in `Measure.actions`; see the module
+    docstring for why the envelope cannot carry it as an action.
     """
+
+    # Audit §3 records `ehad194` (2023 ESC cardiomyopathy guidelines) as the
+    # episode, with the 4 / 6 cut-offs and the Sec 7.1.5 reference cited in repo
+    # prose but not yet confirmed against the corpus (📄). `definition` and
+    # `bands` therefore stay null until the design §16 pass (Task 29) reads the
+    # nodes; the recommendation text below is the quote `docs/calculators.md`
+    # already carries.
+    guideline = Guideline(
+        episode="ehad194",
+        recommendation=(
+            "Sec 7.1.5: the Task Force maintains the recommendation to first "
+            "estimate SCD risk using the HCM Risk-SCD tool as the first step in "
+            "sudden death prevention in patients aged 16 years or more. No class "
+            "is assigned to the score itself; the ICD recommendations are "
+            "structured around these risk categories."
+        ),
+    )
+    measures = (SCD_RISK_5Y,)
+    headline = "scd_risk_5y"
 
     @property
     def name(self) -> str:
@@ -76,18 +166,33 @@ class HcmRiskScdCalculator(BaseCalculator[HcmRiskScdInput]):
         return (
             "HCM Risk-SCD estimates the 5-year risk of sudden cardiac death "
             "in patients aged 16-115 years with hypertrophic cardiomyopathy "
-            "after their initial evaluation."
+            "after their initial evaluation. The result is one measure, "
+            "scd_risk_5y, banded low (<4%) / intermediate (4-6%) / high (>=6%), "
+            "and the ICD guidance that goes with the two upper bands is reported "
+            "as actions on that measure: below 4% an ICD is generally not "
+            "indicated, at 4-6% it may be considered, and at 6% or above it "
+            "should be considered."
         )
 
     @property
-    def score_unit(self) -> ScoreType:
+    def score_unit(self) -> Literal["points", "percentage"]:
         return "percentage"
 
     def get_input_model(self) -> type[HcmRiskScdInput]:
         return HcmRiskScdInput
 
-    def _calculate_from_validated(self, validated_input: HcmRiskScdInput) -> CalculatorResult:
-        """Compute the HCM Risk-SCD 5-year risk from validated input."""
+    def _compute(self, validated_input: HcmRiskScdInput) -> Computation:
+        """Compute the HCM Risk-SCD 5-year risk from validated input.
+
+        The arithmetic is byte-for-byte what `_calculate_from_validated` did: the
+        same wall-thickness cap, the same coefficient table, the same prognostic
+        index sum, the same `1 - 0.998 ** exp(index)` survival complement and the
+        same `* 100`. What leaves is the `round(risk_percentage, 2)` and
+        `_get_risk_level`, because the base rounds to this measure's declared 2 dp
+        precision and bands the rounded value (design §10.1, §6.3.1). The cap is
+        the one §9.3 disclosure this model carries, and it is recorded only when
+        the cap actually bites.
+        """
         # Cap max wall thickness at 35mm per the model specification
         mwt = min(validated_input.max_wall_thickness, _MAX_WALL_THICKNESS_CAP)
 
@@ -108,26 +213,36 @@ class HcmRiskScdCalculator(BaseCalculator[HcmRiskScdInput]):
         risk_scd_5yr = 1 - (_BASELINE_SURVIVAL ** math.exp(prognostic_index))
         risk_percentage = risk_scd_5yr * 100
 
-        # Determine risk level
-        risk_level = self._get_risk_level(risk_percentage, validated_input=validated_input)
-
-        return CalculatorResult(
-            score=round(risk_percentage, 2),
-            score_type=self.score_unit,
-            risk_level=risk_level,
+        return Computation(
+            values={"scd_risk_5y": risk_percentage},
+            assumptions=self._wall_thickness_cap_assumption(validated_input, mwt),
         )
 
-    def _get_risk_level(self, score: float, *, validated_input: HcmRiskScdInput | None = None) -> str:
-        """Determine risk level based on 5-year SCD risk percentage.
+    @staticmethod
+    def _wall_thickness_cap_assumption(
+        validated_input: HcmRiskScdInput, capped_thickness: float
+    ) -> list[Assumption]:
+        """Disclose the model's wall-thickness cap when it bites (design §9.3, §9.4).
 
-        Risk categories:
-        - Low risk (<4%): ICD generally not indicated
-        - Intermediate risk (4-6%): ICD may be considered
-        - High risk (≥6%): ICD should be considered
+        The cap is part of the published model, so it stays a clamp rather than a
+        validation error, but a caller whose input was reduced must be able to see
+        that the number came from 35 mm and not from their own value. `field` names
+        the input that was capped, not the measure, because the adjustment happens
+        before any risk is computed.
         """
-        if score < 4.0:
-            return "low"
-        elif score < 6.0:
-            return "intermediate"
-        else:
-            return "high"
+        if validated_input.max_wall_thickness <= _MAX_WALL_THICKNESS_CAP:
+            return []
+        return [
+            Assumption(
+                kind="model_capped_value",
+                field="max_wall_thickness",
+                value=capped_thickness,
+                reason=(
+                    f"max_wall_thickness {validated_input.max_wall_thickness:g} mm "
+                    f"was capped at {_MAX_WALL_THICKNESS_CAP} mm before the "
+                    "prognostic index was computed, as the published HCM Risk-SCD "
+                    "model specifies; a thickness above the cap does not raise the "
+                    "reported risk."
+                ),
+            )
+        ]

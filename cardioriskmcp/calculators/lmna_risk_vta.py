@@ -3,6 +3,20 @@
 Estimates the 5-year risk of life-threatening ventricular tachyarrhythmias
 (VTA) in patients with LMNA gene mutations (laminopathies).
 
+One measure is returned: `vta_risk_5y`, the 5-year VTA risk in percent at 2 dp,
+banded `low` (<5%) / `intermediate` (5-15%) / `high` (>15%). The guideline states
+the top rung as a strict `>15%` and the module implemented it as `score <= 15.0 →
+intermediate`, so on the measure's 2 dp grid the `high` floor is `at_least=15.01`,
+not 15.0 (design §6.3). The deleted `_get_risk_level` banded the unrounded value,
+so a raw 15.0039% printed `15.0` and claimed `high` while its own threshold list
+said otherwise; round-then-band moves that patient down to `intermediate`.
+
+The ICD guidance is escalation-only in this contract (design §7), so the two
+closed rungs carry their action and the open `low` rung carries none; a low-risk
+patient gets `actions: []`, meaning "this measure has an action ladder and this
+value crossed none of it", which is not the same claim as `actions: null`. "ICD
+generally not indicated" stays in the calculator description.
+
 Reference:
     Wahbi et al. Development and Validation of a New Risk Prediction Score
     for Life-Threatening Ventricular Tachyarrhythmias in Laminopathies.
@@ -17,10 +31,11 @@ from pydantic import BeforeValidator, Field
 from cardioriskmcp.core.base import (
     BaseCalculator,
     CalculatorInput,
-    CalculatorResult,
-    ScoreType,
+    Computation,
     normalize_sex,
 )
+from cardioriskmcp.core.declaration import Band, BandLadder, MeasureSpec
+from cardioriskmcp.core.envelope import Action, Guideline
 
 # Model coefficients extracted from the official calculator
 # https://lmna-risk-vta.fr/
@@ -36,6 +51,38 @@ _LMNA_RISK_VTA_COEFFICIENTS: Dict[str, float] = {
 }
 
 _AVBLOCK_VALUES = ("absent", "1st_degree", "high_degree")
+
+
+# ── Measure declaration (design §6.1, §7, §10.2; plan Appendix A) ────────────
+
+# Appendix A: `low`/None · `intermediate`/5.0 · `high`/15.01, precision 2, horizon
+# `5y`. The 15.01 floor is the guideline's strict `>15%` stated on the 2 dp grid
+# the measure is reported on (design §6.3); it is not a typo for 15.0, and it
+# reproduces the deleted `_get_risk_level`'s `score <= 15.0 → intermediate`.
+# The two actions sit on those floors; the open `low` rung declares none, because
+# `select_actions` is cumulative and an `at_least=0.0` "ICD generally not
+# indicated" would be crossed by every patient (design §7).
+VTA_RISK_5Y = MeasureSpec(
+    key="vta_risk_5y",
+    label="5-year risk of life-threatening ventricular tachyarrhythmias",
+    unit="percent",
+    direction="higher_is_worse",
+    horizon="5y",
+    outcome="life_threatening_ventricular_tachyarrhythmia",
+    precision=2,
+    bands=BandLadder(
+        bands=[
+            Band(slug="low", at_least=None),
+            Band(slug="intermediate", at_least=5.0),
+            Band(slug="high", at_least=15.01),
+        ]
+    ),
+    actions=[
+        Action(at_least=5.0, action="ICD may be considered", source="ehad194"),
+        Action(at_least=15.01, action="ICD should be considered", source="ehad194"),
+    ],
+)
+
 
 
 def _normalize_av_block(v: str) -> str:
@@ -104,7 +151,29 @@ class LmnaRiskVtaCalculator(BaseCalculator[LmnaRiskVtaInput]):
     in patients with LMNA gene mutations. Life-threatening VTA is defined as:
     1) sudden cardiac death, 2) appropriate ICD therapy (shock to terminate VTA),
     or 3) other manifestations of hemodynamically unstable VTA.
+
+    Returns one measure, `vta_risk_5y`. Risk categories and the ICD guidance each
+    one feeds (2023 ESC cardiomyopathy guideline, episode `ehad194`):
+    - Low risk (<5%): ICD generally not indicated
+    - Intermediate risk (5-15%): ICD may be considered
+    - High risk (>15%): ICD should be considered
     """
+
+    # Audit §3 records `ehad194` with the 5 / 15 cut-offs (📄: cited in repo prose,
+    # not yet confirmed against the corpus) and Table 21, Class IIa, Level C, as
+    # the recommendation. `definition` and `bands` stay null until the design §16
+    # pass (Task 29) reads the nodes.
+    guideline = Guideline(
+        episode="ehad194",
+        recommendation=(
+            "ehad194-T21 (Class IIa, Level C): an ICD should be considered in "
+            "patients with NDLVC with a genotype associated with high SCD risk "
+            "and LVEF >35% in the presence of additional risk factors; LMNA-Risk "
+            "VTA is listed among the SCD predictors for high-risk genotypes."
+        ),
+    )
+    measures = (VTA_RISK_5Y,)
+    headline = "vta_risk_5y"
 
     @property
     def name(self) -> str:
@@ -115,18 +184,31 @@ class LmnaRiskVtaCalculator(BaseCalculator[LmnaRiskVtaInput]):
         return (
             "LMNA-Risk VTA estimates the 5-year risk of life-threatening "
             "ventricular tachyarrhythmias in patients with LMNA gene mutations "
-            "(laminopathies)."
+            "(laminopathies). The result is one measure, vta_risk_5y, banded "
+            "low (<5%) / intermediate (5-15%) / high (>15%), and the ICD "
+            "guidance that goes with the two upper bands is reported as actions "
+            "on that measure: below 5% an ICD is generally not indicated, at "
+            "5-15% it may be considered, and above 15% it should be considered."
         )
 
     @property
-    def score_unit(self) -> ScoreType:
+    def score_unit(self) -> Literal["points", "percentage"]:
         return "percentage"
 
     def get_input_model(self) -> type[LmnaRiskVtaInput]:
         return LmnaRiskVtaInput
 
-    def _calculate_from_validated(self, validated_input: LmnaRiskVtaInput) -> CalculatorResult:
-        """Compute the LMNA-Risk VTA 5-year risk from validated input."""
+    def _compute(self, validated_input: LmnaRiskVtaInput) -> Computation:
+        """Compute the LMNA-Risk VTA 5-year risk from validated input.
+
+        The arithmetic is byte-for-byte what `_calculate_from_validated` did: the
+        same coefficient table, the same prognostic-index sum, the same Cox form
+        `1 - 0.8884505 ** exp(index)` and the same `* 100.0`. What leaves is the
+        `round(risk_percentage, 2)` and `_get_risk_level`, because the base rounds
+        to this measure's declared 2 dp precision and bands the rounded value
+        (design §10.1, §6.3.1). No disclosure is recorded: every input field is
+        required, nothing is defaulted, imputed, capped or clamped here.
+        """
 
         # Calculate prognostic index
         c = _LMNA_RISK_VTA_COEFFICIENTS
@@ -148,26 +230,4 @@ class LmnaRiskVtaCalculator(BaseCalculator[LmnaRiskVtaInput]):
         risk_5yr = 1.0 - (c["baseline_survival_5yr"] ** math.exp(prognostic_index))
         risk_percentage = risk_5yr * 100.0
 
-        # Determine risk level
-        risk_level = self._get_risk_level(risk_percentage, validated_input=validated_input)
-
-        return CalculatorResult(
-            score=round(risk_percentage, 2),
-            score_type=self.score_unit,
-            risk_level=risk_level,
-        )
-
-    def _get_risk_level(self, score: float, *, validated_input: LmnaRiskVtaInput | None = None) -> str:
-        """Determine risk level based on 5-year VTA risk percentage.
-
-        Risk categories for ICD implantation consideration in laminopathies:
-        - Low risk (<5%): ICD generally not indicated
-        - Intermediate risk (5-15%): ICD may be considered
-        - High risk (>15%): ICD should be considered
-        """
-        if score < 5.0:
-            return "low"
-        elif score <= 15.0:
-            return "intermediate"
-        else:
-            return "high"
+        return Computation(values={"vta_risk_5y": risk_percentage})

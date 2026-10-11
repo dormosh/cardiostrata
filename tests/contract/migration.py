@@ -58,6 +58,9 @@ MIGRATED_IDS: list[str] = [
     "euroscore_ii",
     "framingham_hard_chd",
     "qrisk3",
+    "hcm_risk_scd",
+    "lmna_risk_vta",
+    "pln_risk",
 ]
 
 
@@ -1167,6 +1170,131 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "migraine": False, "rheumatoid_arthritis": False,
             "severe_mental_illness": False, "systemic_lupus_erythematosus": False,
             "treated_hypertension": False,
+        },
+    ],
+    "hcm_risk_scd": [
+        # The reference patient `tests/test_hcm_risk_scd.py::
+        # TestReferenceVerification::test_reference_example_moderate_risk` pins by
+        # hand against the published algorithm: 7.86% on [4.0, 6.0] is `high`, and
+        # both ICD actions (at_least 4.0 and 6.0) are crossed (design §7).
+        {
+            "age": 30, "max_wall_thickness": 25.0, "la_diameter": 45.0,
+            "max_lvot_gradient": 50.0, "family_history_scd": False,
+            "nsvt": False, "unexplained_syncope": True,
+        },
+        # The pre-migration `test_low_risk_patient`: 1.24% in the open `low` rung,
+        # which is the corpus's reference case for `actions: []` - this measure has
+        # an action ladder and this value crossed none of it, which is not the same
+        # claim as `actions: null`.
+        {
+            "age": 40, "max_wall_thickness": 15.0, "la_diameter": 30.0,
+            "max_lvot_gradient": 10.0, "family_history_scd": False,
+            "nsvt": False, "unexplained_syncope": False,
+        },
+        # The 50 mm case of `test_wall_thickness_cap_applied`, so the contract suite
+        # sees design §9.3's `model_capped_value` record beside a value identical to
+        # the same patient at 35 mm.
+        {
+            "age": 30, "max_wall_thickness": 50.0, "la_diameter": 40.0,
+            "max_lvot_gradient": 30.0, "family_history_scd": False,
+            "nsvt": False, "unexplained_syncope": False,
+        },
+        # The two patients the migration sweep found on the wrong side of a floor
+        # before round-then-band: raw 3.9988 reports 4.0 and raw 5.9977 reports 6.0,
+        # so both move up a rung while their reported number is unchanged (§6.3.1).
+        # `hcm_risk_scd` cannot produce a null measure value - every field is
+        # required and the survival complement is defined for every prognostic index
+        # the input model accepts - so no null-triggering sample is required.
+        {
+            "age": 16, "max_wall_thickness": 1.0, "la_diameter": 55.0,
+            "max_lvot_gradient": 40.0, "family_history_scd": False, "nsvt": True,
+            "unexplained_syncope": True,
+        },
+        {
+            "age": 16, "max_wall_thickness": 10.0, "la_diameter": 30.0,
+            "max_lvot_gradient": 80.0, "family_history_scd": True, "nsvt": True,
+            "unexplained_syncope": False,
+        },
+    ],
+    "lmna_risk_vta": [
+        # The first hand-checked reference case, `TestReferenceVerification::
+        # test_female_no_risk_factors_lvef_60`: 3.61% in the open `low` rung with
+        # `actions: []`, so the contract suite sees the empty list rather than null.
+        {
+            "sex": "female", "non_missense_mutation": False, "av_block": "absent",
+            "nsvt": False, "lvef": 60.0,
+        },
+        # The `_valid_data()` base of the pre-migration monotonicity tests: 6.56% on
+        # [5.0, 15.01] is `intermediate` with exactly one action crossed.
+        {
+            "sex": "male", "non_missense_mutation": False, "av_block": "absent",
+            "nsvt": False, "lvef": 55.0,
+        },
+        # `TestReferenceVerification::test_male_all_risk_factors_lvef_30` and the
+        # pre-migration `test_high_risk_patient`: 69.71%, the `high` rung, both
+        # actions crossed.
+        {
+            "sex": "male", "non_missense_mutation": True, "av_block": "high_degree",
+            "nsvt": True, "lvef": 30.0,
+        },
+        # `test_lvef_zero_extreme_risk`: the top of this model's range at 88.27%, so
+        # the invariants cover a value no published band boundary qualifies.
+        {
+            "sex": "male", "non_missense_mutation": True, "av_block": "high_degree",
+            "nsvt": True, "lvef": 0,
+        },
+        # The two patients the migration sweep found on the wrong side of a floor.
+        # Raw 15.0039 reports 15.0, which the guideline's strict `>15%` leaves
+        # `intermediate` - the corpus's clearest case of a floor stated one grid step
+        # above the published cut (design §6.3) - and the proximity clause fires
+        # beside it. Raw 4.9952 reports 5.0 and moves up to `intermediate`.
+        {
+            "sex": "female", "non_missense_mutation": True, "av_block": "high_degree",
+            "nsvt": False, "lvef": 66.5,
+        },
+        {
+            "sex": "male", "non_missense_mutation": True, "av_block": "absent",
+            "nsvt": False, "lvef": 98.25,
+        },
+    ],
+    "pln_risk": [
+        # `TestPlnRiskCalculate::test_calculation_low_risk`, the pre-migration low
+        # case: 2.12% in the open `low` rung with `actions: []` (empty, not null).
+        {
+            "lvef": 60.0, "twi_count": 0, "low_amplitude_qrs": False,
+            "pvc_burden": 50.0,
+        },
+        # `test_calculation_intermediate_risk`: 12.86% on [5.0, 15.01] with one
+        # action crossed.
+        {
+            "lvef": 45.0, "twi_count": 3, "low_amplitude_qrs": True,
+            "pvc_burden": 200.0,
+        },
+        # `test_calculation_high_risk`: 52.17%, the `high` rung, both actions
+        # crossed.
+        {
+            "lvef": 25.0, "twi_count": 8, "low_amplitude_qrs": True,
+            "pvc_burden": 1000.0,
+        },
+        # `test_calculation_formula_correctness`'s patient, 4.47%: the other end of
+        # the monotonicity checks the pre-migration file pinned by comparison.
+        # `pln_risk` cannot produce a null measure value - every field is required
+        # and `pvc_burden > 0` is enforced, so the logarithm is always defined - so
+        # no null-triggering sample is required.
+        {
+            "lvef": 50.0, "twi_count": 2, "low_amplitude_qrs": False,
+            "pvc_burden": 100.0,
+        },
+        # The two patients the migration sweep found on the wrong side of a floor:
+        # raw 15.0029 reports 15.0 and moves DOWN to `intermediate` under the
+        # guideline's strict `>15%`, and raw 4.9998 reports 5.0 and moves UP to it.
+        {
+            "lvef": 17.5, "twi_count": 4, "low_amplitude_qrs": True,
+            "pvc_burden": 10.0,
+        },
+        {
+            "lvef": 36.0, "twi_count": 0, "low_amplitude_qrs": False,
+            "pvc_burden": 50.0,
         },
     ],
 }
