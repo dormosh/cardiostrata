@@ -165,7 +165,11 @@ def _proximity_clause(m: Measure) -> str | None:
     else:
         return None
 
-    if abs(m.value - edge) > _PROXIMITY_FRACTION * width:
+    distance = abs(m.value - edge)
+    if distance == 0 or distance > _PROXIMITY_FRACTION * width:
+        # A value exactly ON a closed edge is not "just below/above" it -- the
+        # clause would assert that the number equals itself. Reachable on any
+        # integer-grid ladder (pah_risk_4strata at 2/3/4, geneva simplified at 2).
         return None
     return (
         f"{_render(m.value)} sits just {'below' if below else 'above'} "

@@ -718,14 +718,15 @@ class TestEnvelopeShape:
             result = calculator.calculate(_input_for_simplified_score(score))
             assert_band(result, TWO_LEVEL, expected, SIMPLIFIED_TWO_LEVEL_BANDS)
 
-    def test_proximity_clause_quotes_this_measures_own_floor(self, calculator):
-        """§8.3: 4 is on the `intermediate` floor, one grid step from the `low` edge."""
+    def test_value_on_the_band_floor_emits_no_proximity_clause(self, calculator):
+        """§8.3: 4 is exactly on the `intermediate` floor, so there is no
+        'just above/below' to say -- the clause is suppressed and
+        `band_thresholds` plus `band` carry the boundary fact."""
         measure = get_measure(
             calculator.calculate(_input_for_original_score(4)), PE_POINTS
         )
         assert measure.interpretation == (
-            "Geneva points, three-level clinical probability: 4.0 points — intermediate. "
-            "4.0 sits just above the low threshold of 4.0."
+            "Geneva points, three-level clinical probability: 4.0 points — intermediate."
         )
 
     def test_guideline_cites_the_table_that_defines_items_and_bands(self, calculator):

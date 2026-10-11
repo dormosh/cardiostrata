@@ -441,11 +441,18 @@ def test_numbers_render_at_minimal_canonical_precision():
     )
 
 
-def test_a_value_exactly_on_its_own_floor_sits_just_above_that_threshold():
-    """The band floor is inclusive, so the value is at distance 0 from that edge;
-    the clause names the rung below it and renders the threshold as `5.0`."""
+def test_a_value_exactly_on_its_own_floor_emits_no_proximity_clause():
+    """REVERSED from an earlier draft, which asserted `"5.0 sits just above the
+    low_to_moderate threshold of 5.0"`.
+
+    That sentence is false: a value equal to a threshold is not 'just above' it.
+    The information it was reaching for -- that the value landed exactly on a
+    boundary and which side it fell on -- is already carried by `band_thresholds`
+    plus `band`. Suppressing a wrong clause is safer than inventing new copy
+    ('exactly at the threshold') that no rule in §8.2 defines.
+    """
     assert generate_interpretation(measure(value=5.0, band="high"), None) == (
-        f"{CVD_LABEL}: 5.0% — high. 5.0 sits just above the low_to_moderate threshold of 5.0."
+        f"{CVD_LABEL}: 5.0% — high."
     )
 
 
@@ -758,4 +765,43 @@ def test_generator_does_not_read_the_existing_interpretation_field():
     stale = "a stale sentence about 99.9 and invented_band"
     assert generate_interpretation(measure(value=3.7, interpretation=stale), None) == (
         f"{CVD_LABEL}: 3.7% — low_to_moderate."
+    )
+
+
+def test_value_exactly_on_a_closed_edge_emits_no_proximity_clause():
+    """A number equal to a threshold is not 'just below/above' that threshold.
+
+    Reachable on any integer-grid ladder: pah_risk_4strata's points measure has
+    floors 2/3/4 at precision 0, so three of its four strata sat exactly on an
+    edge; geneva simplified sits on 2.
+    """
+    ladder = BandLadder(bands=[
+        Band(slug="low", at_least=None), Band(slug="intermediate_low", at_least=2.0),
+        Band(slug="intermediate_high", at_least=3.0), Band(slug="high", at_least=4.0),
+    ])
+    for value, band in ((2.0, "intermediate_low"), (3.0, "intermediate_high"),
+                        (4.0, "high")):
+        slug, scale, cuts = resolve_band(value, ladder)
+        assert slug == band
+        m = Measure(
+            key="mean_stratum_grade", label="Mean stratum grade", value=value,
+            unit="points", direction="higher_is_worse", horizon="1y",
+            outcome=None, band=slug, band_scale=scale, band_thresholds=cuts,
+            actions=None, interpretation=None,
+        )
+        text = generate_interpretation(m, None)
+        assert "sits just" not in text, f"{value} -> {text!r}"
+
+
+def test_value_near_but_not_on_an_edge_still_emits_the_clause():
+    """The guard must not suppress genuine near-misses."""
+    m = Measure(
+        key="cvd_risk_10y", label="10-year risk of fatal and non-fatal atherothrombotic CVD",
+        value=4.7, unit="percent", direction="higher_is_worse", horizon="10y",
+        outcome="fatal_and_non_fatal_cvd", band="low_to_moderate",
+        band_scale=["low_to_moderate", "high", "very_high"],
+        band_thresholds=[5.0, 10.0], actions=None, interpretation=None,
+    )
+    assert generate_interpretation(m, None).endswith(
+        "4.7 sits just below the high threshold of 5.0."
     )
