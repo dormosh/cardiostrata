@@ -54,8 +54,8 @@ CardioRiskMCP splits the work: the **LLM extracts** variables from natural langu
 ## Quick Start
 
 ```bash
-git clone https://github.com/nomandormosh/cardioriskmcp.git
-cd cardioriskmcp
+git clone https://github.com/nomandormosh/cardiomcp.git
+cd cardiomcp
 pip install -e ".[dev]"
 ```
 
@@ -63,18 +63,24 @@ pip install -e ".[dev]"
 
 ```bash
 python -m cardioriskmcp.server
-# Streamable-HTTP on :8000
+# Streamable-HTTP on http://127.0.0.1:8000/mcp
 ```
+
+`python run.py` is equivalent and needs no `pip install` — it only puts the repo root on `sys.path`.
 
 ### Run Tests
 
 ```bash
-pytest tests/ -v  # 5616 tests
+pytest tests/ -q
 ```
+
+The suite is 5616 tests at 0.2.0; the count is whatever `pytest` prints, so trust the run over this sentence.
 
 ---
 
 ## MCP Client Configuration
+
+The server speaks **streamable-HTTP**. Start it first, then point the client at it.
 
 ### Claude Desktop
 
@@ -84,8 +90,8 @@ Add to `claude_desktop_config.json`:
 {
   "mcpServers": {
     "cardioriskmcp": {
-      "command": "python",
-      "args": ["/absolute/path/to/cardioriskmcp/run.py"]
+      "type": "http",
+      "url": "http://127.0.0.1:8000/mcp"
     }
   }
 }
@@ -100,9 +106,23 @@ In your IDE's MCP settings (`mcp.json`):
   "mcp": {
     "servers": {
       "cardioriskmcp": {
-        "command": "python",
-        "args": ["/absolute/path/to/cardioriskmcp/run.py"]
+        "url": "http://127.0.0.1:8000/mcp"
       }
+    }
+  }
+}
+```
+
+### Stdio clients
+
+`run.py` starts the HTTP server, so a `command`/`args` block pointing at it will not work — a stdio client would spawn a process speaking HTTP and hang. For a stdio transport, launch it through the `fastmcp` CLI instead (no install needed beyond the dependency):
+
+```json
+{
+  "mcpServers": {
+    "cardioriskmcp": {
+      "command": "fastmcp",
+      "args": ["run", "/absolute/path/to/cardiomcp/cardioriskmcp/server.py:server", "--transport", "stdio"]
     }
   }
 }
@@ -117,13 +137,13 @@ In your IDE's MCP settings (`mcp.json`):
 ```
 You: Calculate CHA2DS2-VASc for a 67-year-old female with hypertension and diabetes, no heart failure, stroke, or vascular disease.
 
-AI: CHA2DS2-VASc score: 4.0 (high risk)
-    - Age 65-74: 1 point
-    - Hypertension: 1 point
-    - Diabetes: 1 point
-    - Female sex: 1 point
-    Recommendation: Anticoagulation recommended
+AI: 4.0 points — high risk.
+    CHA2DS2-VASc stroke risk points: 4.0 points — high.
+    The scale is low / moderate / high, with the moderate rung starting at 2 and high at 3.
+    Higher is worse; the score is not time-indexed.
 ```
+
+That is what the envelope actually says — the agent is reading `band`, `band_scale` and `band_thresholds` from `scores[]`, not guessing. Note what is **not** in the payload: this calculator returns `actions: null`, so the anticoagulation recommendation is not asserted here. The `CHA2DS2-VASc ≥2 in men / ≥3 in women` threshold lives in `docs/calculators.md`, because the guideline's action thresholds differ by sex and the envelope cannot yet express actions keyed to an input bucket — see ADR-0004 and plan Task 31. An agent that repeats "anticoagulation recommended" for this result is going beyond what the tool told it.
 
 ### API
 
