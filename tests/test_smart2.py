@@ -27,7 +27,9 @@ measures, `ascvd_risk_1y` … `ascvd_risk_10y`, and `years` moves only the
 `headline` pointer (design §5.2). The `"Not available"` risk level is gone: all
 ten measures are declared `NoBandsPublished` with one shared reason, so the base
 emits a single design §6.6 standing warning naming all ten. The `years` default
-is now disclosed as a `defaulted_selector` assumption (design §9.3).
+is now disclosed as a `defaulted_selector` assumption (design §9.3), and every
+horizon reporting 95% or more is named by one `saturation_risk` warning
+(design §9.4, triggered on the value rather than on the presence of a clamp).
 """
 
 import math
@@ -39,6 +41,7 @@ from pydantic import ValidationError
 from cardioriskmcp.calculators.smart2 import (
     ASCVD_RISK_MEASURES,
     _NO_BANDS_REASON,
+    _SATURATION_WARNING_PCT,
     Smart2Calculator,
     Smart2Input,
     RegionRisk,
@@ -58,6 +61,10 @@ from tests.helpers.envelope import (
 YEARS = tuple(range(1, 11))
 ALL_KEYS = tuple(f"ascvd_risk_{years}y" for years in YEARS)
 HEADLINE_DEFAULT_KEY = "ascvd_risk_10y"
+
+# Design §9.4's shared saturation threshold, restated here so a change to the
+# module's constant fails a test instead of quietly moving the goalposts.
+SATURATION_PCT = 95.0
 
 # The patient `test_smart2_calculation_example` used before the migration, and
 # the ten values the pre-migration module returns for it. `years` selects which
@@ -126,8 +133,10 @@ LOW_BY_YEAR = {
 }
 
 # A patient whose hazard is large enough that the 9- and 10-year risks round to
-# exactly 100.0. Kept as a behaviour pin: `smart2` contains no `[0, 100]` clamp,
-# so nothing is clamped and nothing is disclosed (see `TestNoClampInThisModule`).
+# exactly 100.0, and whose 3-year risk already clears 95%. `smart2` contains no
+# `[0, 100]` clamp, so nothing is clamped -- but the eight horizons at or above
+# 95% are disclosed as saturated (design §9.4; see `TestNoClampInThisModule` for
+# the clamp fact and `TestSaturationDisclosure` for the disclosure).
 SATURATED_PATIENT = {
     "age": 55,
     "sex": "female",
@@ -145,6 +154,13 @@ SATURATED_PATIENT = {
     "aaa": False,
     "region": "north_america",
 }
+
+# The golden patient at the systolic pressure that puts its 10-year risk just over
+# the far side of the 2 dp grid: the raw value is 94.99641854197615, which the base
+# prints as `95.0`. `systolic_bp` 132.23 instead gives 94.99358371835027 and prints
+# `94.99`. The pair pins that the saturation trigger reads the reported value, not
+# the raw float (`TestSaturationDisclosure`).
+BOUNDARY_PATIENT = {**GOLDEN_PATIENT, "systolic_bp": 132.24}
 
 
 def patient(overrides: dict | None = None, **extra) -> dict:
@@ -492,14 +508,21 @@ class TestNoBandsPublished:
         assert _NO_BANDS_REASON in message
         assert [key for key in ALL_KEYS if names_key(message, key)] == list(ALL_KEYS)
 
-    def test_the_standing_warning_is_the_only_warning(self, calculator):
-        for data in (patient(), patient(years=1), {**SATURATED_PATIENT, "years": 10}):
+    def test_the_standing_warning_is_the_only_warning_for_an_unsaturated_patient(self, calculator):
+        for data in (dict(LOW_PATIENT), {**LOW_PATIENT, "years": 1}):
             codes = {warning.code for warning in calculator.calculate(data).warnings}
             assert codes == {"no_published_risk_categories"}
             # Separate assert: `==` chained with `<=` would parse as a comparison
             # chain, and a future superset check would silently drop the
             # registered-vocabulary guarantee.
             assert codes <= WARNING_CODES
+
+    def test_a_saturated_patient_adds_exactly_one_more_warning(self, calculator):
+        """Design §9.4: the saturation disclosure is one warning naming every
+        affected key, not one per key, and it never adds a `result_clamped`
+        here because this module has no clamp."""
+        codes = [w.code for w in calculator.calculate({**SATURATED_PATIENT, "years": 10}).warnings]
+        assert sorted(codes) == ["no_published_risk_categories", "saturation_risk"]
 
 
 class TestAssumptions:
@@ -532,18 +555,24 @@ class TestAssumptions:
 class TestNoClampInThisModule:
     """Pinning the absence of a `[0, 100]` clamp, for the §9.4 source check.
 
-    The audit's defect 6 and the design §9.3 catalogue both list `smart2` among
-    the calculators that clamp with `max(0, min(100, risk))`. This module
-    contains no such expression, and it needs none: `1 - (1 - b) ** e` with
-    `0 < b < 1` and `e > 0` is confined to `(0, 100)` for every input the model
-    accepts, which the migration sweep confirmed over 24,440 calls (largest
-    payload value 100.0, reached by rounding). Adding a clamp or a
-    `result_clamped` disclosure here would describe an adjustment that does not
-    happen, so the behaviour is pinned as it is and the catalogue row is left for
-    a ruling.
+    The audit's defect 6 and the design §9.3 catalogue both listed `smart2` among
+    the calculators that clamp with `max(0, min(100, risk))`. This module contains
+    no such expression, and it needs none: `1 - (1 - b) ** e` with `0 < b < 1` and
+    `e > 0` is confined to `(0, 100)` for every input the model accepts, which the
+    migration sweep confirmed over 24,440 calls (largest payload value 100.0,
+    reached by rounding). Adding a clamp or a `result_clamped` disclosure here
+    would describe an adjustment that does not happen.
+
+    **What this class does NOT claim** is that an unsaturated payload is
+    undisclosed. The earlier draft of this docstring inferred that from the
+    missing clamp, and design §9.4 as ruled triggers on the reported value rather
+    than on the presence of a clamp — so `saturation_risk` does fire here, and
+    `TestSaturationDisclosure` pins it. The clamp fact and the disclosure rule are
+    independent, and conflating them is what let a 100.0% ten-year risk ship in
+    silence.
     """
 
-    def test_a_saturated_patient_prints_100_and_nothing_is_disclosed(self, calculator):
+    def test_a_saturated_patient_prints_100_and_nothing_is_clamped(self, calculator):
         result = calculator.calculate({**SATURATED_PATIENT, "years": 10})
         assert_value(result, "ascvd_risk_10y", 100.0)
         assert not [a for a in result.assumptions if a.kind == "result_clamped"]
@@ -553,6 +582,62 @@ class TestNoClampInThisModule:
         for profile in (GOLDEN_PATIENT, LOW_PATIENT, SATURATED_PATIENT):
             for measure in calculator.calculate(profile).scores:
                 assert 0.0 <= measure.value <= 100.0
+
+
+class TestSaturationDisclosure:
+    """Design §9.4, value-triggered branch: no clamp exists, so a reported value
+    at or above 95% is named by one `saturation_risk` warning."""
+
+    def test_the_module_threshold_and_the_test_constant_agree(self):
+        assert _SATURATION_WARNING_PCT == SATURATION_PCT
+
+    def test_every_horizon_at_or_above_the_threshold_is_named_exactly_once(self, calculator):
+        result = calculator.calculate({**SATURATED_PATIENT, "years": 10})
+        warnings = [w for w in result.warnings if w.code == "saturation_risk"]
+        assert len(warnings) == 1
+        message = warnings[0].message
+        saturated = [m.key for m in result.scores if m.value >= SATURATION_PCT]
+        assert saturated, "the saturated profile must produce at least one qualifying horizon"
+        for key in saturated:
+            assert key in message, f"{key} is at or above {SATURATION_PCT} but is not named"
+        for key in (m.key for m in result.scores if m.value < SATURATION_PCT):
+            assert key not in message, f"{key} is below the threshold but is named"
+
+    def test_the_reference_patient_is_itself_saturated(self, calculator):
+        """Not a synthetic extreme: the published SMART2 worked example reaches
+        96.88% at ten years, so the disclosure fires on the module's own golden
+        patient. That is why the trigger had to be the value rather than the
+        presence of a clamp -- the silent 95+ case is the reference case."""
+        result = calculator.calculate(dict(GOLDEN_PATIENT))
+        assert_value(result, "ascvd_risk_10y", 96.88)
+        assert [w for w in result.warnings if w.code == "saturation_risk"]
+
+    def test_an_unsaturated_patient_emits_no_saturation_warning(self, calculator):
+        result = calculator.calculate(dict(LOW_PATIENT))
+        assert not [w for w in result.warnings if w.code == "saturation_risk"]
+        assert all(m.value < SATURATION_PCT for m in result.scores)
+
+    def test_the_trigger_reads_the_reported_value_not_the_raw_float(self, calculator):
+        """The base rounds to the declared precision before assembly, so the
+        number the caller reads is what must be compared. A raw 94.99641 prints as
+        `95.0` and must disclose; a raw 94.99358 prints as `94.99` and must not."""
+        just_over = calculator.calculate({**BOUNDARY_PATIENT, "years": 10})
+        assert_value(just_over, "ascvd_risk_10y", 95.0)
+        assert [w for w in just_over.warnings if w.code == "saturation_risk"]
+
+        just_under = calculator.calculate({**BOUNDARY_PATIENT, "systolic_bp": 132.23, "years": 10})
+        assert_value(just_under, "ascvd_risk_10y", 94.99)
+        assert not [w for w in just_under.warnings if w.code == "saturation_risk"]
+
+    def test_the_warning_says_what_the_number_is(self, calculator):
+        """A saturated value is an artifact of the equation, not a measurement,
+        and the message has to say so — plus that it is not a decision threshold."""
+        message = next(
+            w.message for w in calculator.calculate({**SATURATED_PATIENT, "years": 10}).warnings
+            if w.code == "saturation_risk"
+        )
+        for fragment in ("saturates", "95%", "outside the range the model was fitted to"):
+            assert fragment in message, f"{fragment!r} missing from the disclosure"
 
 
 class TestEnvelopeShape:

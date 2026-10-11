@@ -11,6 +11,12 @@ score, so all ten measures are declared `NoBandsPublished` and the base emits th
 design §6.6 standing warning for them; the deleted `_get_risk_level` returned the
 `"Not available"` sentinel for every input.
 
+This module contains no `[0, 100]` clamp and needs none: `1 - (1 - b) ** e` with
+`0 < b < 1` and `e > 0` is confined to `(0, 100)` for every accepted input. That
+is not a reason to stay silent about a saturated number, so design §9.4's
+saturation rule is triggered on the value rather than on the presence of a clamp:
+every measure reporting 95% or more is named by one `saturation_risk` warning.
+
 Estimation of recurrent atherosclerotic cardiovascular event risk in patients with established cardiovascular disease: the updated SMART2 algorithm
 European Heart Journal, Volume 43, Issue 18, 7 May 2022, Pages 1715–1727, https://doi.org/10.1093/eurheartj/ehac056
 """
@@ -28,7 +34,7 @@ from cardioriskmcp.core.base import (
     normalize_sex,
 )
 from cardioriskmcp.core.declaration import MeasureSpec, NoBandsPublished
-from cardioriskmcp.core.envelope import Assumption, Guideline
+from cardioriskmcp.core.envelope import Assumption, Guideline, Warning
 
 
 # =========================================================
@@ -82,6 +88,12 @@ _REGION_RATIOS = {
 }
 
 _MEAN_LP = -0.0463729
+
+# At or above this reported percent the proportional-hazards equation has reached
+# the ceiling of the probability scale, and the number is an artifact of the model
+# rather than a measurement. Design §9.4 takes this threshold from `score2_hf`,
+# which has used it since before the migration.
+_SATURATION_WARNING_PCT = 95.0
 
 
 class RegionRisk(StrEnum):
@@ -203,6 +215,59 @@ def _headline_for(p: Smart2Input) -> str:
 
 
 # =========================================================
+# SATURATION DISCLOSURE (design §9.4)
+# =========================================================
+
+def _saturated_keys(values: Dict[str, float]) -> list[str]:
+    """The measures whose **reported** value is at or above `_SATURATION_WARNING_PCT`.
+
+    Compared on the measure's declared precision grid, because that is the number
+    the caller reads: the base rounds each raw value to `spec.precision` before
+    assembly (design §10.1), so a raw float of 94.9964 prints as `95.0`. A
+    comparison on the raw float would let that saturated payload through
+    undisclosed, and a disclosure that disagrees with the value printed beside it
+    is worse than none. The precision is read from the declaration rather than
+    restated here, so the two cannot drift.
+
+    Keys come back in declaration order, which is horizon order.
+    """
+    return [
+        spec.key
+        for spec in ASCVD_RISK_MEASURES
+        if round(values[spec.key], spec.precision) >= _SATURATION_WARNING_PCT
+    ]
+
+
+def _saturation_warnings(values: Dict[str, float]) -> list[Warning]:
+    """One `saturation_risk` warning naming every saturated horizon, or none.
+
+    Design §9.4 as ruled: a value at or above 95% is disclosed as `result_clamped`
+    where a clamp exists and bit, and as `saturation_risk` where none does. This
+    module has no clamp, so only the second branch can fire and `result_clamped`
+    never appears here. One warning per call rather than one per key, naming every
+    affected key, because a ten-horizon response that qualifies one value and
+    leaves nine silent cannot be read correctly.
+    """
+    saturated = _saturated_keys(values)
+    if not saturated:
+        return []
+    return [
+        Warning(
+            code="saturation_risk",
+            message=(
+                f"Predicted risk reaches the ceiling of the scale for "
+                f"{', '.join(saturated)}: the SMART2 proportional-hazards equation "
+                "saturates near 100%, so a value at or above 95% marks an input "
+                "combination outside the range the model was fitted to rather than "
+                "a measurable difference from a patient at 90%. Do not read these "
+                "values as a treatment decision threshold; horizons reported below "
+                "95% are not affected."
+            ),
+        )
+    ]
+
+
+# =========================================================
 # SMART2 CALCULATOR
 # =========================================================
 
@@ -214,7 +279,9 @@ class Smart2Calculator(BaseCalculator[Smart2Input]):
     predictor drives all ten yearly horizons, so every call returns
     `ascvd_risk_1y` … `ascvd_risk_10y` and `years` selects only the headline.
     No guideline risk categories exist for this score, so all ten measures carry
-    a null band triple and the base emits the standing warning that says so.
+    a null band triple and the base emits the standing warning that says so. Any
+    horizon reporting 95% or more is named by a `saturation_risk` warning, because
+    a number that close to 100% is the equation saturating, not a measurement.
     """
 
     # `definition` is null rather than guessed: the audit table marks it 📄 (cited
@@ -271,6 +338,9 @@ class Smart2Calculator(BaseCalculator[Smart2Input]):
         become the measures' declared 2 dp precision and the base's band state
         (design §10.1). The exponent does not depend on the horizon, so it is
         evaluated once and the ten baseline risks are walked in table order.
+
+        The saturation warning adds no arithmetic; it reads the values already
+        computed and discloses them (design §9.4).
         """
         p = validated_input
 
@@ -319,6 +389,7 @@ class Smart2Calculator(BaseCalculator[Smart2Input]):
         return Computation(
             values=values,
             assumptions=self._years_assumption(p),
+            warnings=_saturation_warnings(values),
         )
 
     @staticmethod
