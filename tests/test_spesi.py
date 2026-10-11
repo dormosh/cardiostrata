@@ -227,9 +227,6 @@ class TestCalculatorMetadata:
     def test_calculator_description(self, calculator):
         assert "pulmonary embolism" in calculator.description.lower()
 
-    def test_score_unit_is_points(self, calculator):
-        assert calculator.score_unit == "points"
-
     def test_get_input_model(self, calculator):
         assert calculator.get_input_model() is SpesiInput
 

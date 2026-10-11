@@ -532,10 +532,6 @@ class QRISK3Calculator(BaseCalculator[QRISK3Input]):
             "cvd_risk_10y, in percent, banded low (<5%) / moderate (5-10%) / high (>=10%)."
         )
 
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "percentage"
-
     def get_input_model(self) -> type[QRISK3Input]:
         return QRISK3Input
 

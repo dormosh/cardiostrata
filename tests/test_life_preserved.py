@@ -1300,9 +1300,6 @@ class TestCalculatorMetadata:
     def test_name(self, calc):
         assert calc.name == "life_preserved"
 
-    def test_score_unit(self, calc):
-        assert calc.score_unit == "percentage"
-
     def test_input_model(self, calc):
         assert calc.get_input_model() is LifePreservedInput
 

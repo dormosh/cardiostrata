@@ -22,7 +22,7 @@ repo prose, and design §7 admits an `Action` only once the §16 pass has source
 to a node id (Task 29).
 """
 
-from typing import Dict, Literal
+from typing import Dict
 
 from pydantic import Field
 
@@ -125,10 +125,6 @@ class PreciseDaptCalculator(BaseCalculator[PreciseDaptInput]):
             "dual antiplatelet therapy (DAPT) after percutaneous coronary intervention (PCI). "
             "Score >= 25 indicates High Bleeding Risk (HBR)."
         )
-
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "points"
 
     def get_input_model(self) -> type[PreciseDaptInput]:
         return PreciseDaptInput

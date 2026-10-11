@@ -90,9 +90,6 @@ class TestPlnRiskCalculatorProperties:
         assert "PLN" in calculator.description
         assert "ventricular arrhythmia" in calculator.description
 
-    def test_score_unit(self, calculator):
-        assert calculator.score_unit == "percentage"
-
     def test_get_input_model(self, calculator):
         assert calculator.get_input_model() is PlnRiskInput
 

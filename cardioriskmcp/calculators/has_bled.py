@@ -29,8 +29,6 @@ factors" wording above is repo prose, and design §7 admits an `Action` only onc
 §16 pass has sourced it to a node id (Task 29).
 """
 
-from typing import Literal
-
 from pydantic import Field
 
 from cardioriskmcp.core.base import BaseCalculator, CalculatorInput, Computation
@@ -150,10 +148,6 @@ class HasBledCalculator(BaseCalculator[HasBledInput]):
             "starting or withdrawing anticoagulation; use the score to identify "
             "modifiable risk factors."
         )
-
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "points"
 
     def get_input_model(self) -> type[HasBledInput]:
         return HasBledInput

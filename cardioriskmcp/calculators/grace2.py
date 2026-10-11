@@ -1186,10 +1186,6 @@ class Grace2Calculator(BaseCalculator[Grace2Input]):
             "and ST-segment deviation."
         )
 
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "percentage"
-
     def get_input_model(self) -> type[Grace2Input]:
         return Grace2Input
 

@@ -3,10 +3,12 @@
 import importlib
 import inspect
 import pkgutil
+from functools import lru_cache
 from types import ModuleType
 from typing import Any, Dict, List, Type
 from pydantic import ValidationError
-from .base import BaseCalculator, CalculatorDescription, CalculatorResult
+from .base import BaseCalculator, CalculatorDescription, MeasureSummary
+from .envelope import ResultContractError, RiskResult
 
 def discover_calculator_modules(package_name: str = "cardioriskmcp.calculators") -> List[ModuleType]:
     """Import and return all calculator modules in deterministic order."""
@@ -38,6 +40,41 @@ def _discover_calculator_classes(package_name: str = "cardioriskmcp.calculators"
                 continue
             discovered.append(cls)
     return discovered
+
+
+@lru_cache(maxsize=1)
+def _output_schema() -> Dict[str, Any]:
+    """The `RiskResult` JSON schema, generated once per process.
+
+    The output contract is one shared type, so the schema is a property of the
+    contract rather than of a calculator; what varies per calculator is which
+    measures it declares. Pydantic copies a `dict` field when it validates, so
+    handing the cached object to 33 descriptions cannot leak a mutation between them.
+    """
+    return RiskResult.model_json_schema()
+
+
+def _describe(calc: BaseCalculator) -> CalculatorDescription:
+    """Generate one calculator's discovery record from its declarations (design §11).
+
+    Both schemas are generated, never hand-written. The measure list comes from the
+    static `measures` tuple rather than `measures_for`, because discovery happens
+    before any input exists; for the three calculators that key measure names on a
+    selected horizon (`life_hf`, `life_preserved`, `smart2_hf`) the listed `<years>`
+    keys are the default horizon's, and their descriptions name the selector.
+    """
+    measures = [
+        MeasureSummary(key=spec.key, label=spec.label, unit=spec.unit, horizon=spec.horizon)
+        for spec in calc.measures
+    ]
+    return CalculatorDescription(
+        id=calc.name,
+        description=calc.description,
+        measures=measures,
+        measure_keys=[measure.key for measure in measures],
+        input_schema=calc.get_input_schema(),
+        output_schema=_output_schema(),
+    )
 
 
 class CalculatorRegistry:
@@ -74,17 +111,16 @@ class CalculatorRegistry:
     def describe_all(self) -> List[CalculatorDescription]:
         """Return a sorted list of calculator descriptions."""
         return [
-            CalculatorDescription(
-                id=calc.name,
-                description=calc.description,
-                score_unit=calc.score_unit,
-                schema=calc.get_input_schema(),
-            )
+            _describe(calc)
             for calc in sorted(self._instances.values(), key=lambda c: c.name)
         ]
 
     def describe_one(self, calc_id: str) -> CalculatorDescription:
         """Return the description for a single calculator by ID.
+
+        The description carries both schemas: the input schema from the calculator's
+        input model and the output schema of the shared `RiskResult` envelope, plus
+        the measure keys and the per-measure label/unit/horizon it declares (§11).
 
         Raises:
             ValueError: If the calculator ID is not found.
@@ -92,20 +128,23 @@ class CalculatorRegistry:
         if calc_id not in self._instances:
             available = ", ".join(sorted(self._instances.keys()))
             raise ValueError(f"Calculator '{calc_id}' not found. Available: {available}")
-        calc = self._instances[calc_id]
-        return CalculatorDescription(
-            id=calc.name,
-            description=calc.description,
-            score_unit=calc.score_unit,
-            schema=calc.get_input_schema(),
-        )
+        return _describe(self._instances[calc_id])
 
-    def calculate(self, calc_id: str, parameters: Dict[str, Any]) -> CalculatorResult:
+    def calculate(self, calc_id: str, parameters: Dict[str, Any]) -> RiskResult:
         """Calculate a score for a registered calculator.
 
+        The three failure messages are distinguishable on purpose, and the branch is
+        on exception type rather than on anything read off the error object: a
+        `ValidationError` can only come from the input validation in
+        `BaseCalculator.calculate`, because every failure of the assembly phase is a
+        `ResultContractError`. So "input validation error" is a statement about the
+        caller and "result contract error" is a statement about a calculator module
+        that broke the envelope; under the old single-`ValidationError` branch the two
+        were indistinguishable, and the label could lie.
+
         Raises:
-            ValueError: If the calculator is not found, input validation fails,
-                or an unexpected error occurs.
+            ValueError: If the calculator is not found, input validation fails, the
+                calculator breaks the result contract, or an unexpected error occurs.
         """
         if calc_id not in self._instances:
             available = ", ".join(sorted(self._instances.keys()))
@@ -115,6 +154,11 @@ class CalculatorRegistry:
             return calc.calculate(parameters)
         except ValidationError as e:
             raise ValueError(f"Input validation error for calculator '{calc_id}': {e}") from e
+        except ResultContractError as e:
+            raise ValueError(
+                f"Result contract error for calculator '{calc_id}' — this is a defect "
+                f"in the calculator, not in the input: {e}"
+            ) from e
         except Exception as e:
             raise ValueError(f"Unexpected error for calculator '{calc_id}': {e}") from e
 

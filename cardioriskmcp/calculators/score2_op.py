@@ -344,10 +344,6 @@ class Score2OPCalculator(BaseCalculator[Score2OPInput]):
             "ages 70 and older."
         )
 
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "percentage"
-
     def get_input_model(self) -> type[Score2OPInput]:
         return Score2OPInput
 

@@ -13,12 +13,17 @@ design §6.6 standing warning that a `NoBandsPublished` declaration obliges, poi
 There is no path by which a subclass returns a result model, and no `_get_risk_level`
 for a calculator to drift: 33 implementations of band logic collapse into the one
 resolver in `core/resolution.py`.
+
+Failure phases are typed apart (design §11): a bad input raises `ValidationError` from
+the validation step, and anything that goes wrong after it raises
+`ResultContractError`. A caller can therefore tell "your data was wrong" from "this
+calculator module is broken" without reading the message.
 """
 
 from abc import ABC, abstractmethod
-from typing import Any, Callable, Dict, Generic, Literal, TypeVar
+from typing import Any, Callable, Dict, Generic, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from cardioriskmcp.core.declaration import (
     BandLadder,
@@ -32,7 +37,9 @@ from cardioriskmcp.core.envelope import (
     Assumption,
     Guideline,
     Measure,
+    ResultContractError,
     RiskResult,
+    Unit,
     Warning,
 )
 from cardioriskmcp.core.resolution import (
@@ -67,16 +74,48 @@ class CalculatorInput(BaseModel):
 I = TypeVar("I", bound=CalculatorInput)
 
 
+class MeasureSummary(BaseModel):
+    """One declared measure as the discovery surface shows it (design §11).
+
+    `key`, `label`, `unit` and `horizon` only: enough for a caller to pick a
+    calculator and read its numbers before calling it, and nothing that varies per
+    call. There is no `headline` here — for the selector-driven calculators it is
+    resolved per call, so a discovery-time value would be a guess — and no band
+    fields, because those are results rather than declarations.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    key: str
+    label: str
+    unit: Unit
+    horizon: str
+
+
 class CalculatorDescription(BaseModel):
-    """Metadata about a registered calculator."""
+    """Metadata about a registered calculator (design §11).
+
+    Nothing here is hand-written: `input_schema` comes from the calculator's input
+    model, `output_schema` from the shared `RiskResult` type, and `measures` /
+    `measure_keys` from its `MeasureSpec` declarations. `schema` was renamed to
+    `input_schema` because it shadowed a `BaseModel` attribute and warned on every
+    import.
+
+    There is no per-calculator unit field. The unit field the old three-field result
+    carried described its one score; the envelope has `scores[]`, each measure
+    carrying its own unit, and 8 of the 33 calculators declare measures in more than
+    one unit. A summary field would be a second, weaker statement of a fact the
+    measures already state precisely.
+    """
+
     model_config = ConfigDict(frozen=True, protected_namespaces=())
 
     id: str
     description: str
-    # The result contract carries `unit` on each measure, so `ScoreType` is gone; the
-    # discovery surface keeps its current field names until Task 27 renames them.
-    score_unit: Literal["points", "percentage"]
-    schema: Dict[str, Any]
+    measures: list[MeasureSummary]
+    measure_keys: list[str]
+    input_schema: Dict[str, Any]
+    output_schema: Dict[str, Any]
 
 
 class Computation(BaseModel):
@@ -133,16 +172,6 @@ class BaseCalculator(ABC, Generic[I]):
         """Return a description of the calculator."""
         ...
 
-    @property
-    @abstractmethod
-    def score_unit(self) -> Literal["points", "percentage"]:
-        """Return the type of score this calculator produces.
-
-        Either 'points' (e.g., CHA2DS2-VASc integer points) or
-        'percentage' (e.g., SCORE2 10-year risk percent).
-        """
-        ...
-
     def calculate(self, input_data: Dict[str, Any]) -> RiskResult:
         """Assemble this calculator's result envelope.
 
@@ -158,12 +187,31 @@ class BaseCalculator(ABC, Generic[I]):
             The `RiskResult` envelope for this call.
 
         Raises:
-            pydantic.ValidationError: If input data fails validation.
-            ValueError: If `_compute`'s keys do not match the declared measures, if
-                `_compute` writes the standing warning the base owns, or a measure
-                returns null without declaring a `null_reason`.
+            pydantic.ValidationError: If input data fails validation. This is the
+                only place a `ValidationError` escapes, so a caller can read one as
+                "the input was wrong".
+            ResultContractError: If assembly fails — a defect in this calculator,
+                never in the caller's data. See `_assemble`.
         """
         validated = self.get_input_model().model_validate(input_data)
+        try:
+            return self._assemble(validated)
+        except ValidationError as exc:
+            raise ResultContractError(
+                f"{self.name} assembled a result that fails the envelope contract: {exc}"
+            ) from exc
+
+    def _assemble(self, validated: I) -> RiskResult:
+        """Everything that happens after the input validated.
+
+        Split out so the boundary between "the caller was wrong" and "this calculator
+        is wrong" is a line of code rather than a convention: a `ValidationError`
+        raised here can only come from building the envelope, or from a calculator's
+        own model inside `_compute`, so `calculate` translates it to
+        `ResultContractError`. Without that translation the registry cannot say
+        "input validation error" truthfully, and a calculator that breaks the
+        contract is reported as a caller mistake (design §11).
+        """
         computation = self._compute(validated)
         specs = self.measures_for(validated)
         self._check_measure_keys(computation, specs)
@@ -239,7 +287,7 @@ class BaseCalculator(ABC, Generic[I]):
             problems.append(f"missing declared measure(s): {', '.join(missing)}")
         if extra:
             problems.append(f"values for undeclared measure(s): {', '.join(extra)}")
-        raise ValueError(
+        raise ResultContractError(
             f"{self.name}._compute must return a value for every declared measure; "
             + "; ".join(problems)
         )
@@ -261,7 +309,7 @@ class BaseCalculator(ABC, Generic[I]):
             if warning.code == _NO_BANDS_WARNING_CODE
         ]
         if handwritten:
-            raise ValueError(
+            raise ResultContractError(
                 f"{self.name} must not emit the '{_NO_BANDS_WARNING_CODE}' warning itself: "
                 "the base emits it from each NoBandsPublished declaration, once per "
                 "distinct reason (design §6.6). Declare that band state instead. "
@@ -298,7 +346,7 @@ class BaseCalculator(ABC, Generic[I]):
         try:
             return getattr(validated, by_input.field)
         except AttributeError:
-            raise ValueError(
+            raise ResultContractError(
                 f"measure '{spec.key}' declares a ByInput ladder on field "
                 f"'{by_input.field}', which {type(validated).__name__} does not have"
             ) from None
@@ -368,7 +416,7 @@ class BaseCalculator(ABC, Generic[I]):
         """
         if shell.value is None:
             if spec.null_reason is None:
-                raise ValueError(
+                raise ResultContractError(
                     f"measure '{spec.key}' returned no value but declares no null_reason: "
                     "design §5.4 requires a null value to state why, and design §8.2 "
                     "renders that reason into the measure's interpretation"

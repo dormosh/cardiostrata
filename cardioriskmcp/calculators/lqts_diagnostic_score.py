@@ -47,7 +47,7 @@ function: the base resolves the rung, so the deleted `_probability_band` and
 """
 
 from enum import StrEnum
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 
 from pydantic import BaseModel, BeforeValidator, Field
 
@@ -394,10 +394,6 @@ class LqtsDiagnosticScoreCalculator(BaseCalculator[LqtsDiagnosticScoreInput]):
             "without stress are alternatives. QTc is assumed Bazett-corrected, "
             "and secondary causes of QT prolongation must be excluded."
         )
-
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "points"
 
     def get_input_model(self) -> type[LqtsDiagnosticScoreInput]:
         return LqtsDiagnosticScoreInput

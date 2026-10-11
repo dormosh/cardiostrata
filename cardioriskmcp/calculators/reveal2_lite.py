@@ -28,7 +28,7 @@ negative totals design §19.2 asks about for REVEAL 2.0 - an earlier draft of th
 section said "both", which summing the item contributions disproves.
 """
 
-from typing import Annotated, Literal, Optional
+from typing import Annotated, Optional
 
 from pydantic import Field, BeforeValidator, model_validator
 
@@ -174,10 +174,6 @@ class Reveal2LiteCalculator(BaseCalculator[Reveal2LiteInput]):
             "Score = raw sum + 6, so its items yield a reachable range of 1 to "
             "14. Low risk: <=5, Intermediate: 6-7, High: >=8."
         )
-
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "points"
 
     def get_input_model(self) -> type[Reveal2LiteInput]:
         return Reveal2LiteInput

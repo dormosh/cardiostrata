@@ -227,10 +227,6 @@ class Reveal2Calculator(BaseCalculator[Reveal2Input]):
             "High: >=9 (>10.7%)."
         )
 
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "points"
-
     def get_input_model(self) -> type[Reveal2Input]:
         return Reveal2Input
 

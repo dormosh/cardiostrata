@@ -168,10 +168,6 @@ class PesiCalculator(BaseCalculator[PesiInput]):
             "30-day mortality risk. Score ranges from 0 to 220."
         )
 
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "points"
-
     def get_input_model(self) -> type[PesiInput]:
         return PesiInput
 

@@ -191,10 +191,6 @@ class LmnaRiskVtaCalculator(BaseCalculator[LmnaRiskVtaInput]):
             "5-15% it may be considered, and above 15% it should be considered."
         )
 
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "percentage"
-
     def get_input_model(self) -> type[LmnaRiskVtaInput]:
         return LmnaRiskVtaInput
 

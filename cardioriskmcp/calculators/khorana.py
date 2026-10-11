@@ -32,7 +32,7 @@ Two measures, and only one of them is a number this model can produce:
 """
 
 from enum import StrEnum
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 
 from pydantic import BaseModel, BeforeValidator, Field
 
@@ -303,10 +303,6 @@ class KhoranaCalculator(BaseCalculator[KhoranaInput]):
             "is a published range (0.3-0.8 / 1.8-2.0 / 6.7-7.1%) and is "
             "reported in the audit payload."
         )
-
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "points"
 
     def get_input_model(self) -> type[KhoranaInput]:
         return KhoranaInput

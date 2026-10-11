@@ -28,7 +28,7 @@ PAH-targeted therapy the guidelines recommend the simplified four-strata tool
 from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP
 from enum import StrEnum
-from typing import Annotated, Any, Literal, Optional
+from typing import Annotated, Any, Optional
 
 from pydantic import BaseModel, BeforeValidator, Field, model_validator
 
@@ -897,10 +897,6 @@ class PahRisk3StrataCalculator(BaseCalculator[PahRisk3StrataInput]):
             "(5-20%), High: 2.5 to 3.0 (>20%). Use at diagnosis; for follow-up on "
             "PAH-targeted therapy use the four-strata tool instead."
         )
-
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "points"
 
     def get_input_model(self) -> type[PahRisk3StrataInput]:
         return PahRisk3StrataInput

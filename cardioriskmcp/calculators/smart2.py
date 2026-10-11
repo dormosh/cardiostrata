@@ -321,10 +321,6 @@ class Smart2Calculator(BaseCalculator[Smart2Input]):
             "is the headline. No guideline risk categories exist for this score."
         )
 
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "percentage"
-
     def get_input_model(self) -> type[Smart2Input]:
         return Smart2Input
 

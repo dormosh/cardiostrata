@@ -120,10 +120,6 @@ class DukeTreadmillCalculator(BaseCalculator[DukeTreadmillInput]):
             "Score >= 5: Low Risk, -10 to 4: Moderate Risk, < -10: High Risk."
         )
 
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "points"
-
     def get_input_model(self) -> type[DukeTreadmillInput]:
         return DukeTreadmillInput
 

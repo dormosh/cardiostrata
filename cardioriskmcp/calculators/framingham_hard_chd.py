@@ -244,10 +244,6 @@ class FraminghamHardCHDCalculator(BaseCalculator[FraminghamHardCHDInput]):
             "measure, hard_chd_risk_10y, banded low (<10%) / moderate (10-20%) / high (>=20%)."
         )
 
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "percentage"
-
     def get_input_model(self) -> type[FraminghamHardCHDInput]:
         return FraminghamHardCHDInput
 

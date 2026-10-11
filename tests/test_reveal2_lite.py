@@ -572,9 +572,6 @@ class TestCalculatorMetadata:
         assert "pulmonary arterial hypertension" in calculator.description
         assert "1 to 14" in calculator.description
 
-    def test_score_unit(self, calculator):
-        assert calculator.score_unit == "points"
-
     def test_input_model(self, calculator):
         assert calculator.get_input_model() is Reveal2LiteInput
 

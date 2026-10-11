@@ -590,9 +590,6 @@ class TestCalculatorMetadata:
         assert "-6 to +17" in calculator.description
         assert "23" not in calculator.description
 
-    def test_score_unit_is_points(self, calculator):
-        assert calculator.score_unit == "points"
-
     def test_get_input_model(self, calculator):
         assert calculator.get_input_model() is Reveal2Input
 

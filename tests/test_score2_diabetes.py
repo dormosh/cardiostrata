@@ -449,9 +449,6 @@ class TestCalculatorMetadata:
     def test_name(self, calculator):
         assert calculator.name == "score2_diabetes"
 
-    def test_score_unit(self, calculator):
-        assert calculator.score_unit == "percentage"
-
     def test_input_model(self, calculator):
         assert calculator.get_input_model() == Score2DiabetesInput
 

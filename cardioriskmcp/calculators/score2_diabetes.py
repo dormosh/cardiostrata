@@ -406,10 +406,6 @@ class Score2DiabetesCalculator(BaseCalculator[Score2DiabetesInput]):
             "guidelines for European patients aged 18-69 with diabetes."
         )
 
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "percentage"
-
     def get_input_model(self) -> type[Score2DiabetesInput]:
         return Score2DiabetesInput
 

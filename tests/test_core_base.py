@@ -23,6 +23,12 @@ Every migration task rewrites its calculator's assertions onto those helpers, so
 their pass paths and their failure messages are pinned here rather than 33 times
 over.
 
+Task 27 adds the phase split: input validation raises `ValidationError`, and every
+failure of the assembly phase raises `ResultContractError` with the pydantic cause
+preserved, which is what lets the registry label the two differently (design §11).
+The contract-check assertions therefore name `ResultContractError`, the type raised
+at this layer.
+
 Variants subclass `DummyCalculator` and override only the declaration or the
 values they are about.
 """
@@ -61,6 +67,7 @@ from cardioriskmcp.core.envelope import (
     Assumption,
     Guideline,
     Measure,
+    ResultContractError,
     RiskResult,
     Warning,
 )
@@ -168,10 +175,6 @@ class DummyCalculator(BaseCalculator[DummyInput]):
     def description(self) -> str:
         return "A dummy calculator for base-class tests."
 
-    @property
-    def score_unit(self):
-        return "percentage"
-
     def get_input_model(self) -> type[DummyInput]:
         return DummyInput
 
@@ -209,7 +212,7 @@ def test_a_missing_measure_key_raises_naming_it():
             "unbanded_risk": 1.0,
         }
 
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(ResultContractError) as excinfo:
         MissingKeyCalculator().calculate({"age": 50})
     assert "risk_percent" in str(excinfo.value)
 
@@ -220,7 +223,7 @@ def test_an_extra_measure_key_raises_naming_it():
             DummyCalculator.computed_values, invented_measure=1.0
         )
 
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(ResultContractError) as excinfo:
         ExtraKeyCalculator().calculate({"age": 50})
     assert "invented_measure" in str(excinfo.value)
 
@@ -240,7 +243,7 @@ def test_the_key_set_is_checked_before_any_result_is_built():
         headline = "alpha"
         computed_values = {"beta": None}
 
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(ResultContractError) as excinfo:
         MismatchedCalculator().calculate({"age": 50})
     assert "alpha" in str(excinfo.value)
     assert "beta" in str(excinfo.value)
@@ -489,7 +492,7 @@ def test_a_calculator_cannot_write_the_base_s_standing_warning_itself():
                 ],
             )
 
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(ResultContractError) as excinfo:
         HandwrittenWarningCalculator().calculate({"age": 50})
     assert "no_published_risk_categories" in str(excinfo.value)
     assert "NoBandsPublished" in str(excinfo.value)
@@ -526,7 +529,7 @@ def test_a_null_value_uses_the_declared_null_reason():
 
 
 def test_a_null_value_without_a_declared_reason_raises_naming_the_key():
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(ResultContractError) as excinfo:
         NullWithoutReasonCalculator().calculate({"age": 70})
     assert "risk_percent" in str(excinfo.value)
     assert "null_reason" in str(excinfo.value)
@@ -549,11 +552,20 @@ def test_a_callable_headline_receives_the_validated_input():
 
 
 def test_a_headline_naming_an_undeclared_key_is_rejected_by_the_envelope():
+    """The envelope rejects it, and the base reports it as a contract failure.
+
+    `RiskResult` raises a `ValidationError`, but the input already validated, so the
+    base translates it to `ResultContractError` — the only way the registry can tell
+    a caller's mistake from a calculator's defect (design §11).
+    """
+
     class BadHeadlineCalculator(DummyCalculator):
         headline = "not_a_measure"
 
-    with pytest.raises(ValidationError):
+    with pytest.raises(ResultContractError) as excinfo:
         BadHeadlineCalculator().calculate({"age": 50})
+    assert isinstance(excinfo.value.__cause__, ValidationError)
+    assert "not_a_measure" in str(excinfo.value)
 
 
 # ---------------------------------------------------------------------------
@@ -649,7 +661,7 @@ def test_a_resolved_set_that_omits_a_produced_value_still_raises():
         def _compute(self, p: DummyInput) -> Computation:
             return Computation(values={"alpha": 1.0, "beta": 2.0})
 
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(ResultContractError) as excinfo:
         StaleCalculator().calculate({"age": 50})
     assert "beta" in str(excinfo.value)
 
@@ -695,6 +707,26 @@ def test_a_standing_warning_covers_only_the_measures_this_call_emits():
 def test_input_validation_runs_before_compute(dummy: DummyCalculator):
     with pytest.raises(ValidationError):
         dummy.calculate({})
+
+
+def test_a_bad_input_is_never_labelled_a_contract_error(dummy: DummyCalculator):
+    """The translation covers assembly only.
+
+    A `ValidationError` from `model_validate` escapes unchanged, so "input
+    validation error" stays a true statement at the registry layer (design §11).
+    """
+
+    class ExplodingOnCompute(DummyCalculator):
+        def _compute(self, p: DummyInput) -> Computation:
+            raise ZeroDivisionError("never reached: the input is invalid")
+
+    with pytest.raises(ValidationError):
+        ExplodingOnCompute().calculate({"age": "not an age"})
+
+
+def test_a_contract_error_is_still_a_valueerror():
+    """Callers that caught `ValueError` for these failures keep catching them."""
+    assert issubclass(ResultContractError, ValueError)
 
 
 def test_normalize_sex_still_normalizes_for_input_models():

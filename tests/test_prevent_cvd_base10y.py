@@ -795,9 +795,6 @@ class TestCalculatorMetadata:
         assert "10-year" in calculator.description
         assert "ASCVD" in calculator.description
 
-    def test_score_unit(self, calculator):
-        assert calculator.score_unit == "percentage"
-
     def test_input_model(self, calculator):
         assert calculator.get_input_model() == PreventCvdBase10yInput
 

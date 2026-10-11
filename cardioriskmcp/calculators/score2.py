@@ -224,10 +224,6 @@ class Score2Calculator(BaseCalculator[Score2Input]):
             "40-69."
         )
 
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "percentage"
-
     def get_input_model(self) -> type[Score2Input]:
         return Score2Input
 

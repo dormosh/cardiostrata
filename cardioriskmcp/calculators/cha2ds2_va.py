@@ -19,8 +19,6 @@ anticoagulation wording above is repo prose, and design §7 admits an action
 only once the §16 pass has sourced it to a node id (Task 29).
 """
 
-from typing import Literal
-
 from pydantic import Field
 
 from cardioriskmcp.core.base import BaseCalculator, CalculatorInput, Computation
@@ -110,10 +108,6 @@ class Cha2ds2VaCalculator(BaseCalculator[Cha2ds2VaInput]):
             "from 0 to 8. Unified thresholds: 0 (no anticoagulation), "
             "1 (consider anticoagulation), >= 2 (start anticoagulation)."
         )
-
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "points"
 
     def get_input_model(self) -> type[Cha2ds2VaInput]:
         return Cha2ds2VaInput

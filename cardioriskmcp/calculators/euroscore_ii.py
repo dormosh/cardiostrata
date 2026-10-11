@@ -361,10 +361,6 @@ class EuroscoreIICalculator(BaseCalculator[EuroscoreIIInput]):
             "moderate (4-8%) / high (>8%)."
         )
 
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "percentage"
-
     def get_input_model(self) -> type[EuroscoreIIInput]:
         return EuroscoreIIInput
 

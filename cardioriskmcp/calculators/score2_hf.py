@@ -675,10 +675,6 @@ class Score2HfCalculator(BaseCalculator[Score2HfInput]):
             "threshold without attaching an action to it."
         )
 
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "percentage"
-
     def get_input_model(self) -> type[Score2HfInput]:
         return Score2HfInput
 

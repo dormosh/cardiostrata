@@ -833,10 +833,6 @@ class Smart2HfCalculator(BaseCalculator[Smart2HfInput]):
             "categories exist for this score."
         )
 
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "percentage"
-
     def get_input_model(self) -> type[Smart2HfInput]:
         return Smart2HfInput
 

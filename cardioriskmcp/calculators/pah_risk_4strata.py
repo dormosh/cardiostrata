@@ -53,7 +53,7 @@ Three implementation decisions worth knowing:
 
 from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP
-from typing import Literal, Optional, Sequence
+from typing import Optional, Sequence
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -449,10 +449,6 @@ class PahRisk4StrataCalculator(BaseCalculator[PahRisk4StrataInput]):
             "4=high (>=3.5, >20%). Recommended at follow-up on PAH-targeted "
             "therapy; use pah_risk_3strata for baseline assessment at diagnosis."
         )
-
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "points"
 
     def get_input_model(self) -> type[PahRisk4StrataInput]:
         return PahRisk4StrataInput

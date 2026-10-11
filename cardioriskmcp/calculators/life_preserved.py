@@ -1272,10 +1272,6 @@ class LifePreservedCalculator(BaseCalculator[LifePreservedInput]):
             "score, and no regional recalibration is published."
         )
 
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "percentage"
-
     def get_input_model(self) -> type[LifePreservedInput]:
         return LifePreservedInput
 

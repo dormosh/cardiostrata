@@ -152,9 +152,6 @@ class TestCalculatorMetadata:
     def test_name(self, calculator):
         assert calculator.name == "rcri"
 
-    def test_score_unit(self, calculator):
-        assert calculator.score_unit == "points"
-
     def test_input_model(self, calculator):
         assert calculator.get_input_model() is RcriInput
 

@@ -243,10 +243,6 @@ class SmartCalculator(BaseCalculator[SmartInput]):
             "are published for this score, so it carries no band."
         )
 
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "percentage"
-
     def get_input_model(self) -> type[SmartInput]:
         return SmartInput
 

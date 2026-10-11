@@ -20,8 +20,6 @@ pass has not yet sourced to a node id, and design §7 admits an `Action` only wi
 source (Task 29).
 """
 
-from typing import Literal
-
 from pydantic import Field
 
 from cardioriskmcp.core.base import BaseCalculator, CalculatorInput, Computation
@@ -99,10 +97,6 @@ class SpesiCalculator(BaseCalculator[SpesiInput]):
             "with acute pulmonary embolism into low-risk (score 0) and high-risk (score >0) groups. "
             "Each of the 6 criteria contributes 1 point. Higher scores indicate greater 30-day mortality risk."
         )
-
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "points"
 
     def get_input_model(self) -> type[SpesiInput]:
         return SpesiInput

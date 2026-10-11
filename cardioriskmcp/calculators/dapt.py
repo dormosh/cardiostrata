@@ -23,7 +23,7 @@ wording above is repo prose, and design §7 admits an `Action` only once the §1
 pass has sourced it to a node id (Task 29).
 """
 
-from typing import Dict, Literal
+from typing import Dict
 
 from pydantic import Field
 
@@ -131,10 +131,6 @@ class DaptCalculator(BaseCalculator[DaptInput]):
             "(>12 months) after coronary stent placement. Score >= 2 favors prolonged DAPT; "
             "score < 2 favors standard 12-month DAPT."
         )
-
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "points"
 
     def get_input_model(self) -> type[DaptInput]:
         return DaptInput

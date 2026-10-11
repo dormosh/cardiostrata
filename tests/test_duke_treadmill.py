@@ -204,9 +204,6 @@ class TestCalculatorMetadata:
         assert "duke treadmill" in calculator.description.lower()
         assert "higher scores indicate lower risk" in calculator.description.lower()
 
-    def test_score_unit_is_points(self, calculator):
-        assert calculator.score_unit == "points"
-
     def test_get_input_model(self, calculator):
         assert calculator.get_input_model() is DukeTreadmillInput
 

@@ -51,7 +51,7 @@ Three implementation decisions worth knowing:
 """
 
 from enum import StrEnum
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 
 from pydantic import BaseModel, BeforeValidator, Field
 
@@ -507,10 +507,6 @@ class GenevaCalculator(BaseCalculator[GenevaInput]):
             "~10%/~30%/~65% of low/intermediate/high patients regardless of "
             "which scale is used."
         )
-
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "points"
 
     def get_input_model(self) -> type[GenevaInput]:
         return GenevaInput

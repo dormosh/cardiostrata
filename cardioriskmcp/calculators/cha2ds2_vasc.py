@@ -139,10 +139,6 @@ class Cha2ds2VascCalculator(BaseCalculator[Cha2ds2VascInput]):
             "supersede this score with the sex-neutral CHA2DS2-VA."
         )
 
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "points"
-
     def get_input_model(self) -> type[Cha2ds2VascInput]:
         return Cha2ds2VascInput
 

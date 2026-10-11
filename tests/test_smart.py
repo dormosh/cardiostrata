@@ -569,9 +569,6 @@ class TestCalculatorMetadata:
         for gone in ("risk_level", "Not available"):
             assert gone not in description
 
-    def test_score_unit(self, calculator):
-        assert calculator.score_unit == "percentage"
-
     def test_input_model(self, calculator):
         assert calculator.get_input_model() is SmartInput
 

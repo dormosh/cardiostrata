@@ -29,7 +29,7 @@ Reference:
 """
 
 import math
-from typing import Dict, Literal
+from typing import Dict
 
 from pydantic import Field
 
@@ -173,10 +173,6 @@ class HcmRiskScdCalculator(BaseCalculator[HcmRiskScdInput]):
             "indicated, at 4-6% it may be considered, and at 6% or above it "
             "should be considered."
         )
-
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "percentage"
 
     def get_input_model(self) -> type[HcmRiskScdInput]:
         return HcmRiskScdInput

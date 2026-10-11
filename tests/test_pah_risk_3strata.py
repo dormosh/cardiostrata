@@ -265,9 +265,6 @@ class TestCalculatorMetadata:
         assert "1-year mortality" in desc
         assert "At least 3 variables" in desc
 
-    def test_score_unit_is_points(self, calculator):
-        assert calculator.score_unit == "points"
-
     def test_get_input_model(self, calculator):
         assert calculator.get_input_model() is PahRisk3StrataInput
 

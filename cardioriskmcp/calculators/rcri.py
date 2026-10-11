@@ -39,7 +39,7 @@ Three implementation decisions worth knowing:
 """
 
 from enum import StrEnum
-from typing import Annotated, Any, Literal, Optional
+from typing import Annotated, Any, Optional
 
 from pydantic import BaseModel, BeforeValidator, Field, model_validator
 
@@ -371,10 +371,6 @@ class RcriCalculator(BaseCalculator[RcriInput]):
             "its confidence interval is in the audit payload. For cardiac "
             "surgery use euroscore_ii."
         )
-
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "points"
 
     def get_input_model(self) -> type[RcriInput]:
         return RcriInput

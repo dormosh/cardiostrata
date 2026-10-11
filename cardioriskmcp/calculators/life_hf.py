@@ -1496,10 +1496,6 @@ class LifeHfCalculator(BaseCalculator[LifeHfInput]):
             "switching treatment. No guideline risk categories exist."
         )
 
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "percentage"
-
     def get_input_model(self) -> type[LifeHfInput]:
         return LifeHfInput
 

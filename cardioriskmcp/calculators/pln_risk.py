@@ -27,7 +27,7 @@ Reference:
 """
 
 import math
-from typing import Any, Dict, Literal
+from typing import Any, Dict
 
 from pydantic import Field
 
@@ -158,10 +158,6 @@ class PlnRiskCalculator(BaseCalculator[PlnRiskInput]):
             "below 5% an ICD is generally not indicated, at 5-15% it may be "
             "considered, and above 15% it should be considered."
         )
-
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "percentage"
 
     def get_input_model(self) -> type[PlnRiskInput]:
         return PlnRiskInput

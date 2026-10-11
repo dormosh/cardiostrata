@@ -308,10 +308,6 @@ class TestKhoranaCalculatorMetadata:
         """Test calculator description mentions VTE."""
         assert "venous thromboembolism" in calculator.description.lower()
 
-    def test_score_unit_is_points(self, calculator):
-        """Test that score unit is 'points'."""
-        assert calculator.score_unit == "points"
-
     def test_get_input_model(self, calculator):
         """Test that get_input_model returns KhoranaInput."""
         assert calculator.get_input_model() is KhoranaInput

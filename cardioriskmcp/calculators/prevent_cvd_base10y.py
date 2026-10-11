@@ -383,10 +383,6 @@ class PreventCvdBase10yCalculator(BaseCalculator[PreventCvdBase10yInput]):
             "Predicts 10-year risk of CVD and CVD subtypes (ASCVD, heart failure, CHD, stroke) in patients aged 30-79 without known CVD."
         )
 
-    @property
-    def score_unit(self) -> Literal["points", "percentage"]:
-        return "percentage"
-
     def get_input_model(self) -> type[PreventCvdBase10yInput]:
         return PreventCvdBase10yInput
 

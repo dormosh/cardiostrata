@@ -14,6 +14,19 @@ from pydantic import BaseModel, ConfigDict, Field, SerializeAsAny, model_validat
 Unit = Literal["percent", "points", "years", "ratio"]
 Direction = Literal["higher_is_worse", "higher_is_better"]
 
+
+class ResultContractError(ValueError):
+    """A calculator produced a result that breaks the envelope contract.
+
+    This is a defect in the calculator module, never a problem with the caller's
+    input, and the type exists so the distinction is structural: `BaseCalculator`
+    raises it for every failure in the assembly phase, so the registry can label
+    input-validation failures as input-validation failures without guessing (design
+    §11). It subclasses `ValueError` because that is what the contract-violation
+    checks already raised; callers catching `ValueError` keep working.
+    """
+
+
 # Assumption kinds are closed: a calculator may not invent one (design §9.1).
 # `defaulted_selector` means a selector was not supplied and its default moved
 # something; `ladder_selected` means a context-keyed ladder chose a bucket from a
