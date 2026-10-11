@@ -422,7 +422,9 @@ Every row is a case the audit found where a number is currently altered without 
 Silent clamping is acceptable only where the publication itself defines the cap. Otherwise an out-of-domain input is a validation error, not a warning.
 
 - `hcm_risk_scd` wall-thickness cap → keep + disclose (in the model).
-- `smart` / `qrisk3` / `framingham_hard_chd` / `score2_op` / `score2_diabetes` `[0,100]` clamp → numerical saturation of a Cox-style equation. Adopt `score2_hf`'s existing rule as the shared one: **clamp silently below 95%, clamp and warn at or above it.**
+- `smart` / `qrisk3` / `framingham_hard_chd` / `score2_op` / `score2_diabetes` `[0,100]` clamp → numerical saturation. Adopt `score2_hf`'s existing rule as the shared one: **clamp silently below 95%, clamp and warn at or above it.**
+
+**The concern is not the regression family.** An earlier draft described it as "a saturated Cox-style equation", which reads as a scope limit and wrongly excluded logistic models — `euroscore_ii` has no clamp, asymptotes toward 100%, and its own guideline bands top out at `high ≥ 8.0`, so a reported 99.49% sits more than twelve times above the highest threshold the source publishes. At that point the number has no discriminating power left, whatever produced it. The rule is about the model's functional form running out of dynamic range, not about whether a `min`/`max` exists.
 
 **The disclosure trigger is the value, not the presence of a clamp.** An earlier draft of this section keyed the rule to the clamp and listed `smart2` among the clamping calculators; `smart2` has never contained a clamp, and two calculators that do clamp were missing from the list entirely. The concern was never whether a `min`/`max` exists — it is that a saturated Cox-style equation gets reported as a plain measurement. So:
 
