@@ -1,10 +1,35 @@
-"""DAPT (Dual Antiplatelet Therapy) Score calculator implementation."""
+"""DAPT (Dual Antiplatelet Therapy) Score calculator implementation.
 
-from typing import Dict
+Predicts which patients will benefit from prolonged dual antiplatelet therapy
+(>12 months) after coronary stent placement. Nine items: age 65-74 -1, age >=75
+-2, and eight positive features - current smoker, diabetes, myocardial
+infarction as the presenting syndrome, prior PCI or MI, paclitaxel-eluting
+stent, stent diameter <3 mm (1 point each), congestive heart failure or LVEF
+<30%, and vein-graft stent (2 points each). Total range -2 to 10.
+
+Guideline standing (2017 ESC/EACTS focused update on DAPT, Sec 3.5 Table 7
+`ehx419-T7`, Class IIb, Level A): the use of risk scores designed to evaluate
+the benefits and risks of different DAPT durations may be considered. The score
+is also referenced in the 2023 ESC ACS guidelines (Sec 8.2.2). The repo docs
+cite T7 for both the categories and the class, and the design §16 pass (Task 29)
+confirms the node id.
+
+One measure, banded on the published single cut: `low`(<2) / `high`(>=2), which
+is the guideline's own rule - score >=2 favors prolonged DAPT, score <2 favors
+standard 12-month DAPT. The age terms are negative, so the total can be -2 or
+-1; the ladder's open bottom rung covers those, because `at_least=None` means
+"no lower bound", not "zero". `actions` stays null: the prolonged-versus-standard
+wording above is repo prose, and design §7 admits an `Action` only once the §16
+pass has sourced it to a node id (Task 29).
+"""
+
+from typing import Dict, Literal
 
 from pydantic import Field
 
-from cardioriskmcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType
+from cardioriskmcp.core.base import BaseCalculator, CalculatorInput, Computation
+from cardioriskmcp.core.declaration import Band, BandLadder, MeasureSpec
+from cardioriskmcp.core.envelope import Guideline
 
 # Age coefficient mapping: age_range -> points
 _AGE_COEFFS: Dict[str, int] = {
@@ -56,8 +81,44 @@ class DaptInput(CalculatorInput):
     )
 
 
+# ── Measure declaration (design §6, §10.2) ───────────────────────────────────
+
+# Appendix A: `low`/None · `high`/2, precision 0. The floor is a reachable value
+# on the integer grid the total moves on (design §6.3), and it reproduces the
+# deleted `_get_risk_level` exactly - that function already tested `score >= 2` -
+# so no floor moves and no band changes hands.
+#
+# `outcome` is deliberately null. Design §4 uses it as the endpoint id where a
+# calculator has several, and this score has one measure whose published endpoint
+# is a net-clinical-benefit composite (ischaemic events and bleeding together)
+# that no source in the corpus prints as a single named endpoint. Naming one here
+# would be an invention.
+DAPT_POINTS = MeasureSpec(
+    key="dapt_points",
+    label="DAPT score points",
+    unit="points",
+    direction="higher_is_worse",
+    horizon="not_time_indexed",
+    precision=0,
+    bands=BandLadder(
+        bands=[
+            Band(slug="low", at_least=None),
+            Band(slug="high", at_least=2),
+        ]
+    ),
+)
+
+
 class DaptCalculator(BaseCalculator[DaptInput]):
     """DAPT Score to predict which patients will benefit from prolonged DAPT after coronary stent placement."""
+
+    guideline = Guideline(
+        episode="ehx419",
+        bands="ehx419-T7",
+        recommendation="ehx419-T7 (Class IIb, Level A)",
+    )
+    measures = (DAPT_POINTS,)
+    headline = "dapt_points"
 
     @property
     def name(self) -> str:
@@ -72,14 +133,21 @@ class DaptCalculator(BaseCalculator[DaptInput]):
         )
 
     @property
-    def score_unit(self) -> ScoreType:
+    def score_unit(self) -> Literal["points", "percentage"]:
         return "points"
 
     def get_input_model(self) -> type[DaptInput]:
         return DaptInput
 
-    def _calculate_from_validated(self, validated_input: DaptInput) -> CalculatorResult:
-        """Compute the DAPT Score from validated input."""
+    def _compute(self, validated_input: DaptInput) -> Computation:
+        """Compute the DAPT Score from validated input.
+
+        The arithmetic is byte-for-byte what `_calculate_from_validated` did: the
+        same three age branches against `_AGE_COEFFS` (which carry the negative
+        age terms) and the same eight feature tests against `_FEATURE_COEFFS`.
+        What leaves is the result model and `_get_risk_level`, because the base
+        owns the band triple and the interpretation (design §10.1).
+        """
         score = 0.0
 
         # Age scoring
@@ -107,17 +175,4 @@ class DaptCalculator(BaseCalculator[DaptInput]):
         if validated_input.vein_graft_stent:
             score += _FEATURE_COEFFS["vein_graft_stent"]
 
-        risk_level = self._get_risk_level(score, validated_input=validated_input)
-
-        return CalculatorResult(
-            score=score,
-            score_type=self.score_unit,
-            risk_level=risk_level,
-        )
-
-    def _get_risk_level(self, score: float, *, validated_input: DaptInput | None = None) -> str:
-        """Determine risk level based on DAPT Score."""
-        if score >= 2:
-            return "high"
-        else:
-            return "low"
+        return Computation(values={"dapt_points": score})

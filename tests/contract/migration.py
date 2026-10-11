@@ -51,6 +51,7 @@ MIGRATED_IDS: list[str] = [
     "smart2",
     "cha2ds2_va",
     "cha2ds2_vasc",
+    "dapt",
 ]
 
 
@@ -721,6 +722,51 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "family_member_with_definite_lqts": False,
             "unexplained_scd_first_degree_under_30": False,
             "pathogenic_mutation": True,
+        },
+    ],
+    "dapt": [
+        # The age-55, no-features patient
+        # `tests/test_dapt.py::TestCalculate::test_zero_score_all_false_young`
+        # pins to 0 points / `low`: the total sits inside the open bottom rung,
+        # below the single published cut at 2.
+        {
+            "age": 55,
+            "current_smoker": False,
+            "diabetes": False,
+            "mi_presentation": False,
+            "prior_pci_or_mi": False,
+            "paclitaxel_eluting_stent": False,
+            "stent_diameter_lt_3mm": False,
+            "chf_lvef_lt_30": False,
+            "vein_graft_stent": False,
+        },
+        # `test_age_80_negative_score`'s patient: -2 points, still `low`. This is
+        # the corpus's only negative points total, so the contract suite sees the
+        # open-bottom rung holding a value under zero (design 6.1).
+        {
+            "age": 80,
+            "current_smoker": False,
+            "diabetes": False,
+            "mi_presentation": False,
+            "prior_pci_or_mi": False,
+            "paclitaxel_eluting_stent": False,
+            "stent_diameter_lt_3mm": False,
+            "chf_lvef_lt_30": False,
+            "vein_graft_stent": False,
+        },
+        # `test_all_features_true`'s patient: the 10-point ceiling, `high`, with
+        # every feature awarded. `dapt` cannot produce a null measure value - all
+        # nine items are required - so no null-triggering sample is required.
+        {
+            "age": 55,
+            "current_smoker": True,
+            "diabetes": True,
+            "mi_presentation": True,
+            "prior_pci_or_mi": True,
+            "paclitaxel_eluting_stent": True,
+            "stent_diameter_lt_3mm": True,
+            "chf_lvef_lt_30": True,
+            "vein_graft_stent": True,
         },
     ],
     "cha2ds2_va": [
