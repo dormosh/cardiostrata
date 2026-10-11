@@ -1,14 +1,106 @@
-"""Tests for CHA2DS2-VA score calculator."""
+"""Tests for CHA2DS2-VA score calculator.
+
+Every expected number carries over verbatim from the pre-envelope assertions
+(design §17.1): the points total is the `stroke_risk_points` measure and the
+risk group is its band on the Appendix A ladder `low`/None · `moderate`/1 ·
+`high`/2. The old `score_type` assertion becomes the measure's own `unit`.
+
+The ladder is checked against `published_band`, written from the published
+prose (0 / 1 / >=2) rather than imported from the calculator, so a floor moved
+by one point fails here even though the arithmetic is unchanged.
+"""
 
 import pytest
 from pydantic import ValidationError
-from cardioriskmcp.calculators.cha2ds2_va import Cha2ds2VaCalculator, Cha2ds2VaInput
-from cardioriskmcp.core.base import CalculatorResult
+
+from cardioriskmcp.calculators.cha2ds2_va import (
+    STROKE_RISK_POINTS,
+    Cha2ds2VaCalculator,
+    Cha2ds2VaInput,
+)
+from cardioriskmcp.core.envelope import RiskResult
+from tests.helpers.envelope import (
+    assert_band,
+    assert_headline,
+    assert_value,
+    get_measure,
+)
+
+# The one measure this calculator declares (design §13).
+POINTS_KEY = "stroke_risk_points"
+
+# Appendix A: `low`/None · `moderate`/1 · `high`/2, stated on this measure's
+# integer grid (design §6.3).
+POINTS_BANDS = [1.0, 2.0]
 
 
-@pytest.fixture
-def calculator():
-    return Cha2ds2VaCalculator()
+def _input(**overrides) -> dict:
+    """A zero-point patient, with the six scored items overridden as needed."""
+    data = {
+        "congestive_heart_failure": False,
+        "hypertension": False,
+        "age": 50,
+        "diabetes": False,
+        "stroke_tia_thromboembolism": False,
+        "vascular_disease": False,
+    }
+    data.update(overrides)
+    return data
+
+
+def published_band(score: int) -> str:
+    """The CHA2DS2-VA strata as the 2024 AF guideline states them: 0 / 1 / >=2.
+
+    The oracle the declared ladder is checked against, written from the
+    published prose rather than from the module: the deleted `_get_risk_level`
+    used to hold this comparison, and design §6.2 keeps band logic out of the
+    calculator.
+    """
+    if score == 0:
+        return "low"
+    if score == 1:
+        return "moderate"
+    return "high"
+
+
+# One input per reachable total, 0-8. The items are C 1, H 1, age 65-74 1 /
+# >=75 2, D 1, S2 2, V 1, so every integer 0-8 is reachable and 8 is the ceiling.
+INPUT_BY_SCORE = {
+    0: _input(),
+    1: _input(age=70),
+    2: _input(age=80),
+    3: _input(age=70, congestive_heart_failure=True, hypertension=True),
+    4: _input(age=80, congestive_heart_failure=True, hypertension=True),
+    5: _input(
+        age=80,
+        congestive_heart_failure=True,
+        hypertension=True,
+        diabetes=True,
+    ),
+    6: _input(
+        age=80,
+        congestive_heart_failure=True,
+        hypertension=True,
+        diabetes=True,
+        vascular_disease=True,
+    ),
+    7: _input(
+        age=70,
+        congestive_heart_failure=True,
+        hypertension=True,
+        diabetes=True,
+        stroke_tia_thromboembolism=True,
+        vascular_disease=True,
+    ),
+    8: _input(
+        age=80,
+        congestive_heart_failure=True,
+        hypertension=True,
+        diabetes=True,
+        stroke_tia_thromboembolism=True,
+        vascular_disease=True,
+    ),
+}
 
 
 class TestInputModel:
@@ -109,6 +201,10 @@ class TestInputModel:
 
 
 class TestCalculate:
+    @pytest.fixture
+    def calculator(self):
+        return Cha2ds2VaCalculator()
+
     def test_zero_risk_factors(self, calculator):
         input_data = {
             "congestive_heart_failure": False,
@@ -119,8 +215,8 @@ class TestCalculate:
             "vascular_disease": False,
         }
         result = calculator.calculate(input_data)
-        assert result.score == 0
-        assert result.risk_level == "low"
+        assert_value(result, POINTS_KEY, 0)
+        assert_band(result, POINTS_KEY, "low", POINTS_BANDS)
 
     def test_one_risk_factor_age_70(self, calculator):
         input_data = {
@@ -132,8 +228,8 @@ class TestCalculate:
             "vascular_disease": False,
         }
         result = calculator.calculate(input_data)
-        assert result.score == 1
-        assert result.risk_level == "moderate"
+        assert_value(result, POINTS_KEY, 1)
+        assert_band(result, POINTS_KEY, "moderate", POINTS_BANDS)
 
     def test_age_80(self, calculator):
         input_data = {
@@ -145,8 +241,8 @@ class TestCalculate:
             "vascular_disease": False,
         }
         result = calculator.calculate(input_data)
-        assert result.score == 2
-        assert result.risk_level == "high"
+        assert_value(result, POINTS_KEY, 2)
+        assert_band(result, POINTS_KEY, "high", POINTS_BANDS)
 
     def test_all_risk_factors(self, calculator):
         input_data = {
@@ -159,8 +255,8 @@ class TestCalculate:
         }
         result = calculator.calculate(input_data)
         # C=1, H=1, A2=2, D=1, S2=2, V=1 = 8
-        assert result.score == 8
-        assert result.risk_level == "high"
+        assert_value(result, POINTS_KEY, 8)
+        assert_band(result, POINTS_KEY, "high", POINTS_BANDS)
 
     def test_score_breakdown(self, calculator):
         input_data = {
@@ -173,8 +269,8 @@ class TestCalculate:
         }
         result = calculator.calculate(input_data)
         # C=1, H=1, A=1 = 3
-        assert result.score == 3
-        assert result.risk_level == "high"
+        assert_value(result, POINTS_KEY, 3)
+        assert_band(result, POINTS_KEY, "high", POINTS_BANDS)
 
     def test_sex_neutral_same_score_male(self, calculator):
         """Test that score is the same regardless of sex (using same clinical data)."""
@@ -188,8 +284,8 @@ class TestCalculate:
         }
         result = calculator.calculate(input_data)
         # C=1, D=1 = 2
-        assert result.score == 2
-        assert result.risk_level == "high"
+        assert_value(result, POINTS_KEY, 2)
+        assert_band(result, POINTS_KEY, "high", POINTS_BANDS)
 
     def test_sex_neutral_same_score_female(self, calculator):
         """Test that score is the same regardless of sex (using same clinical data)."""
@@ -203,8 +299,8 @@ class TestCalculate:
         }
         result = calculator.calculate(input_data)
         # C=1, D=1 = 2
-        assert result.score == 2
-        assert result.risk_level == "high"
+        assert_value(result, POINTS_KEY, 2)
+        assert_band(result, POINTS_KEY, "high", POINTS_BANDS)
 
     def test_unified_thresholds_low(self, calculator):
         """Score 0 → low risk (no anticoagulation)."""
@@ -217,8 +313,8 @@ class TestCalculate:
             "vascular_disease": False,
         }
         result = calculator.calculate(input_data)
-        assert result.score == 0
-        assert result.risk_level == "low"
+        assert_value(result, POINTS_KEY, 0)
+        assert_band(result, POINTS_KEY, "low", POINTS_BANDS)
 
     def test_unified_thresholds_moderate(self, calculator):
         """Score 1 → moderate risk (consider anticoagulation)."""
@@ -231,8 +327,8 @@ class TestCalculate:
             "vascular_disease": False,
         }
         result = calculator.calculate(input_data)
-        assert result.score == 1
-        assert result.risk_level == "moderate"
+        assert_value(result, POINTS_KEY, 1)
+        assert_band(result, POINTS_KEY, "moderate", POINTS_BANDS)
 
     def test_unified_thresholds_high(self, calculator):
         """Score >= 2 → high risk (start anticoagulation)."""
@@ -245,8 +341,8 @@ class TestCalculate:
             "vascular_disease": False,
         }
         result = calculator.calculate(input_data)
-        assert result.score == 2
-        assert result.risk_level == "high"
+        assert_value(result, POINTS_KEY, 2)
+        assert_band(result, POINTS_KEY, "high", POINTS_BANDS)
 
     def test_minimal_input_all_risk_factors_false(self, calculator):
         input_data = {
@@ -258,8 +354,8 @@ class TestCalculate:
             "vascular_disease": False,
         }
         result = calculator.calculate(input_data)
-        assert result.score == 1  # Age 65-74 = 1 point
-        assert result.risk_level == "moderate"
+        assert_value(result, POINTS_KEY, 1)  # Age 65-74 = 1 point
+        assert_band(result, POINTS_KEY, "moderate", POINTS_BANDS)
 
     def test_stroke_tia_two_points(self, calculator):
         input_data = {
@@ -271,5 +367,108 @@ class TestCalculate:
             "vascular_disease": False,
         }
         result = calculator.calculate(input_data)
-        assert result.score == 2
-        assert result.risk_level == "high"
+        assert_value(result, POINTS_KEY, 2)
+        assert_band(result, POINTS_KEY, "high", POINTS_BANDS)
+
+
+class TestCalculatorMetadata:
+    """Tests for Cha2ds2VaCalculator metadata."""
+
+    @pytest.fixture
+    def calculator(self):
+        return Cha2ds2VaCalculator()
+
+    def test_calculator_name(self, calculator):
+        assert calculator.name == "cha2ds2_va"
+
+    def test_calculator_description(self, calculator):
+        assert "stroke risk" in calculator.description.lower()
+
+    def test_score_unit_is_points(self, calculator):
+        assert calculator.score_unit == "points"
+
+    def test_get_input_model(self, calculator):
+        assert calculator.get_input_model() is Cha2ds2VaInput
+
+    def test_no_local_band_function_survives(self):
+        """`_get_risk_level` is deleted, not shimmed (design §6.2)."""
+        assert not hasattr(Cha2ds2VaCalculator, "_get_risk_level")
+        assert not hasattr(Cha2ds2VaCalculator, "_calculate_from_validated")
+
+
+class TestPublishedBandLadder:
+    """The declared ladder must reproduce the guideline's 0 / 1 / >=2 strata.
+
+    Checked against `published_band` over every reachable total, so a floor
+    moved by one point fails here even though the arithmetic is unchanged.
+    """
+
+    @pytest.fixture
+    def calculator(self):
+        return Cha2ds2VaCalculator()
+
+    @pytest.mark.parametrize("score", sorted(INPUT_BY_SCORE))
+    def test_every_reachable_score_takes_the_published_band(self, calculator, score):
+        result = calculator.calculate(INPUT_BY_SCORE[score])
+        assert_value(result, POINTS_KEY, score)
+        assert_band(result, POINTS_KEY, published_band(score), POINTS_BANDS)
+
+    def test_ladder_is_stated_on_the_integer_grid_it_bands(self):
+        """Precision 0 means the base rounds to whole points before banding.
+
+        A floor between two integers would be unreachable and the generated
+        boundary probes would step across it (design §6.3).
+        """
+        assert STROKE_RISK_POINTS.precision == 0
+        floors = [
+            band.at_least
+            for band in STROKE_RISK_POINTS.bands.bands
+            if band.at_least is not None
+        ]
+        assert floors == [1.0, 2.0]
+        assert all(floor == round(floor) for floor in floors)
+
+
+class TestEnvelopeShape:
+    """The contract this calculator has to satisfy (design §17.2)."""
+
+    @pytest.fixture
+    def calculator(self):
+        return Cha2ds2VaCalculator()
+
+    def test_calculate_returns_the_envelope(self, calculator):
+        assert isinstance(calculator.calculate(INPUT_BY_SCORE[0]), RiskResult)
+
+    def test_headline_is_the_points_measure(self, calculator):
+        for score, params in INPUT_BY_SCORE.items():
+            result = calculator.calculate(params)
+            assert_headline(result, POINTS_KEY)
+            assert get_measure(result, POINTS_KEY).value == score
+
+    def test_one_measure_only(self, calculator):
+        """Compared as a set: `scores[]` position carries no meaning (design §5.1)."""
+        keys = [measure.key for measure in calculator.calculate(INPUT_BY_SCORE[2]).scores]
+        assert keys == [POINTS_KEY]
+
+    def test_measure_carries_its_own_unit_horizon_and_ladder(self, calculator):
+        measure = get_measure(calculator.calculate(INPUT_BY_SCORE[2]), POINTS_KEY)
+        assert measure.label == STROKE_RISK_POINTS.label
+        assert measure.unit == "points"
+        assert measure.direction == "higher_is_worse"
+        assert measure.horizon == "not_time_indexed"
+        assert measure.band_scale == ["low", "moderate", "high"]
+
+    def test_interpretation_is_the_banded_template(self, calculator):
+        """No proximity clause: on an integer ladder a value is either exactly on
+        a closed edge (suppressed) or a whole point away from it (design §8.3)."""
+        measure = get_measure(calculator.calculate(INPUT_BY_SCORE[1]), POINTS_KEY)
+        assert measure.interpretation == (
+            f"{measure.label}: 1.0 points — moderate."
+        )
+
+    def test_no_assumptions_and_no_warnings_are_recorded(self, calculator):
+        """Nothing is defaulted, imputed, capped or bucketed on this input model,
+        and the measure is banded, so the base emits no standing warning."""
+        result = calculator.calculate(INPUT_BY_SCORE[2])
+        assert result.assumptions == []
+        assert result.warnings == []
