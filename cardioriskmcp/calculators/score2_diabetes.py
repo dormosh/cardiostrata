@@ -12,6 +12,23 @@ where x = Σ[β * (transformed variables)] including interaction terms.
 
 Reference: SCORE2-Diabetes (ESC 2021)
 
+One measure is returned: `cvd_risk_10y`, the 10-year risk of fatal and non-fatal
+CVD in percent at 2 dp, banded `low` / `moderate` / `high` / `very_high` against the
+5 / 10 / 20 cut-offs this calculator has always used. The ladder is not age-
+stratified, unlike `score2`: one ladder covers the whole 18-69 range.
+
+The module keeps its `max(0.0, min(100.0, risk))` guard untouched, but the guard is
+inert for every input the model accepts that completes at all: `1 - exp(-exp(a))` is
+confined to `[0, 1]` for every finite `a`, so it can never change a number. Design
+§9.4 triggers the disclosure on the value rather than on the presence of a clamp, so
+a reported value at or above 95% is named by a `saturation_risk` warning, and
+`result_clamped` would appear only on the branch where the guard actually bites —
+which the migration sweep found in 0 of 491,520 accepted inputs. (5,336 of those
+inputs raise `ValueError: math domain error` before the guard is reached, because
+`math.log(1 - uncalibrated_risk)` is undefined once the uncalibrated risk reaches 1.0
+exactly in binary64. That is pre-existing behaviour, unchanged by this migration, and
+pinned by tests/test_score2_diabetes.py::TestPreExistingDomainError.)
+
 =========================================================
 SCORE2-DIABETES MODEL COEFFICIENTS (sex-specific)
 =========================================================
@@ -54,7 +71,14 @@ from typing import Dict, Literal, Annotated
 
 from pydantic import Field, BeforeValidator, model_validator
 
-from cardioriskmcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
+from cardioriskmcp.core.base import (
+    BaseCalculator,
+    CalculatorInput,
+    Computation,
+    normalize_sex,
+)
+from cardioriskmcp.core.declaration import Band, BandLadder, MeasureSpec
+from cardioriskmcp.core.envelope import Guideline, Warning
 
 
 # =========================================================
@@ -248,6 +272,100 @@ class Score2DiabetesInput(CalculatorInput):
 
 
 # =========================================================
+# MEASURE DECLARATION (design §6.1, §6.3, plan Appendix A)
+# =========================================================
+
+# Appendix A fixes the key (`cvd_risk_10y`), the horizon (`10y`), the 2 dp precision
+# and the ladder `low`/None - `moderate`/5.0 - `high`/10.0 - `very_high`/20.0. All
+# three floors are inclusive, which is what the deleted `_get_risk_level` already
+# did (`>= 5.0`, `>= 10.0`, `>= 20.0`), so none needed restating on the 2 dp grid
+# (design §6.3): they are the published values themselves.
+#
+# The ladder is deliberately not `ByInput(field="age")` even though this calculator
+# shares its measure key with `score2`. SCORE2-Diabetes publishes one set of
+# categories for its whole 18-69 age range, so a 45-year-old and a 65-year-old read
+# the same `[5.0, 10.0, 20.0]`; `score2` switches ladders at 50. That difference is
+# pinned by tests/test_score2_diabetes.py::TestFixedLadder, and it is why there is no
+# `ladder_selected` assumption on this calculator (design §6.4, §9.1).
+#
+# What does move is which number the floor is compared against. The base bands the
+# value rounded to this measure's precision, so the band always agrees with the
+# `value` and `band_thresholds` in the same payload. Pre-migration the comparison
+# used the unrounded percent while the reported score was rounded, so a raw 4.9989
+# displayed as 5.0 and was called `low` against a table that says 5-<10% is
+# moderate. That is corrected here, upward, at all three floors.
+CVD_10Y = MeasureSpec(
+    key="cvd_risk_10y",
+    label="10-year risk of fatal and non-fatal atherothrombotic CVD",
+    unit="percent",
+    direction="higher_is_worse",
+    horizon="10y",
+    outcome="fatal_and_non_fatal_cvd",
+    precision=2,
+    bands=BandLadder(
+        bands=[
+            Band(slug="low", at_least=None),
+            Band(slug="moderate", at_least=5.0),
+            Band(slug="high", at_least=10.0),
+            Band(slug="very_high", at_least=20.0),
+        ]
+    ),
+)
+
+
+# Design §9.4's shared saturation threshold: a recalibrated survival complement at
+# or above this value marks an input combination outside the range the model was
+# fitted to, not a measurable difference from a lower-risk patient. The top rung of
+# this ladder opens at 20.0% and has no ceiling, so a reported 95% cannot be
+# discriminated by the published categories.
+_SATURATION_WARNING_PCT = 95.0
+
+
+def _saturation_disclosures(reported_value: float, clamp_bit: bool) -> list[Warning]:
+    """The §9.4 disclosure for a saturated value, or none below the threshold.
+
+    Two branches, never both for the same key: `result_clamped` where the module's
+    `[0, 100]` guard changed the number, `saturation_risk` where it did not. The
+    trigger is the value the caller is shown, not the presence of a `min`/`max` in
+    the source. For this recalibration only the second branch is reachable:
+    `1 - exp(-exp(a))` lies in `[0, 1]` for every finite `a`, which the migration
+    sweep confirms over every accepted input that completes, and `TestClampIsInert`
+    pins it.
+    """
+    if reported_value < _SATURATION_WARNING_PCT:
+        return []
+    if clamp_bit:
+        return [
+            Warning(
+                code="result_clamped",
+                message=(
+                    f"{CVD_10Y.key}: the model returned a risk outside "
+                    "[0, 100] and the module's guard clamped it to the nearest bound. "
+                    "The reported value is the clamp, not a measurement: the "
+                    "recalibrated equation saturates at or above 95% for input "
+                    "combinations outside the range the model was fitted to. Do not "
+                    "read it as a treatment decision threshold."
+                ),
+            )
+        ]
+    return [
+        Warning(
+            code="saturation_risk",
+            message=(
+                f"{CVD_10Y.key}: predicted risk is at or above "
+                f"{_SATURATION_WARNING_PCT:g}%. The module's [0, 100] guard did not "
+                "change this number, but `1 - exp(-exp(a))` saturates as the "
+                "recalibrated linear predictor grows, so a value this high marks an "
+                "input combination outside the range the model was fitted to rather "
+                "than a measurable difference from a patient at 90%. The published "
+                "categories stop discriminating above 20%. Do not read it as a "
+                "treatment decision threshold."
+            ),
+        )
+    ]
+
+
+# =========================================================
 # Calculator
 # =========================================================
 
@@ -258,7 +376,24 @@ class Score2DiabetesCalculator(BaseCalculator[Score2DiabetesInput]):
     European patients aged 18-69 years with diabetes based on sex, age, smoking,
     blood pressure, cholesterol, HbA1c, eGFR, and age at diabetes diagnosis,
     with region-specific recalibration.
+
+    The result is one measure, `cvd_risk_10y`, in percent.
     """
+
+    # Audit §3 gives `score2_diabetes` episode `ehad192` with a 📄 definition node,
+    # a 📄 recommendation (`ehad192-T3`, Class I, Level B — the wording
+    # docs/calculators.md already carries) and a ❓ band source: no corpus node in
+    # the audit prints the 5 / 10 / 20 categories, so `bands` stays null rather than
+    # citing an unverified node, and `definition` stays null for the same reason.
+    # The plan names this calculator as one of the cases the design §16 procedure
+    # still owes, so Task 29 fills `bands` (and `primary_publication`, which audit
+    # §3 requires for a ❓ source) rather than this migration inventing either.
+    guideline = Guideline(
+        episode="ehad192",
+        recommendation="ehad192-T3 (Class I, Level B)",
+    )
+    measures = (CVD_10Y,)
+    headline = "cvd_risk_10y"
 
     @property
     def name(self) -> str:
@@ -272,15 +407,13 @@ class Score2DiabetesCalculator(BaseCalculator[Score2DiabetesInput]):
         )
 
     @property
-    def score_unit(self) -> ScoreType:
+    def score_unit(self) -> Literal["points", "percentage"]:
         return "percentage"
 
     def get_input_model(self) -> type[Score2DiabetesInput]:
         return Score2DiabetesInput
 
-    def _calculate_from_validated(
-        self, validated_input: Score2DiabetesInput
-    ) -> CalculatorResult:
+    def _compute(self, validated_input: Score2DiabetesInput) -> Computation:
         """Compute the SCORE2-Diabetes risk from validated input.
 
         Steps:
@@ -288,6 +421,14 @@ class Score2DiabetesCalculator(BaseCalculator[Score2DiabetesInput]):
         2. Compute linear predictor x = Σ[β * transformed]
         3. Compute uncalibrated 10-year risk = 1 - baseline_survival ^ exp(x)
         4. Apply region/sex calibration scales
+
+        The arithmetic is untouched by the migration: the same centered variables,
+        the same linear predictor, the same `inner_val <= 0` guard, the same
+        recalibration and the same `[0, 100]` guard. What leaves is the
+        `round(..., 2)` and the `_get_risk_level` branch, because the base rounds to
+        the declared 2 dp precision and bands the rounded value (design §10.1,
+        §6.3.1). The guard's result is compared with the value before it so the
+        design §9.4 disclosure can say which branch applies.
         """
         sex = validated_input.sex
         region = validated_input.region
@@ -347,32 +488,16 @@ class Score2DiabetesCalculator(BaseCalculator[Score2DiabetesInput]):
             recalibrated_lp = scale1 + scale2 * math.log(inner_val)
             calibrated_risk_percent = (1.0 - math.exp(-math.exp(recalibrated_lp))) * 100.0
 
-        # Clamp to [0, 100]
-        calibrated_risk_percent = max(0.0, min(100.0, calibrated_risk_percent))
+        # Clamp to [0, 100] — kept byte-for-byte. The comparison only records
+        # whether the guard changed anything, which is what tells design §9.4 which
+        # of its two disclosures applies to this call.
+        clamped_percent = max(0.0, min(100.0, calibrated_risk_percent))
+        clamp_bit = clamped_percent != calibrated_risk_percent
+        calibrated_risk_percent = clamped_percent
 
-        # --- Risk category ---
-        risk_level = self._get_risk_level(calibrated_risk_percent, validated_input=validated_input)
-
-        return CalculatorResult(
-            score=round(calibrated_risk_percent, 2),
-            score_type=self.score_unit,
-            risk_level=risk_level,
+        return Computation(
+            values={"cvd_risk_10y": calibrated_risk_percent},
+            warnings=_saturation_disclosures(
+                round(calibrated_risk_percent, CVD_10Y.precision), clamp_bit
+            ),
         )
-
-    def _get_risk_level(self, score: float, *, validated_input: Score2DiabetesInput | None = None) -> str:
-        """Determine risk level based on SCORE2-Diabetes risk percentage.
-
-        Risk categories per ESC 2021 guidelines:
-        - Low risk: <5%
-        - Moderate risk: 5% to <10%
-        - High risk: 10% to <20%
-        - Very high risk: >=20%
-        """
-        if score >= 20.0:
-            return "very high"
-        elif score >= 10.0:
-            return "high"
-        elif score >= 5.0:
-            return "moderate"
-        else:
-            return "low"

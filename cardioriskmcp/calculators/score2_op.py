@@ -9,6 +9,20 @@ Formula:
     Calibrated 10-year risk, % = [1 - exp(-exp(scale1 + scale2 * ln(-ln(1 - risk))))] * 100
 
 where x = Σ[β * (transformed variables)] including interaction terms.
+
+One measure is returned: `cvd_risk_10y`, the 10-year risk of fatal and non-fatal
+CVD in percent at 2 dp, banded `low_to_moderate` / `high` / `very_high` against the
+7.5% and 15.0% cut-offs ESC Table 5 publishes for the ≥70 age stratum. Unlike
+`score2`, this ladder is not `ByInput`: SCORE2-OP applies to one age stratum (≥70),
+so there is one ladder and no bucket to select or record (design §6.4).
+
+The module keeps its `max(0.0, min(100.0, risk))` guard untouched, but the guard is
+inert for every input the model accepts: `1 - exp(-exp(a))` is confined to `[0, 1]`
+for every finite `a`, so it can never change a number. Design §9.4 triggers the
+disclosure on the value rather than on the presence of a clamp, so a reported value
+at or above 95% is named by a `saturation_risk` warning, and `result_clamped` would
+appear only on the branch where the guard actually bites — which the migration sweep
+found in 0 of 87,808 accepted inputs.
 """
 
 from enum import StrEnum
@@ -17,7 +31,14 @@ from typing import Dict, Literal, Annotated
 
 from pydantic import Field, BeforeValidator
 
-from cardioriskmcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
+from cardioriskmcp.core.base import (
+    BaseCalculator,
+    CalculatorInput,
+    Computation,
+    normalize_sex,
+)
+from cardioriskmcp.core.declaration import Band, BandLadder, MeasureSpec
+from cardioriskmcp.core.envelope import Guideline, Warning
 
 
 # =========================================================
@@ -196,6 +217,94 @@ class Score2OPInput(CalculatorInput):
 
 
 # =========================================================
+# MEASURE DECLARATION (design §6.1, §6.3, plan Appendix A)
+# =========================================================
+
+# Appendix A fixes the key (`cvd_risk_10y`), the horizon (`10y`), the 2 dp precision
+# and the ladder `low_to_moderate`/None - `high`/7.5 - `very_high`/15.0. Both floors
+# are inclusive, which is what the deleted `_get_risk_level` already did (`>= 7.5`,
+# `>= 15.0`), so neither needed restating on the 2 dp grid (design §6.3): they are
+# the Table 5 values themselves, and Table 5 states the ≥70 row without age
+# stratification, which is why this declaration is a plain `BandLadder` and not the
+# `ByInput(field="age")` ladder its sibling `score2` carries.
+#
+# What does move is which number the floor is compared against. The base bands the
+# value rounded to this measure's precision, so the band always agrees with the
+# `value` and `band_thresholds` in the same payload. Pre-migration the comparison
+# used the unrounded percent while the reported score was rounded, so a raw 7.4973
+# displayed as 7.5 and was called `low to moderate` against a table that says
+# 7.5-<15% is high. That is corrected here, upward, at both floors; pinned by
+# tests/test_score2_op.py::TestEnvelopeShape::test_a_value_on_a_rung_floor_takes_that_rung.
+CVD_10Y = MeasureSpec(
+    key="cvd_risk_10y",
+    label="10-year risk of fatal and non-fatal atherothrombotic CVD",
+    unit="percent",
+    direction="higher_is_worse",
+    horizon="10y",
+    outcome="fatal_and_non_fatal_cvd",
+    precision=2,
+    bands=BandLadder(
+        bands=[
+            Band(slug="low_to_moderate", at_least=None),
+            Band(slug="high", at_least=7.5),
+            Band(slug="very_high", at_least=15.0),
+        ]
+    ),
+)
+
+
+# Design §9.4's shared saturation threshold: a recalibrated survival complement at
+# or above this value marks an input combination outside the range the model was
+# fitted to, not a measurable difference from a lower-risk patient. Table 5's top
+# rung opens at 15.0%, so a reported 95% sits more than six times above the highest
+# threshold the source publishes.
+_SATURATION_WARNING_PCT = 95.0
+
+
+def _saturation_disclosures(reported_value: float, clamp_bit: bool) -> list[Warning]:
+    """The §9.4 disclosure for a saturated value, or none below the threshold.
+
+    Two branches, never both for the same key: `result_clamped` where the module's
+    `[0, 100]` guard changed the number, `saturation_risk` where it did not. The
+    trigger is the value the caller is shown, not the presence of a `min`/`max` in
+    the source. For this recalibration only the second branch is reachable:
+    `1 - exp(-exp(a))` lies in `[0, 1]` for every finite `a`, which the migration
+    sweep confirms over every accepted input, and `TestClampIsInert` pins it.
+    """
+    if reported_value < _SATURATION_WARNING_PCT:
+        return []
+    if clamp_bit:
+        return [
+            Warning(
+                code="result_clamped",
+                message=(
+                    f"{CVD_10Y.key}: the model returned a risk outside "
+                    "[0, 100] and the module's guard clamped it to the nearest bound. "
+                    "The reported value is the clamp, not a measurement: the "
+                    "recalibrated equation saturates at or above 95% for input "
+                    "combinations outside the range the model was fitted to. Do not "
+                    "read it as a treatment decision threshold."
+                ),
+            )
+        ]
+    return [
+        Warning(
+            code="saturation_risk",
+            message=(
+                f"{CVD_10Y.key}: predicted risk is at or above "
+                f"{_SATURATION_WARNING_PCT:g}%. The module's [0, 100] guard did not "
+                "change this number, but `1 - exp(-exp(a))` saturates as the "
+                "recalibrated linear predictor grows, so a value this high marks an "
+                "input combination outside the range the model was fitted to rather "
+                "than a measurable difference from a patient at 90%. Table 5's top "
+                "rung opens at 15.0% and carries no ceiling, so it cannot "
+                "discriminate here. Do not read it as a treatment decision threshold."
+            ),
+        )
+    ]
+
+
+# =========================================================
 # Calculator
 # =========================================================
 
@@ -206,7 +315,22 @@ class Score2OPCalculator(BaseCalculator[Score2OPInput]):
     adults aged 70 years and older based on sex, age, diabetes, smoking,
     blood pressure, and cholesterol levels, with region-specific recalibration.
 
+    The result is one measure, `cvd_risk_10y`, in percent.
     """
+
+    # Audit §3 puts `score2_op` on the same row as `score2`: episode `ehab484`,
+    # band source ✅ `tbl_ehab484-T5` ("Cardiovascular disease risk categories based
+    # on SCORE2 and SCORE2-OP in apparently healthy people according to age"), which
+    # is the table that prints the ≥70 row's 7.5 / 15.0 cut-offs, and recommendation
+    # ✅ `tbl_ehab484-T23` (Class I, Level B). Task 29 re-runs the design §16
+    # procedure over every calculator.
+    guideline = Guideline(
+        episode="ehab484",
+        bands="tbl_ehab484-T5",
+        recommendation="tbl_ehab484-T23 (Class I, Level B)",
+    )
+    measures = (CVD_10Y,)
+    headline = "cvd_risk_10y"
 
     @property
     def name(self) -> str:
@@ -221,15 +345,13 @@ class Score2OPCalculator(BaseCalculator[Score2OPInput]):
         )
 
     @property
-    def score_unit(self) -> ScoreType:
+    def score_unit(self) -> Literal["points", "percentage"]:
         return "percentage"
 
     def get_input_model(self) -> type[Score2OPInput]:
         return Score2OPInput
 
-    def _calculate_from_validated(
-        self, validated_input: Score2OPInput
-    ) -> CalculatorResult:
+    def _compute(self, validated_input: Score2OPInput) -> Computation:
         """Compute the SCORE2-OP risk from validated input.
 
         Steps:
@@ -237,6 +359,13 @@ class Score2OPCalculator(BaseCalculator[Score2OPInput]):
         2. Compute linear predictor x = Σ[β * transformed]
         3. Compute uncalibrated 10-year risk = 1 - baseline_survival ^ exp(x - MLP)
         4. Apply region/sex calibration scales
+
+        The arithmetic is untouched by the migration: the same centered variables,
+        the same linear predictor, the same recalibration and the same `[0, 100]`
+        guard. What leaves is the `round(..., 2)` and the `_get_risk_level` branch,
+        because the base rounds to the declared 2 dp precision and bands the rounded
+        value (design §10.1, §6.3.1). The guard's result is compared with the value
+        before it so the design §9.4 disclosure can say which branch applies.
         """
         sex = validated_input.sex
         region = validated_input.region
@@ -279,28 +408,16 @@ class Score2OPCalculator(BaseCalculator[Score2OPInput]):
         recalibrated_lp = scale1 + scale2 * math.log(-math.log(1.0 - uncalibrated_risk))
         calibrated_risk_percent = (1.0 - math.exp(-math.exp(recalibrated_lp))) * 100.0
 
-        # Clamp to [0, 100]
-        calibrated_risk_percent = max(0.0, min(100.0, calibrated_risk_percent))
-        risk_level = self._get_risk_level(calibrated_risk_percent, validated_input=validated_input)
+        # Clamp to [0, 100] — kept byte-for-byte. The comparison only records
+        # whether the guard changed anything, which is what tells design §9.4 which
+        # of its two disclosures applies to this call.
+        clamped_percent = max(0.0, min(100.0, calibrated_risk_percent))
+        clamp_bit = clamped_percent != calibrated_risk_percent
+        calibrated_risk_percent = clamped_percent
 
-        return CalculatorResult(
-            score=round(calibrated_risk_percent, 2),
-            score_type=self.score_unit,
-            risk_level=risk_level,
+        return Computation(
+            values={"cvd_risk_10y": calibrated_risk_percent},
+            warnings=_saturation_disclosures(
+                round(calibrated_risk_percent, CVD_10Y.precision), clamp_bit
+            ),
         )
-
-    def _get_risk_level(self, score: float, *, validated_input: Score2OPInput | None = None) -> str:
-        """Determine risk level based on patient age and SCORE2-OP risk percentage.
-
-        Risk categories per ESC 2021 guidelines:
-        Patients >= 70 years old:
-        - Low-moderate risk: <7.5%
-        - High risk: 7.5% to <15%
-        - Very High risk: ≥15%
-        """
-        if score >= 15.0:
-            return "very high"
-        elif score >= 7.5:
-            return "high"
-        else:
-            return "low to moderate"

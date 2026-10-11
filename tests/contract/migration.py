@@ -61,6 +61,8 @@ MIGRATED_IDS: list[str] = [
     "hcm_risk_scd",
     "lmna_risk_vta",
     "pln_risk",
+    "score2_op",
+    "score2_diabetes",
 ]
 
 
@@ -1295,6 +1297,96 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
         {
             "lvef": 36.0, "twi_count": 0, "low_amplitude_qrs": False,
             "pvc_burden": 50.0,
+        },
+    ],
+    "score2_op": [
+        # `tests/test_score2_op.py::TestReferenceVerification::
+        # test_reference_male_moderate`, the input that test re-derives by hand
+        # against the published model and that pre-migration
+        # `test_male_moderate_risk` also ran: 25.16% on [7.5, 15.0] is `very_high`,
+        # with no proximity clause and no disclosure of any kind.
+        {
+            "age": 75, "sex": "male", "diabetes": False, "smoking": True,
+            "sbp": 140, "total_cholesterol": 6.3, "hdl_cholesterol": 1.4,
+            "region": "moderate",
+        },
+        # The pre-migration `test_risk_category_low_to_moderate`: 4.72% inside the
+        # open bottom rung, the one sample of the five where no rung floor is hit.
+        {
+            "age": 70, "sex": "female", "diabetes": False, "smoking": False,
+            "sbp": 120, "total_cholesterol": 4.5, "hdl_cholesterol": 1.5,
+            "region": "low",
+        },
+        # The maximum corner of the accepted input box: the reported value is 100.0,
+        # so this sample exercises design §9.4's `saturation_risk` branch (the
+        # module's [0, 100] guard is present but never bites).
+        {
+            "age": 70, "sex": "male", "diabetes": True, "smoking": True,
+            "sbp": 300, "total_cholesterol": 12.0, "hdl_cholesterol": 0.1,
+            "region": "moderate",
+        },
+        # The two patients the migration sweep found on the wrong side of a floor
+        # before round-then-band: raw 7.4973 reports 7.5 and raw 14.9975 reports
+        # 15.0, so both move up a rung while their reported number is unchanged
+        # (§6.3.1). `score2_op` cannot produce a null measure value - every input is
+        # required and the recalibration is defined for every linear predictor the
+        # input model accepts - so no null-triggering sample is required.
+        {
+            "age": 75, "sex": "male", "diabetes": False, "smoking": False,
+            "sbp": 60, "total_cholesterol": 5.2, "hdl_cholesterol": 1.3,
+            "region": "moderate",
+        },
+        {
+            "age": 75, "sex": "male", "diabetes": False, "smoking": False,
+            "sbp": 95, "total_cholesterol": 8.15, "hdl_cholesterol": 1.3,
+            "region": "moderate",
+        },
+    ],
+    "score2_diabetes": [
+        # The example the R implementation prints, which pre-migration
+        # `tests/test_score2_diabetes.py::TestCalculate::test_implementation_example`
+        # pins to 8.4 at 1 dp and `moderate`: 8.39% on [5.0, 10.0, 20.0], inside the
+        # `moderate` rung, 1.61 below its 10.0 edge and 3.39 above its 5.0 edge, so
+        # neither is within the 0.5 proximity tolerance (design §8.3).
+        {
+            "age": 60, "sex": "male", "diabetes": True, "smoking": False,
+            "sbp": 140, "total_cholesterol": 5.5, "hdl_cholesterol": 1.3,
+            "hba1c": 50, "egfr": 90, "age_diabetes_diagnosis": 60, "region": "low",
+        },
+        # `test_non_diabetic_patient`: the branch where `age_diabetes_diagnosis` is
+        # absent and the diagnosis term is dropped, so the contract suite covers the
+        # optional-predictor path (6.09%, `moderate`).
+        {
+            "age": 60, "sex": "male", "diabetes": False, "smoking": False,
+            "sbp": 140, "total_cholesterol": 5.5, "hdl_cholesterol": 1.3,
+            "hba1c": 50, "egfr": 90, "age_diabetes_diagnosis": None, "region": "low",
+        },
+        # A corner of the input box that saturates without tripping the
+        # `math.log(0)` domain error below: 100.0%, so this sample exercises design
+        # §9.4's `saturation_risk` branch (the module's [0, 100] guard is present but
+        # never bites).
+        {
+            "age": 40, "sex": "male", "diabetes": True, "smoking": True,
+            "sbp": 200, "total_cholesterol": 7.0, "hdl_cholesterol": 0.1,
+            "hba1c": 140, "egfr": 10, "age_diabetes_diagnosis": 60,
+            "region": "very_high",
+        },
+        # The two patients the migration sweep found on the wrong side of a floor
+        # before round-then-band: raw 4.9989 reports 5.0 and raw 19.9965 reports
+        # 20.0, so both move up a rung while their reported number is unchanged
+        # (§6.3.1). `score2_diabetes` cannot produce a null measure value - every
+        # required predictor is present and the `inner_val <= 0` branch returns 0.0 -
+        # so no null-triggering sample is required; the extreme inputs that leave the
+        # model's domain raise, which is pinned in its own test file.
+        {
+            "age": 60, "sex": "male", "diabetes": True, "smoking": False,
+            "sbp": 64, "total_cholesterol": 4.5, "hdl_cholesterol": 1.3,
+            "hba1c": 20, "egfr": 60, "age_diabetes_diagnosis": 60, "region": "low",
+        },
+        {
+            "age": 60, "sex": "male", "diabetes": True, "smoking": False,
+            "sbp": 62, "total_cholesterol": 5.15, "hdl_cholesterol": 1.3,
+            "hba1c": 20, "egfr": 10, "age_diabetes_diagnosis": 60, "region": "low",
         },
     ],
 }
