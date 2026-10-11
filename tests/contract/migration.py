@@ -34,6 +34,7 @@ MIGRATED_IDS: list[str] = [
     "pah_risk_4strata",
     "rcri",
     "lqts_diagnostic_score",
+    "khorana",
 ]
 
 SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
@@ -515,6 +516,44 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "insulin_treated_diabetes": False,
             "serum_creatinine_mg_dl": 2.0,
             "surgery_category": "intrathoracic",
+        },
+    ],
+    "khorana": [
+        # The score-2 patient `tests/test_khorana.py::TestKhoranaScoring::
+        # test_score_2_stomach_cancer_only` pins: stomach cancer alone, 2 points,
+        # `intermediate` on [1.0, 3.0] with the `at_least=2` apixaban action
+        # crossed (design §7). It also covers the null `estimated_vte_risk_2.5m`
+        # measure, which is null on every call, and its audit range "1.8-2.0".
+        {
+            "cancer_type": "stomach",
+            "platelet_count_x10e9_per_l": 200,
+            "hemoglobin_g_dl": 13,
+            "leukocyte_count_x10e9_per_l": 7,
+            "bmi_kg_m2": 22,
+            "receiving_erythropoiesis_stimulating_agent": False,
+        },
+        # The zero-point patient `test_score_0_other_cancer_no_factors` pins: the
+        # open `low` rung, an empty (not null) `actions` list because the value
+        # has crossed no threshold, and audit range "0.3-0.8".
+        {
+            "cancer_type": "other",
+            "platelet_count_x10e9_per_l": 200,
+            "hemoglobin_g_dl": 13,
+            "leukocyte_count_x10e9_per_l": 7,
+            "bmi_kg_m2": 22,
+            "receiving_erythropoiesis_stimulating_agent": False,
+        },
+        # The maximum `test_score_6_max` pins: 6 points, `high`, action crossed,
+        # audit range "6.7-7.1". `khorana` cannot produce a null *points* value -
+        # every field is required and the total is a sum of five items - but its
+        # rate measure is null on every call, so the null path is covered here.
+        {
+            "cancer_type": "stomach",
+            "platelet_count_x10e9_per_l": 400,
+            "hemoglobin_g_dl": 9,
+            "leukocyte_count_x10e9_per_l": 12,
+            "bmi_kg_m2": 38,
+            "receiving_erythropoiesis_stimulating_agent": False,
         },
     ],
     "lqts_diagnostic_score": [
