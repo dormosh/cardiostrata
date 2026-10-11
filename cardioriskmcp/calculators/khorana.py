@@ -178,8 +178,12 @@ class KhoranaAudit(BaseModel):
     `audit` for what is neither a number to band nor a disclosure.
     """
 
-    """Observed 2.5-month VTE rate range for the band this patient scored into."""
-    vte_risk_pct_range: str
+    # `Field(description=...)`, not a bare string literal above the annotation:
+    # a second expression statement after the class docstring is evaluated and
+    # discarded, so the description would never reach `model_json_schema()`.
+    vte_risk_pct_range: str = Field(
+        description="Observed 2.5-month VTE rate range for the band this patient scored into."
+    )
 
 
 # ── Measure declarations (design §6, §7, §10.2) ──────────────────────────────

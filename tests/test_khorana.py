@@ -623,8 +623,13 @@ class TestKhoranaScoring:
         assert_value(result, POINTS_KEY, 3)
         assert_band(result, POINTS_KEY, "high", POINTS_BANDS)
 
-    def test_score_4_high_risk(self, calculator):
-        """Score 3: high-risk cancer + two factors → high."""
+    def test_score_3_high_cancer_plus_two_factors(self, calculator):
+        """Score 3: high-risk cancer + two factors → high.
+
+        Named for the total it actually pins. The pre-migration name said 4
+        while its own docstring and assertion said 3; `INPUT_BY_SCORE[4]` is the
+        genuine four-point case.
+        """
         result = calculator.calculate({
             "cancer_type": "lung",
             "platelet_count_x10e9_per_l": 400,
@@ -675,10 +680,10 @@ class TestKhoranaScoring:
         assert_value(result, POINTS_KEY, 6)
         assert_band(result, POINTS_KEY, "high", POINTS_BANDS)
 
-    # -- Risk level boundary tests --
+    # -- Band boundary tests --
 
-    def test_risk_level_low_at_0(self, calculator):
-        """Risk level is 'low' at score 0."""
+    def test_band_low_at_0(self, calculator):
+        """Band is `low` at score 0."""
         result = calculator.calculate({
             "cancer_type": "other",
             "platelet_count_x10e9_per_l": 200,
@@ -689,8 +694,8 @@ class TestKhoranaScoring:
         })
         assert_band(result, POINTS_KEY, "low", POINTS_BANDS)
 
-    def test_risk_level_intermediate_at_1(self, calculator):
-        """Risk level is 'intermediate' at score 1."""
+    def test_band_intermediate_at_1(self, calculator):
+        """Band is `intermediate` at score 1."""
         result = calculator.calculate({
             "cancer_type": "lung",
             "platelet_count_x10e9_per_l": 200,
@@ -701,8 +706,8 @@ class TestKhoranaScoring:
         })
         assert_band(result, POINTS_KEY, "intermediate", POINTS_BANDS)
 
-    def test_risk_level_intermediate_at_2(self, calculator):
-        """Risk level is 'intermediate' at score 2."""
+    def test_band_intermediate_at_2(self, calculator):
+        """Band is `intermediate` at score 2."""
         result = calculator.calculate({
             "cancer_type": "stomach",
             "platelet_count_x10e9_per_l": 200,
@@ -713,8 +718,8 @@ class TestKhoranaScoring:
         })
         assert_band(result, POINTS_KEY, "intermediate", POINTS_BANDS)
 
-    def test_risk_level_high_at_3(self, calculator):
-        """Risk level is 'high' at score 3."""
+    def test_band_high_at_3(self, calculator):
+        """Band is `high` at score 3."""
         result = calculator.calculate({
             "cancer_type": "stomach",
             "platelet_count_x10e9_per_l": 400,
@@ -770,6 +775,13 @@ class TestActionsAreSeparateFromBands:
     and 2 is still `intermediate` in the band ladder. If actions hung off bands
     the guideline's only recommendation for this score would be invisible to a
     patient who needs it most.
+
+    This is the band-plus-actions half of Review Focus 4 only. The third clause,
+    the proximity trigger, cannot occur on this measure: on an integer grid the
+    distance to a closed edge is either 0 (suppressed by the resolver) or at
+    least 1.0, and 0.1 x W is 0.2. All three clauses together are pinned on a
+    synthetic measure in `tests/test_core_resolution.py` (Task 4), which is where
+    the plan requires them.
     """
 
     @pytest.fixture
@@ -867,6 +879,19 @@ class TestEstimatedVteRiskMeasure:
         result = calculator.calculate(INPUT_BY_SCORE[score])
         assert isinstance(result.audit, KhoranaAudit)
         assert result.audit.vte_risk_pct_range == expected_range
+
+    def test_audit_field_description_reaches_the_schema(self):
+        """The audit field's description is `Field(description=...)`, not a bare literal.
+
+        A string literal between the class docstring and the annotation is an
+        unused expression statement: it reads as documentation and reaches
+        nothing. The schema is what a caller reads, so the description has to be
+        in it.
+        """
+        schema = KhoranaAudit.model_json_schema()
+        assert schema["properties"]["vte_risk_pct_range"]["description"] == (
+            "Observed 2.5-month VTE rate range for the band this patient scored into."
+        )
 
     def test_audit_range_follows_the_declared_band_not_a_second_ladder(self, calculator):
         """The module looks the range up by the resolver's slug.
