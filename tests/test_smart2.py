@@ -495,7 +495,11 @@ class TestNoBandsPublished:
     def test_the_standing_warning_is_the_only_warning(self, calculator):
         for data in (patient(), patient(years=1), {**SATURATED_PATIENT, "years": 10}):
             codes = {warning.code for warning in calculator.calculate(data).warnings}
-            assert codes == {"no_published_risk_categories"} <= WARNING_CODES
+            assert codes == {"no_published_risk_categories"}
+            # Separate assert: `==` chained with `<=` would parse as a comparison
+            # chain, and a future superset check would silently drop the
+            # registered-vocabulary guarantee.
+            assert codes <= WARNING_CODES
 
 
 class TestAssumptions:
