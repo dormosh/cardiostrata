@@ -52,6 +52,7 @@ MIGRATED_IDS: list[str] = [
     "cha2ds2_va",
     "cha2ds2_vasc",
     "dapt",
+    "precise_dapt",
 ]
 
 
@@ -767,6 +768,42 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "stent_diameter_lt_3mm": True,
             "chf_lvef_lt_30": True,
             "vein_graft_stent": True,
+        },
+    ],
+    "precise_dapt": [
+        # The age-20, all-tiers-zero patient
+        # `tests/test_precise_dapt.py::TestCalculate::test_minimal_score` pins to
+        # 0 points / `non_high_bleeding_risk`: the floor of the reachable range,
+        # inside the open bottom rung.
+        {
+            "age": 20,
+            "hemoglobin": 14.0,
+            "wbc_count": 5.0,
+            "creatinine_clearance": 100.0,
+            "prior_spontaneous_bleeding": False,
+        },
+        # `test_age_points`' patient: 30 points from the age term alone, which is
+        # the published 30-point cap, so the contract suite sees a response whose
+        # only disclosure is none - the cap is the model's own definition, not a
+        # clamp on an out-of-domain value (design 9.4).
+        {
+            "age": 50,
+            "hemoglobin": 14.0,
+            "wbc_count": 5.0,
+            "creatinine_clearance": 100.0,
+            "prior_spontaneous_bleeding": False,
+        },
+        # `test_high_risk_patient`'s 111-point ceiling: every tier at its worst
+        # and prior bleeding present, so the invariants cover the top of the range
+        # as well as the bottom. `precise_dapt` cannot produce a null measure
+        # value - all five components are required - so no null-triggering sample
+        # is required.
+        {
+            "age": 65,
+            "hemoglobin": 9.0,
+            "wbc_count": 22.0,
+            "creatinine_clearance": 20.0,
+            "prior_spontaneous_bleeding": True,
         },
     ],
     "cha2ds2_va": [
