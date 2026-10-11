@@ -38,6 +38,15 @@ WARNING_CODES: frozenset[str] = frozenset(
         "sub_criteria_disagreed",
         "clinician_override",
         "guideline_gap",
+        # Two editions of the guidelines give different classes for the same use of
+        # the same instrument, and the later one withdraws the earlier one; the
+        # message names both editions, both classes and what the score may still be
+        # used for (`has_bled`: 2020 AF Class I, Level B for bleeding risk
+        # assessment, 2024 AF Class III, Level B for using a bleeding risk score to
+        # decide on starting or withdrawing anticoagulation). Not `guideline_gap`: a
+        # gap is a source that is incomplete or ambiguous, and here the source is
+        # settled - it changed its mind, and the change is the disclosure.
+        "recommendation_superseded",
         # A graded tool was scored without the variables its source singles out as
         # the strongest predictors, so the number rests on a thinner variable set
         # than the guideline intends (`pah_risk_3strata`: WHO-FC, 6MWD and

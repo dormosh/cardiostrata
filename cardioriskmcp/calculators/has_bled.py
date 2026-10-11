@@ -1,8 +1,49 @@
-"""HAS-BLED score calculator implementation."""
+"""HAS-BLED score calculator implementation.
+
+Estimates the risk of major bleeding for patients on anticoagulation, to assess
+risk-benefit in atrial fibrillation care. Nine binary items, 1 point each, total
+0-9: hypertension, abnormal renal function, abnormal liver function, prior stroke,
+prior major bleeding, labile INR, elderly (>65), drug use (antiplatelets or NSAIDs)
+and alcohol abuse.
+
+The guideline standing of this score reversed, and the envelope discloses it rather
+than hiding it:
+
+- 2020 ESC AF guidelines, Table 29 `ehaa612-T29`, Class I, Level B: "For bleeding
+  risk assessment, a formal structured risk-score-based bleeding risk assessment is
+  recommended."
+- 2024 ESC AF guidelines, ILT12 `ehae176-ILT12`, Class III, Level B: "Use of
+  bleeding risk scores to decide on starting or withdrawing oral anticoagulation is
+  not recommended in patients with AF to avoid under-use of anticoagulation."
+
+The 2024 edition is the current one, so it is the `guideline.episode` anchor; both
+citations and both classes stay in `guideline.recommendation`, and every call emits
+a standing `recommendation_superseded` warning quoting the Class III. ADR-0002 keeps
+that guidance in a warning rather than in control flow: the score still computes,
+because it is still what identifies modifiable bleeding risk factors, but a consumer
+must not read a high score as a reason to withhold anticoagulation.
+
+One measure, banded on the published rungs: `low`(<=1) / `moderate`(2) /
+`high`(3-4) / `very_high`(>=5). `actions` stays null: the "identify modifiable risk
+factors" wording above is repo prose, and design §7 admits an `Action` only once the
+§16 pass has sourced it to a node id (Task 29).
+"""
+
+from typing import Literal
 
 from pydantic import Field
 
-from cardioriskmcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType
+from cardioriskmcp.core.base import BaseCalculator, CalculatorInput, Computation
+from cardioriskmcp.core.declaration import Band, BandLadder, MeasureSpec
+from cardioriskmcp.core.envelope import Guideline, Warning
+
+# The 2024 AF recommendation that withdraws the 2020 one, verbatim. It is the
+# sentence a consumer most needs to see, so it is quoted rather than paraphrased.
+_CLASS_III_2024_AF = (
+    "Use of bleeding risk scores to decide on starting or withdrawing oral "
+    "anticoagulation is not recommended in patients with AF to avoid "
+    "under-use of anticoagulation."
+)
 
 
 class HasBledInput(CalculatorInput):
@@ -51,8 +92,49 @@ class HasBledInput(CalculatorInput):
     )
 
 
+# ── Measure declaration (design §6, §10.2) ───────────────────────────────────
+
+# Appendix A: `low`/None · `moderate`/2 · `high`/3 · `very_high`/5, precision 0.
+# The floors are reachable values on the integer grid the total moves on (design
+# §6.3), and they reproduce the deleted `_get_risk_level` exactly: `score <= 1`
+# was low, `score == 2` moderate, `score <= 4` high, otherwise very_high, so
+# `high` starts at 3 and `very_high` at 5 with no rung renamed and no band
+# changing hands.
+MAJOR_BLEEDING_POINTS = MeasureSpec(
+    key="major_bleeding_points",
+    label="HAS-BLED major bleeding points",
+    unit="points",
+    direction="higher_is_worse",
+    horizon="not_time_indexed",
+    outcome="major_bleeding",
+    precision=0,
+    bands=BandLadder(
+        bands=[
+            Band(slug="low", at_least=None),
+            Band(slug="moderate", at_least=2),
+            Band(slug="high", at_least=3),
+            Band(slug="very_high", at_least=5),
+        ]
+    ),
+)
+
+
 class HasBledCalculator(BaseCalculator[HasBledInput]):
     """HAS-BLED major bleeding risk calculator for patients on anticoagulation."""
+
+    # `episode` is a single anchor, and it is the edition that speaks now. The
+    # band rungs themselves are printed by the 2020 table, so `bands` cites that
+    # node; the node id carries its own episode prefix, so nothing is ambiguous.
+    guideline = Guideline(
+        episode="ehae176",
+        bands="ehaa612-T29",
+        recommendation=(
+            "ehaa612-T29 (Class I, Level B, 2020 AF) / ehae176-ILT12 "
+            "(Class III, Level B, 2024 AF)"
+        ),
+    )
+    measures = (MAJOR_BLEEDING_POINTS,)
+    headline = "major_bleeding_points"
 
     @property
     def name(self) -> str:
@@ -63,18 +145,29 @@ class HasBledCalculator(BaseCalculator[HasBledInput]):
         return (
             "HAS-BLED score estimates the risk of major bleeding in patients with "
             "atrial fibrillation on anticoagulation. Score ranges from 0 to 9. "
-            "Higher scores indicate higher bleeding risk."
+            "Higher scores indicate higher bleeding risk. The 2024 ESC AF "
+            "guidelines do not recommend using bleeding risk scores to decide on "
+            "starting or withdrawing anticoagulation; use the score to identify "
+            "modifiable risk factors."
         )
 
     @property
-    def score_unit(self) -> ScoreType:
+    def score_unit(self) -> Literal["points", "percentage"]:
         return "points"
 
     def get_input_model(self) -> type[HasBledInput]:
         return HasBledInput
 
-    def _calculate_from_validated(self, validated_input: HasBledInput) -> CalculatorResult:
-        """Compute the HAS-BLED score from validated input."""
+    def _compute(self, validated_input: HasBledInput) -> Computation:
+        """Compute the HAS-BLED score from validated input.
+
+        The arithmetic is byte-for-byte what `_calculate_from_validated` did: the
+        same nine item tests, each worth one point. What leaves is the result
+        model and `_get_risk_level`, because the base owns the band triple and
+        the interpretation (design §10.1). The supersession warning is added
+        here because only this module knows the two guideline editions it is
+        between; the base emits nothing on its own for a banded measure.
+        """
         score = 0.0
 
         # H: Hypertension (1 point)
@@ -113,22 +206,20 @@ class HasBledCalculator(BaseCalculator[HasBledInput]):
         if validated_input.alcohol_usage:
             score += 1
 
-        # Determine risk level
-        risk_level = self._get_risk_level(score, validated_input=validated_input)
-
-        return CalculatorResult(
-            score=score,
-            score_type=self.score_unit,
-            risk_level=risk_level,
+        return Computation(
+            values={"major_bleeding_points": score},
+            warnings=[
+                Warning(
+                    code="recommendation_superseded",
+                    message=(
+                        "The 2020 ESC AF guidelines recommended this score for "
+                        "bleeding risk assessment (ehaa612-T29, Class I, Level B). "
+                        "The 2024 ESC AF guidelines supersede that: "
+                        f"'{_CLASS_III_2024_AF}' (ehae176-ILT12, Class III, Level B). "
+                        "The score is still computed and is still what identifies "
+                        "modifiable bleeding risk factors, but a high score is not a "
+                        "reason to withhold or stop anticoagulation."
+                    ),
+                )
+            ],
         )
-
-    def _get_risk_level(self, score: float, *, validated_input: HasBledInput | None = None) -> str:
-        """Determine bleeding risk level based on HAS-BLED score."""
-        if score <= 1:
-            return "low"
-        elif score == 2:
-            return "moderate"
-        elif score <= 4:
-            return "high"
-        else:
-            return "very_high"

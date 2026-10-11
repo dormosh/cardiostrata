@@ -53,6 +53,7 @@ MIGRATED_IDS: list[str] = [
     "cha2ds2_vasc",
     "dapt",
     "precise_dapt",
+    "has_bled",
 ]
 
 
@@ -804,6 +805,53 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "wbc_count": 22.0,
             "creatinine_clearance": 20.0,
             "prior_spontaneous_bleeding": True,
+        },
+    ],
+    "has_bled": [
+        # The hypertension + abnormal-renal-function patient
+        # `tests/test_has_bled.py::TestCalculate::test_score_two` pins to 2 points
+        # / `moderate`: the value sits exactly on that rung's floor, and the
+        # standing `recommendation_superseded` warning is emitted on every call.
+        {
+            "hypertension": True,
+            "abnormal_renal_function": True,
+            "abnormal_liver_function": False,
+            "stroke": False,
+            "bleeding_history": False,
+            "labile_inr": False,
+            "elderly": False,
+            "drug_usage": False,
+            "alcohol_usage": False,
+        },
+        # The nine-of-nine patient `test_all_risk_factors` pins: the `very_high`
+        # rung reached from the top of the range, so the invariants see the whole
+        # four-rung ladder's far end.
+        {
+            "hypertension": True,
+            "abnormal_renal_function": True,
+            "abnormal_liver_function": True,
+            "stroke": True,
+            "bleeding_history": True,
+            "labile_inr": True,
+            "elderly": True,
+            "drug_usage": True,
+            "alcohol_usage": True,
+        },
+        # The all-false patient `test_score_zero` pins: the open `low` rung, and
+        # the one sample where the supersession warning stands next to an empty
+        # disclosure list. `has_bled` cannot produce a null measure value - all
+        # nine items are required and the total is a sum of item weights - so no
+        # null-triggering sample is required.
+        {
+            "hypertension": False,
+            "abnormal_renal_function": False,
+            "abnormal_liver_function": False,
+            "stroke": False,
+            "bleeding_history": False,
+            "labile_inr": False,
+            "elderly": False,
+            "drug_usage": False,
+            "alcohol_usage": False,
         },
     ],
     "cha2ds2_va": [
