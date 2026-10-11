@@ -6,14 +6,36 @@ cholesterol directly (no log transform), with no aspirin or region recalibration
 
 Estimation of recurrent atherosclerotic cardiovascular event risk in patients with established
 cardiovascular disease: the SMART risk score algorithm.
+
+One measure is returned: `ascvd_risk_10y`, the 10-year risk in percent at 2 dp. No risk
+categories are published for this score, so it is declared `NoBandsPublished` and the base
+emits the design §6.6 standing warning from that declaration; the deleted `_get_risk_level`
+said the same thing by returning the `"Not available"` sentinel for every input, and its own
+docstring was the evidence — "Thresholds for SMART were not provided in the original
+publication."
+
+The module keeps its `max(0.0, min(100.0, risk_percent))` guard untouched, but the guard is
+inert for every input the model turns into a number: `1 - 0.81066 ** e` with `e >= 0` is
+confined to `[0, 1]`, so the guard can never change a value and design §9.4's
+`result_clamped` branch is unreachable here. That is not a reason to stay silent about a
+saturated number: §9.4 triggers the disclosure on the reported value rather than on the
+presence of a clamp, so every call reporting 95% or more carries one `saturation_risk`
+warning naming the measure.
 """
 
 import math
-from typing import Any, Dict, Literal, Annotated
+from typing import Dict, Literal, Annotated
 
 from pydantic import Field, BeforeValidator
 
-from cardioriskmcp.core.base import BaseCalculator, CalculatorInput, CalculatorResult, ScoreType, normalize_sex
+from cardioriskmcp.core.base import (
+    BaseCalculator,
+    CalculatorInput,
+    Computation,
+    normalize_sex,
+)
+from cardioriskmcp.core.declaration import MeasureSpec, NoBandsPublished
+from cardioriskmcp.core.envelope import Guideline, Warning
 
 
 # =========================================================
@@ -77,6 +99,98 @@ class SmartInput(CalculatorInput):
 
 
 # =========================================================
+# MEASURE DECLARATION (design §6.1, §10.2; plan Appendix A)
+# =========================================================
+
+# The reason the deleted `_get_risk_level` encoded by returning an
+# unavailable-category sentinel for every input. The audit's guideline table puts
+# `smart`'s band source as "none published", and the 2021 ESC prevention guideline
+# names the score in Sec 3.2.3 without sorting patients into categories built on it.
+_NO_BANDS_REASON = (
+    "the original SMART publication provides no risk-category thresholds, and the "
+    "2021 ESC CVD prevention guideline references the score without stratifying it"
+)
+
+# Appendix A fixes the key (`ascvd_risk_10y`), the horizon (`10y`), the 2 dp
+# precision and `NO_BANDS_PUBLISHED`; percent and `higher_is_worse` are that
+# table's defaults for a risk measure. The label and outcome strings come from
+# this module's own endpoint prose — "10-year absolute risk of cardiovascular
+# disease events (heart attack, stroke, vascular death)" in patients with
+# established disease — which is the same endpoint the key names.
+ASCVD_RISK_10Y = MeasureSpec(
+    key="ascvd_risk_10y",
+    label="10-year risk of a recurrent atherosclerotic cardiovascular event",
+    unit="percent",
+    direction="higher_is_worse",
+    horizon="10y",
+    outcome="recurrent_atherosclerotic_cardiovascular_event",
+    precision=2,
+    bands=NoBandsPublished(_NO_BANDS_REASON),
+)
+
+
+# =========================================================
+# SATURATION DISCLOSURE (design §9.4)
+# =========================================================
+
+# Design §9.4's shared threshold, taken from `score2_hf`, which has used it since
+# before the migration: at or above this reported percent the survival complement
+# has reached the ceiling of the probability scale, and the number is an artifact
+# of the model rather than a measurement.
+_SATURATION_WARNING_PCT = 95.0
+
+
+def _saturation_disclosures(reported_value: float, clamp_bit: bool) -> list[Warning]:
+    """The §9.4 disclosure for a saturated value, or none below the threshold.
+
+    Two branches, never both for the same key: `result_clamped` where the module's
+    `[0, 100]` guard changed the number, `saturation_risk` where it did not. The
+    trigger is the value the caller is shown, not the presence of a `min`/`max` in
+    the source — which matters here, because this model's most extreme accepted
+    patients land at 98-100% and the guard that looks like it should cover them
+    never fires. For `smart` only the second branch is reachable:
+    `1 - 0.81066 ** e` with `e >= 0` lies in `[0, 1]` for every finite exponent, so
+    the guard has nothing to clamp. `TestClampIsInert` pins that, and the migration
+    sweep counted 0 clamp bites.
+
+    The comparison is made on the measure's declared precision grid, because that is
+    the number printed beside the disclosure: the base rounds to `spec.precision`
+    before assembly (design §10.1), so a raw 94.9964 reports `95.0`.
+    """
+    if reported_value < _SATURATION_WARNING_PCT:
+        return []
+    if clamp_bit:
+        return [
+            Warning(
+                code="result_clamped",
+                message=(
+                    f"{ASCVD_RISK_10Y.key}: the model returned a risk outside "
+                    "[0, 100] and the module's guard clamped it to the nearest bound. "
+                    "The reported value is the clamp, not a measurement: the SMART "
+                    "survival complement saturates at or above 95% for input "
+                    "combinations outside the range the model was fitted to. Do not "
+                    "read it as a treatment decision threshold."
+                ),
+            )
+        ]
+    return [
+        Warning(
+            code="saturation_risk",
+            message=(
+                f"{ASCVD_RISK_10Y.key}: predicted risk is at or above "
+                f"{_SATURATION_WARNING_PCT:g}%. The module's [0, 100] guard did not "
+                "change this number, but `1 - 0.81066 ** exp(a + 2.099)` saturates as "
+                "the linear predictor grows, so a value this high marks an input "
+                "combination outside the range the model was fitted to rather than a "
+                "measurable difference from a patient at 90%. No risk categories are "
+                "published for this score, so nothing here discriminates further. Do "
+                "not read it as a treatment decision threshold."
+            ),
+        )
+    ]
+
+
+# =========================================================
 # SMART CALCULATOR
 # =========================================================
 
@@ -84,8 +198,36 @@ class SmartCalculator(BaseCalculator[SmartInput]):
     """SMART (Secondary Manifestations of ARTerial disease) risk calculator.
 
     Estimates 10-year cardiovascular disease risk for patients with established
-    vascular disease using the original SMART algorithm.
+    vascular disease using the original SMART algorithm, and reports it as one
+    measure, `ascvd_risk_10y`, in percent at 2 dp. No guideline risk categories
+    exist for this score, so the measure carries a null band triple and the base
+    emits the standing warning that says so. A reported value at or above 95% is
+    named by a `saturation_risk` warning: the model's survival complement has run
+    out of dynamic range there, and its `[0, 100]` guard never fires to say so.
     """
+
+    # Audit §3 puts `smart` on episode `ehab484` (2021 ESC CVD prevention), with
+    # the definition node 📄 unconfirmed, band source "none published" and the
+    # recommendation "referenced" — Sec 3.2.3 names the SMART score for estimating
+    # 10-year residual CVD risk in stable ASCVD without assigning it a class
+    # (`docs/calculators.md`). `bands` and `definition` therefore stay null: there
+    # is no category node to cite and the definition node is unconfirmed.
+    # `primary_publication` is the citation this module's docstring already carries.
+    # Task 29 re-runs the design §16 procedure over every calculator.
+    guideline = Guideline(
+        episode="ehab484",
+        recommendation=(
+            "sec_019_323_cardiovascular_disease_risk_classification (referenced; "
+            "no recommendation class assigned to the original SMART score)"
+        ),
+        primary_publication=(
+            "Estimation of recurrent atherosclerotic cardiovascular event risk in "
+            "patients with established cardiovascular disease: the SMART risk "
+            "score algorithm."
+        ),
+    )
+    measures = (ASCVD_RISK_10Y,)
+    headline = "ascvd_risk_10y"
 
     @property
     def name(self) -> str:
@@ -96,18 +238,31 @@ class SmartCalculator(BaseCalculator[SmartInput]):
         return (
             "Calculates the SMART risk score to estimate the 10-year absolute risk of "
             "cardiovascular disease events (heart attack, stroke, vascular death) for "
-            "patients with established cardiovascular disease."
+            "patients with established cardiovascular disease. The result is one "
+            "measure, ascvd_risk_10y, in percent at two decimals. No risk categories "
+            "are published for this score, so it carries no band."
         )
 
     @property
-    def score_unit(self) -> ScoreType:
+    def score_unit(self) -> Literal["points", "percentage"]:
         return "percentage"
 
     def get_input_model(self) -> type[SmartInput]:
         return SmartInput
 
-    def _calculate_from_validated(self, validated_input: SmartInput) -> CalculatorResult:
-        """Compute the SMART risk from validated input."""
+    def _compute(self, validated_input: SmartInput) -> Computation:
+        """Compute the SMART risk from validated input.
+
+        The arithmetic is untouched by the migration: the same linear predictor, the
+        same `exponent = math.exp(a + 2.099)`, the same
+        `1 - math.pow(0.81066, exponent)`, the same `* 100` and the same
+        `max(0.0, min(100.0, ...))` guard. What leaves is the `round(..., 2)` and the
+        `_get_risk_level` call, because the base rounds to the declared 2 dp
+        precision and resolves the band state from the declaration (design §10.1).
+        The guard's result is compared with the value before it so design §9.4 can
+        say which of its two disclosures applies to this call; the comparison changes
+        no number.
+        """
         p = validated_input
 
         # =====================================================
@@ -155,20 +310,16 @@ class SmartCalculator(BaseCalculator[SmartInput]):
         risk = 1 - math.pow(_BASELINE_SURVIVAL, exponent)
         risk_percent = risk * 100
 
-        # Clamp to valid range
-        risk_percent = max(0.0, min(100.0, risk_percent))
+        # Clamp to valid range — kept byte-for-byte. The comparison only records
+        # whether the guard changed anything, which is what tells design §9.4 which
+        # of its two disclosures applies to this call.
+        clamped_percent = max(0.0, min(100.0, risk_percent))
+        clamp_bit = clamped_percent != risk_percent
+        risk_percent = clamped_percent
 
-        risk_level = self._get_risk_level(risk_percent, validated_input=validated_input)
-
-        return CalculatorResult(
-            score=round(risk_percent, 2),
-            score_type=self.score_unit,
-            risk_level=risk_level,
+        return Computation(
+            values={"ascvd_risk_10y": risk_percent},
+            warnings=_saturation_disclosures(
+                round(risk_percent, ASCVD_RISK_10Y.precision), clamp_bit
+            ),
         )
-
-    def _get_risk_level(self, score: float, *, validated_input: SmartInput | None = None) -> str:
-        """Determine risk level based on risk percentage.
-
-        Note: Thresholds for SMART were not provided in the original publication.
-        """
-        return "Not available"

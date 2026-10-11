@@ -67,6 +67,7 @@ MIGRATED_IDS: list[str] = [
     "duke_treadmill",
     "reveal2",
     "reveal2_lite",
+    "smart",
 ]
 
 
@@ -1660,6 +1661,58 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "systolic_bp": 120,
             "heart_rate": 80,
             "renal_insufficiency": False,
+        },
+    ],
+    "smart": [
+        # `tests/test_smart.py::TestCalculate::test_sanity_patient`, the patient
+        # pre-migration `test_smart_calculation_sanity` ran and pinned only by bounds
+        # (`score > 0`, `score <= 100`): 17.62% on the headline measure, the one
+        # warning the base emits from the `NoBandsPublished` declaration, and no
+        # assumption of any kind - every predictor is required and there is no
+        # selector to default.
+        {
+            "age": 65, "sex": "male", "diabetes": True, "current_smoking": False,
+            "systolic_bp": 140, "total_cholesterol": 5.5, "hdl_cholesterol": 1.2,
+            "hscrp": 0.5, "egfr": 72, "years_since_first_event": 5, "cad": True,
+            "cevd": False, "pad": False, "aaa": False,
+        },
+        # Pre-migration `test_smart_high_risk_patient`: 98.75%, so the contract suite
+        # sees design §9.4's `saturation_risk` branch beside the standing warning.
+        # This module's `[0, 100]` guard is present but never bites, so
+        # `result_clamped` is unreachable and the value is what triggers.
+        {
+            "age": 75, "sex": "male", "diabetes": True, "current_smoking": True,
+            "systolic_bp": 160, "total_cholesterol": 6.5, "hdl_cholesterol": 0.9,
+            "hscrp": 1.0, "egfr": 45, "years_since_first_event": 10, "cad": True,
+            "cevd": True, "pad": True, "aaa": True,
+        },
+        # The pair straddling the disclosure threshold on the measure's own 2 dp
+        # grid: 174.58 mmHg reports 95.0 from a raw 94.99500511447188 and discloses,
+        # 174.57 reports 94.99 and stays silent. The invariants therefore cover both
+        # sides of the trigger through real calls.
+        {
+            "age": 75, "sex": "male", "diabetes": True, "current_smoking": True,
+            "systolic_bp": 174.58, "total_cholesterol": 6.5, "hdl_cholesterol": 1.2,
+            "hscrp": 1.0, "egfr": 60, "years_since_first_event": 10, "cad": True,
+            "cevd": True, "pad": True, "aaa": True,
+        },
+        {
+            "age": 75, "sex": "male", "diabetes": True, "current_smoking": True,
+            "systolic_bp": 174.57, "total_cholesterol": 6.5, "hdl_cholesterol": 1.2,
+            "hscrp": 1.0, "egfr": 60, "years_since_first_event": 10, "cad": True,
+            "cevd": True, "pad": True, "aaa": True,
+        },
+        # The lowest-risk corner of the accepted input box, 0.03%: the other end of
+        # the model's range, and the call where neither disclosure fires.
+        # `smart` cannot produce a null measure value - every predictor is required
+        # and the survival complement is defined for every linear predictor the input
+        # model accepts that produces a number at all - so no null-triggering sample
+        # is required.
+        {
+            "age": 40, "sex": "female", "diabetes": False, "current_smoking": False,
+            "systolic_bp": 50, "total_cholesterol": 0.1, "hdl_cholesterol": 10.0,
+            "hscrp": 0.01, "egfr": 87, "years_since_first_event": 0, "cad": False,
+            "cevd": False, "pad": False, "aaa": False,
         },
     ],
 }
