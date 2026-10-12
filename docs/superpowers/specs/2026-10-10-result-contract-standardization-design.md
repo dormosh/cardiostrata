@@ -539,13 +539,13 @@ Ground truth for what exists today is in `docs/audit/result-contract-2026-10.md`
 | `grace2` | `death_risk_<outcome>` | the other four outcomes | — |
 | `has_bled` | `major_bleeding_points` | — | — |
 | `hcm_risk_scd` | `scd_risk_5y` | — | — |
-| `khorana` | `vte_risk_points` | `estimated_vte_risk_2.5m` | — |
+| `khorana` | `vte_risk_points` | `estimated_vte_risk_2.5m` | `vte_risk_pct_range` *(this row read `—` at spec time; `8585fe8` shipped a non-null audit)* |
 | `life_hf` | `hf_hosp_or_death_risk_<years>` | `hf_hosp_or_death_risk_1y…10y/lifetime`; `all_cause_death_risk_1y…10y/lifetime`; `hf_hosp_or_death_free_survival_<years>`; `overall_survival_<years>`; `competing_non_cv_death_<years>`; `cv_death_or_hfh_incidence_<years>`; `hf_hosp_free_median_age`; `all_cause_median_survival_age`; `treatment_hazard_ratio`; the same set suffixed `_on_proposed_regimen`; `absolute_risk_reduction_pct`; `gained_event_free_years` — both risk families carry **all ten** yearly horizons because the lifetable yields them at no cost (§5.2); the `<years>`-keyed measures stay at the selected horizon | `LifeHfAudit`: region, current and proposed regimen, `trial_context`, `clamped_intervals` |
 | `life_preserved` | `hf_hosp_or_cv_death_risk_<years>` | `hf_hosp_or_cv_death_risk_1y…10y/lifetime`; `competing_non_cv_death_<years>`; `hf_hosp_free_life_expectancy`; `treatment_hazard_ratio` | — (`therapies` and `lvef` are caller-supplied inputs, not per-item breakdowns; decision 12 reserves `audit` for breakdowns) |
 | `lmna_risk_vta` | `vta_risk_5y` | — | — |
 | `lqts_diagnostic_score` | `lqts_diagnostic_points` | — | `criteria_points`, `meets_score_criterion`, `meets_qtc_criterion`, `clinical_diagnosis_supported`, `genetic_testing_indicated` |
-| `pah_risk_3strata` | `mean_stratum_grade` | `estimated_1y_mortality_pct` | `total_points`, `variables_used`, `variable_grades`, `intermediate_substratum` |
-| `pah_risk_4strata` | `mean_stratum_grade` | `estimated_1y_mortality_pct` | `total_points`, `variables_used`, `mean_score` (raw, 2 dp), `variable_grades` |
+| `pah_risk_3strata` | `mean_stratum_grade` | `estimated_1y_mortality_pct` | `total_points`, `variables_used`, `variable_grades`, `mortality_pct_range`, `intermediate_substratum` |
+| `pah_risk_4strata` | `mean_stratum_grade` | `estimated_1y_mortality_pct` | `total_points`, `variables_used`, `mean_score` (raw, 2 dp), `variable_grades`, `mortality_pct_range` |
 | `pesi` | `pesi_points` | — | `published_class` = e.g. `"Class IV (High Risk)"` |
 | `pln_risk` | `arrhythmic_event_risk_5y` | — | — |
 | `precise_dapt` | `precise_dapt_points` | — | — |
@@ -562,6 +562,8 @@ Ground truth for what exists today is in `docs/audit/result-contract-2026-10.md`
 | `smart2` | `ascvd_risk_<years>` | the remaining nine of `ascvd_risk_1y` … `ascvd_risk_10y` — all ten come from the one linear predictor | — |
 | `smart2_hf` | `hf_risk_<years>` | `hf_risk_lifetime`, `competing_non_hf_death_<years>`, `hf_free_life_expectancy` | — |
 | `spesi` | `spesi_points` | — | — |
+
+**Corrections applied 2026-10-12, against the shipped code.** Three rows were restated because the audit payload they describe is not what the corpus settled on. `khorana` ships a non-null `KhoranaAudit`, and all three calculators whose point estimate is a null measure — `khorana`, `pah_risk_3strata`, `pah_risk_4strata` — keep the **published range** as a string in that audit. The null measure's `null_reason` says a range exists but never states it, so the audit is the only place the range reaches the caller. ADR-0004 inherited the omission for `pah_risk_3strata` and is corrected to match.
 
 ### 13.1 What the map removes
 
