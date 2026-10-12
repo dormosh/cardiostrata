@@ -345,6 +345,8 @@ Two things that example shows and the old three-field response could not. `estim
 
 For detailed guideline references and clinical notes per calculator, see [docs/calculators.md](docs/calculators.md).
 
+To add a calculator, start at [docs/adr/README.md](docs/adr/README.md): the ADR status table, the decisions that are deliberately still open, and a step-by-step checklist naming the test that rejects each omission.
+
 ---
 
 ## Privacy & Security

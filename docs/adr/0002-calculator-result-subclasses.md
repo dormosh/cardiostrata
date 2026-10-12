@@ -1,8 +1,8 @@
 # ADR-0002: Calculator-Local Result Subclasses for Per-Variable Breakdown
 
 **Date**: 2026-10-04
-**Status**: Amended by ADR-0004 (2026-10-11) — accepted in part; read that ADR before treating any constraint here as binding
-**Related**: `docs/plans/pah-three-strata-risk.md` §4.8, ADR-0001 (Registry as deep module), ADR-0004 (the result envelope, which deletes `CalculatorResult` and its three base fields)
+**Status**: **Superseded by ADR-0004 (2026-10-11).** Nothing in the Decision below is implementable any more: `CalculatorResult` has been deleted, so there is no base result to subclass, and `PahRisk3StrataResult` was removed in `fb00087`. This file is kept for two things that still hold — the **Context** (why a partial-input model is unauditable without a per-item breakdown) and the **Alternatives rejected** (both are still rejected, and now structurally). Its constraints are historical; ADR-0004's "What survives from ADR-0002" table is the live statement of them, and `docs/adr/README.md` is the checklist a new calculator is actually held to.
+**Related**: `docs/plans/pah-three-strata-risk.md` §4.8, ADR-0001 (Registry as deep module), ADR-0004 (**supersedes this ADR**; the result envelope, which deletes `CalculatorResult` and its three base fields)
 
 ## Context
 
@@ -23,9 +23,17 @@ A calculator may subclass `CalculatorResult` and add fields, keeping the base fi
 Constraints:
 
 ADR-0004 keeps the mechanism — a calculator still owns its per-item breakdown, now as a
-typed `audit` model — and deletes the three base fields constraint 1 protects. Its
-"What survives from ADR-0002" table restates each constraint below in its current form;
-that table, not this list, is what a reviewer should read.
+typed `audit` model on `Computation` — and deletes the three base fields constraint 1
+protects. The list below is reproduced **as written on 2026-10-04** and is **no longer
+operative**; two of its factual premises are now false. Constraint 2 asserted that
+`registry.calculate()` "already returns `model_dump()`" — it returns a `RiskResult`
+(`core/registry.py:133`), and `server.py:109` is where the dump happens. Constraint 3
+asserted that `tests/test_server.py` asserts only `score` / `score_type` — no test in
+the repository any longer asserts those fields are **present**. Where the names survive
+in live test code they are absence checks (`test_geneva.py:683`, `test_grace2.py:838`,
+`test_rcri.py:180`, `test_score2_hf.py:1173`) or a local variable naming the expected
+band (`test_pah_risk_4strata.py:412`). ADR-0004's "What survives from ADR-0002" table,
+not this list, is what a reviewer should read.
 
 1. **Additive only** — `score`, `score_type`, `risk_level` keep their names, types and meaning.
 2. **No change to `core/`** — the base model, `BaseCalculator` and the Registry are untouched. `registry.calculate()` already returns `model_dump()`, so extra fields flow through the MCP `calculate` tool automatically.
