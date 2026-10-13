@@ -62,6 +62,7 @@ from cardioriskmcp.core.base import (
     BaseCalculator,
     CalculatorInput,
     Computation,
+    Derivation,
     normalize_sex,
 )
 from cardioriskmcp.core.declaration import (
@@ -945,6 +946,91 @@ def test_the_label_falls_back_to_the_field_name_until_titles_land():
     entry = ledger_entry(LedgerCalculator().calculate({"age": 50}), "age")
 
     assert entry.label == "age"
+
+
+# ---------------------------------------------------------------------------
+# Calculator-supplied derivations (design §6.3)
+# ---------------------------------------------------------------------------
+
+
+def test_a_derivation_entry_overrides_the_supplied_row():
+    """A named field takes `unit`, `used_value`, `used_unit` and `derivation` from
+    the entry (design §6.3): the supply scale is a per-call fact, so a present
+    `unit` overrides the field's static declaration.
+    """
+
+    class ConvertingCalculator(LedgerCalculator):
+        def _compute(self, p: LedgerInput) -> Computation:
+            return Computation(
+                values=dict(self.computed_values),
+                derivations={
+                    "creatinine_umol_l": Derivation(
+                        unit="mg/dL",
+                        used_value=p.creatinine_umol_l / 88.4,
+                        used_unit="mg/dL",
+                        derivation="umol/L divided by 88.4 to reach the mg/dL scale the model uses",
+                    )
+                },
+            )
+
+    entry = ledger_entry(
+        ConvertingCalculator().calculate({"age": 50, "creatinine_umol_l": 88.4}),
+        "creatinine_umol_l",
+    )
+
+    assert (entry.state, entry.value, entry.unit) == ("supplied", 88.4, "mg/dL")
+    assert (entry.used_value, entry.used_unit) == (1.0, "mg/dL")
+    assert entry.derivation == (
+        "umol/L divided by 88.4 to reach the mg/dL scale the model uses"
+    )
+
+
+def test_a_numeric_derivation_used_value_is_rounded_to_three_decimal_places():
+    """Design §4.2: the base rounds, so a calculator's arithmetic never leaks
+    seventeen digits into a clinician-facing ledger. A null `unit` is no override:
+    the declared scale stays.
+    """
+
+    class LongDecimalCalculator(LedgerCalculator):
+        def _compute(self, p: LedgerInput) -> Computation:
+            return Computation(
+                values=dict(self.computed_values),
+                derivations={
+                    "creatinine_umol_l": Derivation(
+                        used_value=p.creatinine_umol_l / 3,
+                        used_unit="umol/L",
+                        derivation="divided by 3 to halve the scale, in prose",
+                    )
+                },
+            )
+
+    entry = ledger_entry(
+        LongDecimalCalculator().calculate({"age": 50, "creatinine_umol_l": 100.0}),
+        "creatinine_umol_l",
+    )
+
+    assert entry.used_value == 33.333
+    assert entry.unit == "umol/L"
+
+
+def test_a_derivation_key_naming_no_input_field_raises_naming_it():
+    """Design §6.3: the base reads the dict by field name, so a key that matches no
+    field is a disclosure that discards nothing — a calculator defect, named.
+    """
+
+    class TypoCalculator(LedgerCalculator):
+        def _compute(self, p: LedgerInput) -> Computation:
+            return Computation(
+                values=dict(self.computed_values),
+                derivations={
+                    "creatnin_umol_l": Derivation(used_value=1.0, derivation="typo")
+                },
+            )
+
+    with pytest.raises(ResultContractError) as excinfo:
+        TypoCalculator().calculate({"age": 50, "creatinine_umol_l": 88.4})
+
+    assert "creatnin_umol_l" in str(excinfo.value)
 
 
 # ---------------------------------------------------------------------------

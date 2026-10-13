@@ -133,10 +133,11 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
     "prevent_cvd_base10y": [
         # The `_BASE_INPUT` patient every pre-migration test shared, with both
         # optional selectors omitted: 14.7 / 9.2 / 8.1 / 4.4 / 5.4 for total CVD,
-        # ASCVD, heart failure, CHD and stroke. It exercises the two §9.3 records
-        # (`unit_interpreted` for the defaulted `chol_unit`, `defaulted_selector`
-        # for the defaulted `outcome`), the default headline, and the single
-        # standing warning naming the four unbanded keys.
+        # ASCVD, heart failure, CHD and stroke. It exercises the §9.3
+        # `defaulted_selector` record for the defaulted `outcome`, the mg/dL ->
+        # mmol/L cholesterol derivations in `variables[]` (design §6.3), the
+        # default headline, and the single standing warning naming the four
+        # unbanded keys.
         {
             "age": 50,
             "sex": "female",
@@ -169,8 +170,9 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "outcome": "ascvd",
         },
         # `test_mmol_l_cholesterol_unit`'s input: the same patient stated in
-        # mmol/L, so the second cholesterol scale and a supplied `chol_unit` (no
-        # `unit_interpreted` record) are both covered. `prevent_cvd_base10y`
+        # mmol/L, so the second cholesterol scale and a supplied `chol_unit` (the
+        # ledger's mmol/L rows with null derivation prose, design §6.3) are both
+        # covered. `prevent_cvd_base10y`
         # cannot produce a null measure value - all five equations run on every
         # call and the input model bounds every predictor - so no null-triggering
         # sample is required.

@@ -8,8 +8,9 @@ value to the precision that measure declares, resolves the band triple from the
 declared ladder (choosing a `ByInput` ladder from the validated input), selects the
 actions the value has crossed, generates the interpretation sentence, emits the
 design §6.6 standing warning that a `NoBandsPublished` declaration obliges, builds
-the resolved-variable ledger from the validated model and the raw input dict (design
-§6.1), points `headline` at exactly one measure and validates the envelope.
+the resolved-variable ledger from the validated model, the raw input dict and the
+calculator's per-call `derivations` (design §6.1, §6.3), points `headline` at
+exactly one measure and validates the envelope.
 
 There is no path by which a subclass returns a result model, and no `_get_risk_level`
 for a calculator to drift: 33 implementations of band logic collapse into the one
@@ -79,6 +80,17 @@ def _declared_units(field: FieldInfo) -> str | None:
     """
     extra = field.json_schema_extra
     return extra.get("units") if isinstance(extra, dict) else None
+
+
+def _round_used_value(value: Any) -> Any:
+    """A numeric derivation `used_value` is rounded to 3 decimal places (design §4.2).
+
+    Only numbers: a derivation on a boolean, string or enum field repeats the value.
+    `bool` is an `int` subclass and is not a quantity, so it is excluded.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return value
+    return round(value, 3)
 
 
 def _model_default(field: FieldInfo) -> Any:
@@ -172,6 +184,30 @@ class CalculatorDescription(BaseModel):
     output_schema: Dict[str, Any]
 
 
+class Derivation(BaseModel):
+    """What one call did to one input's scale (design §6.3).
+
+    Carried in `Computation.derivations`, keyed by input field name. `used_value`
+    is the supplied quantity expressed in the scale the model's equations consume
+    it in — never an intermediate term of the equation (spec §2 N1) — and the base
+    rounds it to 3 decimal places when it is numeric. `used_unit` is a member of
+    `core/input_units.INPUT_UNITS`, never the output `Unit` Literal.
+
+    `unit` overrides the field's static `units` declaration for this entry, because
+    a conversion is genuinely conditional on a selector (PREVENT divides
+    cholesterol by 38.67 only when `chol_unit` is `mg/dl`) and the supply scale is
+    then a per-call fact no input model can state. A present `derivation` prose
+    always names the factor, so the clinician can redo the arithmetic; null prose
+    is legal only where the entry states a scale and there is no conversion to
+    explain (spec §8.5: a null derivation requires `used_unit == unit`).
+    """
+
+    unit: str | None = None
+    used_value: Any
+    used_unit: str | None = None
+    derivation: str | None = None
+
+
 class Computation(BaseModel):
     """What a calculator's `_compute` returns (design §10.2).
 
@@ -181,13 +217,16 @@ class Computation(BaseModel):
     calculator's own typed per-item breakdown, and `assumptions`/`warnings` are the
     disclosures only that calculator can know: which selector it defaulted, which
     input it imputed, which factor it applied. The base appends its own records to
-    these lists rather than replacing them.
+    these lists rather than replacing them. `derivations` is keyed by input field
+    name and is read by `_build_variables`, which hands the named entry's scale to
+    that field's ledger row (design §6.3).
     """
 
     values: dict[str, float | None]
     audit: BaseModel | None = None
     assumptions: list[Assumption] = Field(default_factory=list)
     warnings: list[Warning] = Field(default_factory=list)
+    derivations: dict[str, Derivation] = Field(default_factory=dict)
 
 
 class BaseCalculator(ABC, Generic[I]):
@@ -276,6 +315,7 @@ class BaseCalculator(ABC, Generic[I]):
         specs = self.measures_for(validated)
         self._check_measure_keys(computation, specs)
         self._check_warning_ownership(computation)
+        self._check_derivation_keys(computation)
 
         scores: list[Measure] = []
         ladder_assumptions: list[Assumption] = []
@@ -322,6 +362,10 @@ class BaseCalculator(ABC, Generic[I]):
         - `supplied` — the caller set the field to something non-null. `value` is the
           raw input, `used_value` the validated one, and `derivation` is null because
           nothing but meaning-preserving normalisation happened between them (§4.2).
+          A field named in `computation.derivations` is the exception: the entry
+          overrides `unit`, `used_value`, `used_unit` and `derivation` for this row,
+          because a conversion conditional on a selector makes the supply scale a
+          per-call fact the input model cannot declare (§6.3).
         - `defaulted` — the caller did not supply it (or supplied an explicit null,
           which §4.2 counts as not supplied) and the model has a non-null default to
           fall back to. `value` is null and the derivation names that default: §8.5
@@ -338,11 +382,11 @@ class BaseCalculator(ABC, Generic[I]):
         no path through this method yet: §6.2 makes it conditional on the calculator
         declaring the field a candidate for this call, which arrives with
         `Computation.considered_absent` in Task 9. `imputed` and `ignored` arrive in
-        Tasks 7 and 5. `computation` is therefore unread here on purpose — the
-        parameter is part of the settled signature for those tasks, and changing it
-        five times is more churn than one unused argument.
+        Tasks 7 and 5. A `derivations` key naming no field of the model is rejected
+        before this method runs, by `_check_derivation_keys`.
         """
         fields_set = validated.model_fields_set
+        derivations = computation.derivations
         variables: list[Variable] = []
 
         for name, field in type(validated).model_fields.items():
@@ -350,6 +394,21 @@ class BaseCalculator(ABC, Generic[I]):
             label = field.title or name
 
             if name in fields_set and raw.get(name) is not None:
+                supplied = derivations.get(name)
+                if supplied is not None:
+                    variables.append(
+                        Variable(
+                            field=name,
+                            label=label,
+                            state="supplied",
+                            value=raw[name],
+                            unit=supplied.unit if supplied.unit is not None else units,
+                            used_value=_round_used_value(supplied.used_value),
+                            used_unit=supplied.used_unit,
+                            derivation=supplied.derivation,
+                        )
+                    )
+                    continue
                 variables.append(
                     Variable(
                         field=name,
@@ -431,6 +490,24 @@ class BaseCalculator(ABC, Generic[I]):
             f"{self.name}._compute must return a value for every declared measure; "
             + "; ".join(problems)
         )
+
+    def _check_derivation_keys(self, computation: Computation) -> None:
+        """Assert every `derivations` key names a field of the input model (§6.3).
+
+        The base reads the dict by field name, so a key that matches no field is a
+        disclosure that discards nothing — a typo must be a `ResultContractError`
+        naming the bad key, the same "the boundary between caller-wrong and
+        calculator-wrong is a line of code" logic `_check_measure_keys` applies to
+        measure keys.
+        """
+        unknown = sorted(
+            set(computation.derivations) - set(self.get_input_model().model_fields)
+        )
+        if unknown:
+            raise ResultContractError(
+                f"{self.name}._compute returned derivations for undeclared input "
+                f"field(s): {', '.join(unknown)}"
+            )
 
     def _check_warning_ownership(self, computation: Computation) -> None:
         """Reject a calculator that writes the base's own standing warning.

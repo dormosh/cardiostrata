@@ -16,9 +16,10 @@ return and reported an unavailable-category sentinel; they are now declared
 `NoBandsPublished` and the base emits the design §6.6 standing warning for them.
 
 Two decisions are disclosed rather than hidden (design §9.3): `chol_unit` defaults
-to `mg/dl`, so cholesterol values are read on that scale and converted
-(`unit_interpreted`), and `outcome` defaults to `total_cvd`, which chooses the
-headline (`defaulted_selector`).
+to `mg/dl`, so cholesterol values are read on that scale and divided by 38.67 on
+the way into the equations — the per-call scale of `total_c` and `hdl_c` is ledged
+in `variables[]` (design §6.3) — and `outcome` defaults to `total_cvd`, which
+chooses the headline (`defaulted_selector`).
 
 References:
     - PREVENT equations for total CVD, ASCVD, heart failure, CHD, and stroke.
@@ -36,6 +37,7 @@ from cardioriskmcp.core.base import (
     BaseCalculator,
     CalculatorInput,
     Computation,
+    Derivation,
     normalize_sex,
 )
 from cardioriskmcp.core.declaration import (
@@ -494,36 +496,45 @@ class PreventCvdBase10yCalculator(BaseCalculator[PreventCvdBase10yInput]):
         }
         return Computation(
             values=values,
-            assumptions=[
-                *self._chol_unit_assumptions(validated_input),
-                *self._outcome_assumptions(validated_input),
-            ],
+            derivations=self._chol_derivations(validated_input),
+            assumptions=self._outcome_assumptions(validated_input),
             warnings=[_no_esc_anchor_warning()],
         )
 
     @staticmethod
-    def _chol_unit_assumptions(p: PreventCvdBase10yInput) -> list[Assumption]:
-        """Disclose that the cholesterol scale was chosen for the caller (§9.3).
+    def _chol_derivations(p: PreventCvdBase10yInput) -> dict[str, Derivation]:
+        """Ledger the cholesterol scale this call read, per field (design §6.3).
 
-        `chol_unit` is optional and defaults to `mg/dl`, and the scale decides
-        whether `total_c` and `hdl_c` are divided by 38.67 on the way into the
-        equations. A supplied unit needs no record: the caller stated the scale, so
-        nothing was interpreted on its behalf.
+        The PREVENT equations consume total and HDL cholesterol in mmol/L, and the
+        `chol_unit` selector says which scale the caller supplied: `mg/dl` (the
+        default) is divided by 38.67 on the way in, `mmol/l` is used as supplied.
+        The supply scale is therefore a per-call fact the input model cannot
+        declare statically, so each entry carries `unit` as an override. The
+        mmol/L branch has a scale to state and no conversion to explain, so its
+        `derivation` prose is null — legal under design §8.5 because there
+        `used_unit == unit`.
         """
-        if "chol_unit" in p.model_fields_set:
-            return []
-        return [
-            Assumption(
-                kind="unit_interpreted",
-                field="chol_unit",
-                value=p.chol_unit,
-                reason=(
-                    "'chol_unit' was not supplied, so 'total_c' and 'hdl_c' were "
-                    "read as mg/dL and divided by 38.67 to reach the mmol/L scale "
-                    "the PREVENT equations use."
-                ),
+        if p.chol_unit == "mmol/l":
+            return {
+                name: Derivation(
+                    unit="mmol/L", used_value=value, used_unit="mmol/L", derivation=None
+                )
+                for name, value in (("total_c", p.total_c), ("hdl_c", p.hdl_c))
+            }
+        prose = (
+            "read as mg/dL, the default of the optional 'chol_unit' selector, and "
+            "divided by 38.67 to reach the mmol/L scale the PREVENT equations use; "
+            "the equations then centre and scale this term"
+        )
+        return {
+            name: Derivation(
+                unit="mg/dL",
+                used_value=round(value / 38.67, 3),
+                used_unit="mmol/L",
+                derivation=prose,
             )
-        ]
+            for name, value in (("total_c", p.total_c), ("hdl_c", p.hdl_c))
+        }
 
     @staticmethod
     def _outcome_assumptions(p: PreventCvdBase10yInput) -> list[Assumption]:

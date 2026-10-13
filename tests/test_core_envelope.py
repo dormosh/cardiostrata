@@ -10,6 +10,7 @@ from pydantic import BaseModel, ValidationError
 from cardioriskmcp.core.envelope import (
     Action,
     Assumption,
+    AssumptionKind,
     Guideline,
     Measure,
     RiskResult,
@@ -365,12 +366,17 @@ def test_assumption_records_what_the_calculator_decided():
         "model_capped_value",
         "result_clamped",
         "applied_factor",
-        "unit_interpreted",
         "ladder_selected",
     ],
 )
 def test_declared_assumption_kinds_are_accepted(kind):
     assert Assumption(kind=kind, field="years", value=10, reason="defaulted").kind == kind
+
+
+def test_unit_interpreted_is_retired_from_the_assumption_kinds():
+    """Design §6.3: the ledger states the supply scale, the used scale and the factor,
+    so the kind is deleted outright — no alias, no deprecated member (design §3)."""
+    assert "unit_interpreted" not in AssumptionKind.__args__
 
 
 def test_undeclared_assumption_kind_is_rejected():
@@ -470,7 +476,6 @@ SEEDED_WARNING_CODES = {
     "model_capped_value",
     "applied_factor",
     "imputed_input",
-    "unit_interpreted",
     "defaulted_selector",
     "saturation_risk",
     "do_not_sum_with_score2_cvd",
@@ -481,6 +486,11 @@ SEEDED_WARNING_CODES = {
     "value_not_available",
     "no_esc_anchor",
 }
+
+
+def test_unit_interpreted_is_retired_from_the_warning_codes():
+    """The code retired with the kind it named (design §6.3): the vocabulary drops it."""
+    assert "unit_interpreted" not in WARNING_CODES
 
 
 def test_warning_codes_is_a_frozenset_of_snake_case_codes():
@@ -496,7 +506,7 @@ def test_seeded_warning_codes_are_registered():
 def test_assumptions_and_warnings_are_carried_on_the_envelope():
     result = make_result(
         assumptions=[
-            Assumption(kind="unit_interpreted", field="chol_unit", value="mg/dl", reason="default")
+            Assumption(kind="defaulted_selector", field="outcome", value="total_cvd", reason="default")
         ],
         warnings=[
             Warning(
@@ -506,5 +516,5 @@ def test_assumptions_and_warnings_are_carried_on_the_envelope():
         ],
     )
     dumped = result.model_dump()
-    assert dumped["assumptions"][0]["kind"] == "unit_interpreted"
+    assert dumped["assumptions"][0]["kind"] == "defaulted_selector"
     assert dumped["warnings"][0]["code"] == "no_published_risk_categories"

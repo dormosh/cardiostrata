@@ -38,7 +38,7 @@ from cardioriskmcp.calculators.prevent_cvd_base10y import (
     PreventCvdBase10yInput,
     PreventOutcome,
 )
-from cardioriskmcp.core.envelope import RiskResult
+from cardioriskmcp.core.envelope import RiskResult, Variable
 from tests.helpers.envelope import (
     assert_band,
     assert_headline,
@@ -232,6 +232,17 @@ def percent(result: RiskResult, key: str) -> float:
     value = get_measure(result, key).value
     assert value is not None, f"{key} unexpectedly has no value"
     return value
+
+
+def ledger_entry(result: RiskResult, field: str) -> Variable:
+    """The ledger entry for `field`, or a failure listing the fields it has."""
+    for variable in result.variables:
+        if variable.field == field:
+            return variable
+    raise AssertionError(
+        f"'{result.calculator_id}' has no ledger entry for '{field}'. "
+        f"variables[] fields: {', '.join(v.field for v in result.variables)}"
+    )
 
 
 class TestInputModel:
@@ -692,24 +703,51 @@ class TestNoPublishedCategories:
 
 
 class TestDisclosure:
-    """§9.3: `chol_unit` defaults mg/dl, `outcome` defaults total_cvd."""
+    """§9.3 + spec §6.3: the cholesterol scale is ledged, the `outcome` default recorded.
 
-    def test_the_defaulted_cholesterol_unit_is_recorded(self, calculator):
-        units = [
-            a
-            for a in calculator.calculate(_BASE_INPUT).assumptions
-            if a.kind == "unit_interpreted"
-        ]
-        assert len(units) == 1
-        assert units[0].field == "chol_unit"
-        assert units[0].value == "mg/dl"
-        assert "mg/dL" in units[0].reason
+    The cholesterol assertions are ledger assertions now: `unit_interpreted` was
+    retired because `variables[]` states the supply scale, the used scale and the
+    factor for each of `total_c` and `hdl_c` per call (Ruling 9).
+    """
 
-    def test_a_supplied_cholesterol_unit_is_not_recorded(self, calculator):
-        for chol_unit in ("mg/dl", "mmol/l"):
-            result = calculator.calculate(
-                {**_BASE_INPUT, "chol_unit": chol_unit}
-            )
+    def test_total_c_is_ledged_in_mmol_l_when_chol_unit_defaults_to_mg_dl(self, calculator):
+        result = calculator.calculate({**_BASE_INPUT, "total_c": 220})
+        entry = ledger_entry(result, "total_c")
+
+        assert entry.state == "supplied"
+        assert entry.value == 220
+        assert entry.unit == "mg/dL"
+        assert entry.used_value == 5.689
+        assert entry.used_unit == "mmol/L"
+        assert "38.67" in entry.derivation
+
+    def test_total_c_is_ledged_unchanged_when_the_caller_states_mmol_l(self, calculator):
+        result = calculator.calculate(
+            {**_BASE_INPUT, "total_c": 5.7, "chol_unit": "mmol/l"}
+        )
+        entry = ledger_entry(result, "total_c")
+
+        assert entry.state == "supplied"
+        assert entry.value == 5.7
+        assert entry.unit == "mmol/L"
+        assert entry.used_value == 5.7
+        assert entry.used_unit == "mmol/L"
+        assert entry.derivation is None
+
+    def test_hdl_c_carries_its_own_conversion_entry(self, calculator):
+        result = calculator.calculate({**_BASE_INPUT, "total_c": 220, "hdl_c": 45})
+        entry = ledger_entry(result, "hdl_c")
+
+        assert entry.state == "supplied"
+        assert entry.value == 45
+        assert entry.unit == "mg/dL"
+        assert entry.used_value == 1.164
+        assert entry.used_unit == "mmol/L"
+        assert "38.67" in entry.derivation
+
+    def test_the_unit_interpreted_assumption_is_gone(self, calculator):
+        for data in (_BASE_INPUT, {**_BASE_INPUT, "chol_unit": "mmol/l"}):
+            result = calculator.calculate(data)
             assert not [a for a in result.assumptions if a.kind == "unit_interpreted"]
 
     def test_the_defaulted_outcome_is_recorded(self, calculator):

@@ -32,13 +32,15 @@ class ResultContractError(ValueError):
 # something; `ladder_selected` means a context-keyed ladder chose a bucket from a
 # field the caller did supply (design §6.4). They are not interchangeable: the
 # `score2.age` bucket that picks the band ladder is never a default.
+# `unit_interpreted` is retired: the resolved-variable ledger states the scale a
+# converted input was supplied in, the scale the equations consumed and the factor
+# (design §6.3), so an assumption would state the same fact twice.
 AssumptionKind = Literal[
     "defaulted_selector",
     "imputed_input",
     "model_capped_value",
     "result_clamped",
     "applied_factor",
-    "unit_interpreted",
     "ladder_selected",
 ]
 

@@ -2,7 +2,9 @@
 
 A calculator may not invent a code: `tests/test_contract_envelope.py` asserts that
 every emitted code is in this set. Codes are added here in the migration task that
-needs them, so the set grows as calculators are migrated and never shrinks.
+needs them, so the set grows as calculators are migrated; a code is removed only
+when the disclosure surface it names is retired outright (design §3's clean break —
+`unit_interpreted` left with the assumption kind the ledger replaced in spec §6.3).
 """
 
 WARNING_CODES: frozenset[str] = frozenset(
@@ -15,7 +17,6 @@ WARNING_CODES: frozenset[str] = frozenset(
         "model_capped_value",
         "applied_factor",
         "imputed_input",
-        "unit_interpreted",
         "defaulted_selector",
         # A published threshold is exclusive, so an input sitting exactly on it
         # scores nothing for that item (`geneva` age >65, LQTS-style cut-offs).
