@@ -32,12 +32,17 @@ class ResultContractError(ValueError):
 # something; `ladder_selected` means a context-keyed ladder chose a bucket from a
 # field the caller did supply (design §6.4). They are not interchangeable: the
 # `score2.age` bucket that picks the band ladder is never a default.
-# `unit_interpreted` is retired: the resolved-variable ledger states the scale a
-# converted input was supplied in, the scale the equations consumed and the factor
-# (design §6.3), so an assumption would state the same fact twice.
+# Two kinds are retired because the resolved-variable ledger states the same fact
+# once, in the row for the input it is about:
+# - `unit_interpreted`: the ledger states the scale a converted input was supplied
+#   in, the scale the equations consumed and the factor (design §6.3).
+# - `imputed_input`: a value the model chose for an absent input is that field's
+#   `state="imputed"` row, with the prose naming the cohort it came from (spec §3,
+#   §4.2). `defaulted_selector` keeps its honest meaning of "a selector was not
+#   supplied": a default that moves the headline is a result-level decision, not an
+#   input's provenance, and `smart2_hf.years` stays an Assumption.
 AssumptionKind = Literal[
     "defaulted_selector",
-    "imputed_input",
     "model_capped_value",
     "result_clamped",
     "applied_factor",

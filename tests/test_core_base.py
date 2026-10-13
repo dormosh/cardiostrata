@@ -64,6 +64,7 @@ from cardioriskmcp.core.base import (
     Computation,
     Derivation,
     IgnoredField,
+    ImputedField,
     normalize_sex,
 )
 from cardioriskmcp.core.declaration import (
@@ -1212,6 +1213,153 @@ def test_a_calculator_cannot_write_the_predictor_ignored_warning_itself():
 
     assert "predictor_ignored" in str(excinfo.value)
     assert "ignored_fields" in str(excinfo.value)
+
+
+# ---------------------------------------------------------------------------
+# Calculator-supplied imputations and centring defaults (spec §3, §4.3)
+# ---------------------------------------------------------------------------
+
+
+def test_an_imputed_field_is_ledged_with_state_imputed_and_the_model_chosen_value():
+    """Spec §4.2: a value the model chose for an absent input is a ledger fact.
+
+    `value` stays null — the caller sent nothing — and `used_value` is the entry's
+    value, in the scale the input model declares. `derivation` is the entry's
+    prose, and Ruling 5 makes it non-null: `imputed` is a state the model has
+    something to explain.
+    """
+
+    class ImputingCalculator(LedgerCalculator):
+        def _compute(self, p: LedgerInput) -> Computation:
+            return Computation(
+                values=dict(self.computed_values),
+                imputed_fields={
+                    "creatinine_umol_l": ImputedField(
+                        value=95.0,
+                        derivation="not supplied; imputed at the derivation-cohort median",
+                    )
+                },
+            )
+
+    entry = ledger_entry(ImputingCalculator().calculate({"age": 50}), "creatinine_umol_l")
+
+    assert entry.state == "imputed"
+    assert entry.value is None
+    assert (entry.used_value, entry.unit, entry.used_unit) == (95.0, "umol/L", "umol/L")
+    assert entry.derivation == "not supplied; imputed at the derivation-cohort median"
+
+
+def test_a_supplied_field_named_imputed_stays_supplied():
+    """An imputation is what happens to an absent input, never to a supplied one.
+
+    The imputed arm sits behind the supplied arm, so a calculator that names a
+    field the caller actually sent cannot overwrite the caller's number with the
+    model's — the row keeps `value` and the null derivation §4.2 rule 1 requires.
+    """
+
+    class OverEagerImputer(LedgerCalculator):
+        def _compute(self, p: LedgerInput) -> Computation:
+            return Computation(
+                values=dict(self.computed_values),
+                imputed_fields={
+                    "creatinine_umol_l": ImputedField(value=95.0, derivation="a median")
+                },
+            )
+
+    entry = ledger_entry(
+        OverEagerImputer().calculate({"age": 50, "creatinine_umol_l": 88.4}),
+        "creatinine_umol_l",
+    )
+
+    assert entry.state == "supplied"
+    assert (entry.value, entry.used_value) == (88.4, 88.4)
+    assert entry.derivation is None
+
+
+def test_an_imputed_key_naming_no_input_field_raises_naming_it():
+    """The `imputed_fields` twin of `_check_derivation_keys`: a key that matches no
+    field is a disclosure that imputes nothing, so it is a calculator defect named
+    at the mistake (spec §3).
+    """
+
+    class TypoImputer(LedgerCalculator):
+        def _compute(self, p: LedgerInput) -> Computation:
+            return Computation(
+                values=dict(self.computed_values),
+                imputed_fields={"creatnin_umol_l": ImputedField(value=1.0, derivation="typo")},
+            )
+
+    with pytest.raises(ResultContractError) as excinfo:
+        TypoImputer().calculate({"age": 50, "creatinine_umol_l": 88.4})
+
+    assert "creatnin_umol_l" in str(excinfo.value)
+
+
+def test_defaulted_prose_replaces_the_generated_default_sentence():
+    """Spec §4.3: a `defaulted` row keeps its state and takes its prose from the
+    calculator when it has something more specific to say than the default's name.
+
+    SMART2-HF's hsCRP default *is* the model's centring value, so the row must
+    state that the term contributes zero — a fact no generated sentence can know.
+    """
+
+    class CentringCalculator(LedgerCalculator):
+        def _compute(self, p: LedgerInput) -> Computation:
+            return Computation(
+                values=dict(self.computed_values),
+                defaulted_prose={
+                    "hscrp_mg_l": "not supplied; defaulted to 2.0 mg/L, the model's "
+                    "own centring value, so the CRP term contributes zero"
+                },
+            )
+
+    entry = ledger_entry(CentringCalculator().calculate({"age": 50}), "hscrp_mg_l")
+
+    assert entry.state == "defaulted"
+    assert entry.value is None
+    assert (entry.used_value, entry.unit, entry.used_unit) == (2.0, "mg/L", "mg/L")
+    assert entry.derivation == (
+        "not supplied; defaulted to 2.0 mg/L, the model's own centring value, "
+        "so the CRP term contributes zero"
+    )
+
+
+def test_defaulted_prose_does_not_reach_a_supplied_field():
+    """A supplied field has nothing defaulted to explain, so its derivation stays
+    null (§4.2 rule 1) and the prose cannot rewrite a `supplied` row.
+    """
+
+    class CentringCalculator(LedgerCalculator):
+        def _compute(self, p: LedgerInput) -> Computation:
+            return Computation(
+                values=dict(self.computed_values),
+                defaulted_prose={"hscrp_mg_l": "prose about a default that was not used"},
+            )
+
+    entry = ledger_entry(
+        CentringCalculator().calculate({"age": 50, "hscrp_mg_l": 12.0}), "hscrp_mg_l"
+    )
+
+    assert entry.state == "supplied"
+    assert entry.derivation is None
+
+
+def test_a_defaulted_prose_key_naming_no_input_field_raises_naming_it():
+    """The `defaulted_prose` twin of `_check_derivation_keys`: a key that matches no
+    field is prose that explains nothing (spec §3).
+    """
+
+    class TypoProseCalculator(LedgerCalculator):
+        def _compute(self, p: LedgerInput) -> Computation:
+            return Computation(
+                values=dict(self.computed_values),
+                defaulted_prose={"creatnin_umol_l": "prose about a field that does not exist"},
+            )
+
+    with pytest.raises(ResultContractError) as excinfo:
+        TypoProseCalculator().calculate({"age": 50})
+
+    assert "creatnin_umol_l" in str(excinfo.value)
 
 
 # ---------------------------------------------------------------------------

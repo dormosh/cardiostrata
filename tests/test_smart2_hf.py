@@ -39,8 +39,10 @@ so a mismatch below is a migration bug, not a test to update.
 What changed is the shape. `risk_level == "Not available"` becomes a null band
 triple on all four measures plus the design §6.6 standing warning the base emits
 from the two shared `NoBandsPublished` declarations; the six free-text notes
-become warnings with registered codes; and the `years` default becomes a
-`defaulted_selector` assumption (design §9.3).
+become warnings with registered codes; the `years` default becomes a
+`defaulted_selector` assumption (design §9.3); and the hsCRP centring default
+becomes a `state="defaulted"` ledger row naming the centring value (spec §3, §4.3)
+— the `imputed_input` Assumption and warning that stated it are retired.
 """
 
 import math
@@ -60,7 +62,7 @@ from cardioriskmcp.calculators.smart2_hf import (
     Smart2HfRegion,
 )
 from cardioriskmcp.core.declaration import NOT_APPLICABLE, NoBandsPublished
-from cardioriskmcp.core.envelope import RiskResult
+from cardioriskmcp.core.envelope import RiskResult, Variable
 from tests.helpers.envelope import (
     assert_headline,
     assert_no_band,
@@ -207,6 +209,17 @@ def _params(**overrides) -> dict:
 def _lps(**overrides) -> tuple[float, float]:
     """(LP_HF, LP_non_HF_death) for the reference patient with overrides."""
     return _linear_predictors(Smart2HfInput.model_validate(_params(**overrides)))
+
+
+def ledger_entry(result: RiskResult, field: str) -> Variable:
+    """The ledger entry for `field`, or a failure listing the fields it has."""
+    for variable in result.variables:
+        if variable.field == field:
+            return variable
+    raise AssertionError(
+        f"'{result.calculator_id}' has no ledger entry for '{field}'. "
+        f"variables[] fields: {', '.join(v.field for v in result.variables)}"
+    )
 
 
 # ── Golden test: the published lifetable ─────────────────────────────────────
@@ -903,20 +916,48 @@ class TestClampingAndWarnings:
         [warning] = assert_warning(result, "lifetable_interval_clamped")
         assert "no event-free survival" in warning.message
 
-    def test_imputed_crp_warns_and_records(self, calc):
+    def test_smart2_hf_hscrp_default_is_ledged_as_defaulted_naming_the_centring_value(self, calc):
+        """Spec §4.3: the centring default is a ledger row, not an Assumption.
+
+        The default *is* the model's centring value, so the CRP term contributes
+        exactly zero — the fact the retired `imputed_input` warning carried in
+        prose. The state is `defaulted` and never `ignored`: the field was read,
+        it just landed on nothing (spec §5).
+        """
         params = _params(age=60)
         del params["hscrp"]
         result = calc.calculate(params)
-        [warning] = assert_warning(result, "imputed_input")
-        assert "CRP was not supplied" in warning.message
-        # The same decision is a typed disclosure record as well (design §9.1).
-        records = [a for a in result.assumptions if a.kind == "imputed_input"]
-        assert [(a.field, a.value) for a in records] == [("hscrp", CRP_DEFAULT_MG_L)]
+        entry = ledger_entry(result, "hscrp")
+
+        assert entry.state == "defaulted"
+        assert entry.value is None
+        assert entry.used_value == CRP_DEFAULT_MG_L
+        assert (entry.unit, entry.used_unit) == ("mg/L", "mg/L")
+        assert entry.derivation == (
+            "not supplied; defaulted to 2.0 mg/L, the model's own centring value, "
+            "so the CRP term contributes zero to the linear predictor"
+        )
+
+    def test_no_imputed_input_assumption_or_warning_is_emitted(self, calc):
+        """Spec §3: the kind and the code are retired, and the ledger says it once.
+
+        The `defaulted_selector` record for `years` is not retired — a selector
+        that moves the headline is a result-level decision, not an input's
+        provenance — and it is the only Assumption this call makes.
+        """
+        params = _params(age=60)
+        del params["hscrp"]
+        result = calc.calculate(params)
+
+        assert not [a for a in result.assumptions if a.kind == "imputed_input"]
+        assert "imputed_input" not in {w.code for w in result.warnings}
+        assert [(a.field, a.value) for a in result.assumptions] == [("years", 10)]
 
     def test_supplied_crp_does_not_warn(self, calc):
         result = calc.calculate(_params(age=60, hscrp=12))
         assert not any("CRP was not supplied" in w.message for w in result.warnings)
         assert not [a for a in result.assumptions if a.kind == "imputed_input"]
+        assert ledger_entry(result, "hscrp").state == "supplied"
 
     def test_age_above_eighty_warns(self, calc):
         result = calc.calculate(_params(age=82, years=8))

@@ -896,19 +896,40 @@ class Smart2HfCalculator(BaseCalculator[Smart2HfInput]):
                 "hf_free_life_expectancy": lifetime.hf_free_life_expectancy,
             },
             assumptions=self._input_assumptions(p),
+            defaulted_prose=self._hscrp_defaulted_prose(p),
             warnings=self._build_warnings(p, horizon, lifetime),
         )
+
+    @staticmethod
+    def _hscrp_defaulted_prose(p: Smart2HfInput) -> dict[str, str]:
+        """The centring default stated as a fact, for the `defaulted` ledger row (spec §4.3).
+
+        `hscrp`'s model default *is* the model's own centring value, so the CRP term
+        contributes exactly zero to both linear predictors. The generated default
+        sentence can only name the number; this row has to say what the number does,
+        which is the fact the retired `imputed_input` warning and Assumption used to
+        carry. The state stays `defaulted` and never `ignored`: the field was read, it
+        just landed on nothing (spec §5).
+        """
+        if "hscrp" in p.model_fields_set:
+            return {}
+        return {
+            "hscrp": (
+                f"not supplied; defaulted to {CRP_DEFAULT_MG_L} mg/L, the model's own "
+                "centring value, so the CRP term contributes zero to the linear "
+                "predictor"
+            )
+        }
 
     @staticmethod
     def _input_assumptions(p: Smart2HfInput) -> list[Assumption]:
         """Disclose what the calculator decided on the caller's behalf (§9.1, §9.3).
 
-        The input model has two defaults and they are different kinds of
-        decision. `years` is a selector: it moves the headline pointer and names
-        the horizon of two measure keys, but hides no number, so it is a
-        `defaulted_selector` record and never a warning. `hscrp` is a predictor
-        the patient may simply not have, and the model's centring value is put in
-        its place, which is an imputation.
+        The input model has two defaults and only one of them is an Assumption.
+        `years` is a selector: it moves the headline pointer and names the horizon of
+        two measure keys, so it is a `defaulted_selector` record and never a warning —
+        a result-level decision, not an input's provenance. `hscrp` is a predictor,
+        and its value is now the ledger's to state: see `_hscrp_defaulted_prose`.
         """
         assumptions: list[Assumption] = []
 
@@ -926,19 +947,6 @@ class Smart2HfCalculator(BaseCalculator[Smart2HfInput]):
                     ),
                 )
             )
-        if "hscrp" not in p.model_fields_set:
-            assumptions.append(
-                Assumption(
-                    kind="imputed_input",
-                    field="hscrp",
-                    value=CRP_DEFAULT_MG_L,
-                    reason=(
-                        "'hscrp' was not supplied, so the model's own centring "
-                        f"value of {CRP_DEFAULT_MG_L:g} mg/L was used and the CRP "
-                        "term contributes exactly zero."
-                    ),
-                )
-            )
         return assumptions
 
     def _build_warnings(
@@ -951,22 +959,14 @@ class Smart2HfCalculator(BaseCalculator[Smart2HfInput]):
         the contract suite can assert a disclosure by code instead of matching
         text (design §9.2). The `no_published_risk_categories` warning is absent
         here on purpose: the base emits it from the two `NoBandsPublished`
-        declarations. The paper's 15-30% decision-curve thresholds are not
-        attached to any clinical action, so design §7 leaves `actions` null on
-        every measure here.
+        declarations. The CRP note is absent because both it and the matching
+        Assumption are retired: the `defaulted` ledger row
+        `_hscrp_defaulted_prose` states the centring value and what it contributes
+        (spec §3). The paper's 15-30% decision-curve thresholds are not attached to
+        any clinical action, so design §7 leaves `actions` null on every measure here.
         """
         warnings: list[Warning] = []
 
-        if "hscrp" not in p.model_fields_set:
-            warnings.append(
-                Warning(
-                    code="imputed_input",
-                    message=(
-                        "CRP was not supplied and was set to 2.0 mg/L, the model's "
-                        "centring value (derivation-cohort median 1.8-2.1 mg/L)."
-                    ),
-                )
-            )
         if int(p.age) > 80:
             warnings.append(
                 Warning(

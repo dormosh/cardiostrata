@@ -22,10 +22,12 @@ module ran before, so a mismatch below is a migration bug, not a test to update.
 
 What changed is the shape. `risk_level == "Not available"` becomes a null band
 triple on both measures plus the design §6.6 standing warning the base emits from
-the shared `NoBandsPublished` reason; `imputed_fields` becomes one
-`Assumption(kind="imputed_input")` per imputed predictor (design §9.3); and the
-free-text notes become warnings with registered codes. `hf_risk_30y` is the
-corpus's second genuine `value: null` (design §5.4) and is never the headline,
+the shared `NoBandsPublished` reason; the two imputed type 2 diabetes predictors
+become `state="imputed"` rows of the resolved-variable ledger (spec §3, §4.3) —
+the `imputed_input` Assumption and warning are retired, and the clinical guidance
+that warning carried now rides in each row's `derivation`; the free-text notes
+become warnings with registered codes. `hf_risk_30y` is the corpus's second
+genuine `value: null` (design §5.4) and is never the headline,
 which is what keeps a null headline unreachable here.
 """
 
@@ -49,7 +51,7 @@ from cardioriskmcp.calculators.score2_hf import (
     _resolve_t2dm_predictors,
     _uncalibrated_risk,
 )
-from cardioriskmcp.core.envelope import RiskResult
+from cardioriskmcp.core.envelope import RiskResult, Variable
 from tests.helpers.envelope import (
     assert_headline,
     assert_no_band,
@@ -148,6 +150,17 @@ def as_input(overrides=None):
     if overrides:
         data.update(overrides)
     return Score2HfInput.model_validate(data)
+
+
+def ledger_entry(result: RiskResult, field: str) -> Variable:
+    """The ledger entry for `field`, or a failure listing the fields it has."""
+    for variable in result.variables:
+        if variable.field == field:
+            return variable
+    raise AssertionError(
+        f"'{result.calculator_id}' has no ledger entry for '{field}'. "
+        f"variables[] fields: {', '.join(v.field for v in result.variables)}"
+    )
 
 
 def value_of(result: RiskResult, key: str) -> float | None:
@@ -666,28 +679,75 @@ class TestReducedMode:
         age_at_diagnosis, _, _ = _resolve_t2dm_predictors(model)
         assert age_at_diagnosis <= 41
 
-    def test_imputed_predictors_are_recorded_as_assumptions(self, calculator):
-        """design §9.3: `imputed_fields` becomes one Assumption per predictor.
+    def test_hba1c_is_ledged_as_imputed_at_the_cohort_median_for_men(self, calculator):
+        """Spec §4.3: the imputed number is a ledger row, not an Assumption.
 
-        One record per imputed field, in sorted field order, each naming the
-        value the model actually used — the age-at-diagnosis median is capped at
-        the patient's current age, so the record cannot just restate the median.
+        `value` stays null — the caller sent nothing — and `used_value` is the
+        derivation-cohort median the model chose. The prose names the cohort, the
+        sex the median was taken for and the value used, and keeps the clinical
+        guidance the retired `imputed_input` warning carried, because a migration
+        that dropped it would be a disclosure regression.
         """
         result = calculator.calculate({**EXCEL_PATIENT, "diabetes": True, "region": "low"})
-        imputed = [a for a in result.assumptions if a.kind == "imputed_input"]
-        assert [(a.field, a.value) for a in imputed] == [
-            ("age_at_diabetes_diagnosis", 54.0),
-            ("hba1c", 51.0),
-        ]
-        for assumption in imputed:
-            assert "derivation-cohort median" in assumption.reason
+        entry = ledger_entry(result, "hba1c")
 
-    def test_imputation_warning_names_the_values(self, calculator):
+        assert entry.state == "imputed"
+        assert entry.value is None
+        assert entry.used_value == 51.0
+        assert (entry.unit, entry.used_unit) == ("mmol/mol", "mmol/mol")
+        assert "derivation-cohort median for men" in entry.derivation
+        assert "51 mmol/mol" in entry.derivation
+        assert (
+            "imputation can understate risk by several percentage points in "
+            "long-duration or poorly controlled diabetes" in entry.derivation
+        )
+
+        # The medians are sex-dependent, so the prose cannot be one string.
+        woman = calculator.calculate(
+            {**EXCEL_PATIENT, "sex": "female", "diabetes": True, "region": "low"}
+        )
+        female_entry = ledger_entry(woman, "hba1c")
+        assert female_entry.used_value == 52.0
+        assert "derivation-cohort median for women" in female_entry.derivation
+
+    def test_age_at_diabetes_diagnosis_is_ledged_as_imputed_and_capped_at_age(self, calculator):
+        """The imputed median never exceeds the patient's age, and the row says so.
+
+        At 41 the male median (54) is capped, so the row must state the value the
+        model actually used and that it was capped — the reason the retired
+        Assumption recorded the used value rather than the median (design §9.3).
+        """
+        result = calculator.calculate(
+            {**EXCEL_PATIENT, "age": 41, "diabetes": True, "region": "low"}
+        )
+        entry = ledger_entry(result, "age_at_diabetes_diagnosis")
+
+        assert entry.state == "imputed"
+        assert entry.value is None
+        assert entry.used_value == 41.0
+        assert (entry.unit, entry.used_unit) == ("years", "years")
+        assert "derivation-cohort median for men (54 years)" in entry.derivation
+        assert "capped at the patient's age of 41 years" in entry.derivation
+        assert (
+            "imputation can understate risk by several percentage points in "
+            "long-duration or poorly controlled diabetes" in entry.derivation
+        )
+
+    def test_no_imputed_input_assumption_or_warning_is_emitted(self, calculator):
+        """Spec §3: the kind and the code are retired, and the ledger states the
+        numbers once. This call imputes both predictors and discloses nothing else,
+        so `assumptions[]` is empty by construction — `score2_hf` declares no
+        `ByInput` ladder.
+        """
         result = calculator.calculate({**EXCEL_PATIENT, "diabetes": True, "region": "low"})
-        warnings = assert_warning(result, "imputed_input")
-        assert len(warnings) == 1
-        text = warnings[0].message
-        assert "imputed" in text and "54" in text and "51" in text
+
+        assert not [a for a in result.assumptions if a.kind == "imputed_input"]
+        assert result.assumptions == []
+        assert "imputed_input" not in {w.code for w in result.warnings}
+        assert ["imputed", "imputed"] == [
+            ledger_entry(result, field).state
+            for field in ("age_at_diabetes_diagnosis", "hba1c")
+        ]
 
     def test_ignored_details_warning_for_non_diabetic(self, calculator):
         result = calculator.calculate(

@@ -9,7 +9,8 @@ declared ladder (choosing a `ByInput` ladder from the validated input), selects 
 actions the value has crossed, generates the interpretation sentence, emits the
 design §6.6 standing warning that a `NoBandsPublished` declaration obliges, builds
 the resolved-variable ledger from the validated model, the raw input dict and the
-calculator's per-call `derivations` and `ignored_fields` (design §6.1, §6.3, §5),
+calculator's per-call `derivations`, `ignored_fields`, `imputed_fields` and
+`defaulted_prose` (design §6.1, §6.3, §5; spec §3, §4.2),
 points `headline` at exactly one measure and validates the envelope.
 
 There is no path by which a subclass returns a result model, and no `_get_risk_level`
@@ -236,6 +237,31 @@ class IgnoredField(BaseModel):
     reason: str
 
 
+class ImputedField(BaseModel):
+    """One absent input the model chose a value for (spec §3, §4.2).
+
+    Carried in `Computation.imputed_fields`, keyed by input field name. `value` is
+    what the model used in the caller's place and `derivation` is the prose saying
+    where it came from — the derivation-cohort median for this sex, the cap the
+    patient's own age put on it, and the clinical consequence of the substitution.
+
+    The prose is calculator-authored on purpose. Ruling 5 makes `derivation`
+    non-null for an `imputed` row, and the base cannot know which cohort a value
+    came from, so a generated sentence would be the disclosure regression this
+    feature exists to prevent: SCORE2-HF's imputation understates risk in
+    long-duration diabetes, and that sentence has to survive the retirement of the
+    warning that used to carry it.
+
+    There is no `used_unit`: the caller supplied no value, so the supply scale is
+    nothing, and the scale the model consumed the imputed number in is the input
+    field's own `units` declaration, which the base already reads. A
+    calculator-authored unit would be a third source for a fact the input model owns.
+    """
+
+    value: Any
+    derivation: str
+
+
 class Computation(BaseModel):
     """What a calculator's `_compute` returns (design §10.2).
 
@@ -244,13 +270,16 @@ class Computation(BaseModel):
     the declared precision, so a calculator must not round it here. `audit` is the
     calculator's own typed per-item breakdown, and `assumptions`/`warnings` are the
     disclosures only that calculator can know: which selector it defaulted, which
-    input it imputed, which factor it applied. The base appends its own records to
-    these lists rather than replacing them. `derivations` is keyed by input field
-    name and is read by `_build_variables`, which hands the named entry's scale to
-    that field's ledger row (design §6.3). `ignored_fields` names the supplied
-    inputs this call discarded: `_build_variables` ledges each one as `ignored` and
-    `_ignored_warnings` emits the `predictor_ignored` warning from the same list
-    (design §5).
+    factor it applied. The base appends its own records to these lists rather than
+    replacing them. `derivations` is keyed by input field name and is read by
+    `_build_variables`, which hands the named entry's scale to that field's ledger
+    row (design §6.3). `ignored_fields` names the supplied inputs this call
+    discarded: `_build_variables` ledges each one as `ignored` and `_ignored_warnings`
+    emits the `predictor_ignored` warning from the same list (design §5).
+    `imputed_fields` names the absent inputs the model chose a value for, and
+    `defaulted_prose` replaces the generated default sentence on a `defaulted` row
+    the calculator has something more specific to say about — `_build_variables`
+    reads both (spec §3, §4.2, §4.3).
     """
 
     values: dict[str, float | None]
@@ -259,6 +288,8 @@ class Computation(BaseModel):
     warnings: list[Warning] = Field(default_factory=list)
     derivations: dict[str, Derivation] = Field(default_factory=dict)
     ignored_fields: list[IgnoredField] = Field(default_factory=list)
+    imputed_fields: dict[str, ImputedField] = Field(default_factory=dict)
+    defaulted_prose: dict[str, str] = Field(default_factory=dict)
 
 
 class BaseCalculator(ABC, Generic[I]):
@@ -349,6 +380,8 @@ class BaseCalculator(ABC, Generic[I]):
         self._check_warning_ownership(computation)
         self._check_derivation_keys(computation)
         self._check_ignored_fields(computation)
+        self._check_imputed_fields(computation)
+        self._check_defaulted_prose(computation)
 
         scores: list[Measure] = []
         ladder_assumptions: list[Assumption] = []
@@ -394,7 +427,7 @@ class BaseCalculator(ABC, Generic[I]):
         `json_schema_extra={"units": ...}` declaration, and the raw dict for `value`
         (§6.1).
 
-        Three of the five states are reachable from here today:
+        Four of the five states are reachable from here today:
 
         - `supplied` — the caller set the field to something non-null. `value` is the
           raw input, `used_value` the validated one, and `derivation` is null because
@@ -409,11 +442,22 @@ class BaseCalculator(ABC, Generic[I]):
           `used_unit` are null because the model never consumed it. `derivation` is
           the entry's `reason`, and `_ignored_warnings` emits the matching
           `predictor_ignored` warning from the same entry.
+        - `imputed` — a field named in `computation.imputed_fields` (spec §3, §4.2):
+          the caller sent nothing and the model chose a value from published cohort
+          statistics. `value` stays null, `used_value` is the entry's value, both unit
+          slots are the field's declared scale — the model consumed the imputed number
+          in the caller's own unit, so there is no second scale to state — and
+          `derivation` is the entry's prose, which is calculator-authored because the
+          base cannot know which cohort a value came from. The arm sits behind the
+          supplied arm, so a calculator can never overwrite a number the caller sent.
         - `defaulted` — the caller did not supply it (or supplied an explicit null,
           which §4.2 counts as not supplied) and the model has a non-null default to
           fall back to. `value` is null and the derivation names that default: §8.5
-          allows a null derivation only for a supplied field. A nullable field with a
-          non-null default that was handed an explicit null keeps the null, so the
+          allows a null derivation only for a supplied field. A field named in
+          `computation.defaulted_prose` keeps this state and takes its derivation from
+          the dict instead, because a default that is also the model's centring value
+          is a fact no generated sentence can state (spec §4.3). A nullable field with
+          a non-null default that was handed an explicit null keeps the null, so the
           default was not used and there is no value to name: it falls through to
           omission with the rest.
 
@@ -424,14 +468,17 @@ class BaseCalculator(ABC, Generic[I]):
         `not_supplied` is the state that omitted case would otherwise take, and it has
         no path through this method yet: §6.2 makes it conditional on the calculator
         declaring the field a candidate for this call, which arrives with
-        `Computation.considered_absent` in Task 9. `imputed` arrives in Task 7. A
-        `derivations` key naming no field of the model is rejected before this method
-        runs, by `_check_derivation_keys`, and an `ignored_fields` name likewise, by
-        `_check_ignored_fields`.
+        `Computation.considered_absent` in Task 9. A `derivations` key naming no field
+        of the model is rejected before this method runs, by
+        `_check_derivation_keys`; an `ignored_fields`, `imputed_fields` or
+        `defaulted_prose` name likewise, by `_check_ignored_fields`,
+        `_check_imputed_fields` and `_check_defaulted_prose`.
         """
         fields_set = validated.model_fields_set
         derivations = computation.derivations
         ignored = self._ignored_reasons(computation, raw)
+        imputed = computation.imputed_fields
+        defaulted_prose = computation.defaulted_prose
         variables: list[Variable] = []
 
         for name, field in type(validated).model_fields.items():
@@ -491,11 +538,33 @@ class BaseCalculator(ABC, Generic[I]):
                 )
                 continue
 
+            entry = imputed.get(name)
+            if entry is not None:
+                variables.append(
+                    Variable(
+                        field=name,
+                        label=label,
+                        state="imputed",
+                        value=None,
+                        unit=units,
+                        used_value=entry.value,
+                        used_unit=units,
+                        derivation=entry.derivation,
+                    )
+                )
+                continue
+
             default = _model_default(field)
             used = getattr(validated, name)
             if default is None or used is None:
                 continue
 
+            if name in defaulted_prose:
+                derivation = defaulted_prose[name]
+            else:
+                derivation = (
+                    f"not supplied; the model default {_default_text(default)} was used"
+                )
             variables.append(
                 Variable(
                     field=name,
@@ -505,7 +574,7 @@ class BaseCalculator(ABC, Generic[I]):
                     unit=units,
                     used_value=used,
                     used_unit=units,
-                    derivation=f"not supplied; the model default {_default_text(default)} was used",
+                    derivation=derivation,
                 )
             )
 
@@ -594,6 +663,41 @@ class BaseCalculator(ABC, Generic[I]):
         if unknown:
             raise ResultContractError(
                 f"{self.name}._compute returned ignored_fields for undeclared input "
+                f"field(s): {', '.join(unknown)}"
+            )
+
+    def _check_imputed_fields(self, computation: Computation) -> None:
+        """Assert every `imputed_fields` key names a field of the input model (spec §3).
+
+        The base reads the dict by field name, so a key that matches no field is an
+        imputation nobody can see. It is the same "the boundary between caller-wrong
+        and calculator-wrong is a line of code" logic `_check_derivation_keys` applies
+        to a `derivations` key, and it is what stops a renamed input field from
+        quietly deleting an `imputed` row whose prose carries clinical guidance.
+        """
+        unknown = sorted(
+            set(computation.imputed_fields) - set(self.get_input_model().model_fields)
+        )
+        if unknown:
+            raise ResultContractError(
+                f"{self.name}._compute returned imputed_fields for undeclared input "
+                f"field(s): {', '.join(unknown)}"
+            )
+
+    def _check_defaulted_prose(self, computation: Computation) -> None:
+        """Assert every `defaulted_prose` key names a field of the input model (spec §4.3).
+
+        The prose replaces the generated default sentence on that field's
+        `defaulted` row, so a key matching no field is prose that explains nothing —
+        the same calculator defect `_check_derivation_keys` names for a
+        `derivations` key.
+        """
+        unknown = sorted(
+            set(computation.defaulted_prose) - set(self.get_input_model().model_fields)
+        )
+        if unknown:
+            raise ResultContractError(
+                f"{self.name}._compute returned defaulted_prose for undeclared input "
                 f"field(s): {', '.join(unknown)}"
             )
 

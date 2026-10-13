@@ -362,7 +362,6 @@ def test_assumption_records_what_the_calculator_decided():
     "kind",
     [
         "defaulted_selector",
-        "imputed_input",
         "model_capped_value",
         "result_clamped",
         "applied_factor",
@@ -377,6 +376,12 @@ def test_unit_interpreted_is_retired_from_the_assumption_kinds():
     """Design §6.3: the ledger states the supply scale, the used scale and the factor,
     so the kind is deleted outright — no alias, no deprecated member (design §3)."""
     assert "unit_interpreted" not in AssumptionKind.__args__
+
+
+def test_imputed_input_is_retired_from_the_assumption_kinds():
+    """Spec §3: where an absent input's value came from is a ledger fact, so the
+    kind is deleted outright — `state="imputed"` carries it (spec §4.2, §4.3)."""
+    assert "imputed_input" not in AssumptionKind.__args__
 
 
 def test_undeclared_assumption_kind_is_rejected():
@@ -475,7 +480,6 @@ SEEDED_WARNING_CODES = {
     "result_clamped",
     "model_capped_value",
     "applied_factor",
-    "imputed_input",
     "defaulted_selector",
     "saturation_risk",
     "do_not_sum_with_score2_cvd",
@@ -491,6 +495,12 @@ SEEDED_WARNING_CODES = {
 def test_unit_interpreted_is_retired_from_the_warning_codes():
     """The code retired with the kind it named (design §6.3): the vocabulary drops it."""
     assert "unit_interpreted" not in WARNING_CODES
+
+
+def test_imputed_input_is_retired_from_the_warning_codes():
+    """Spec §3, decision D: the ledger states the imputed numbers, so the code that
+    named them in prose goes with the kind — no alias, no deprecated member."""
+    assert "imputed_input" not in WARNING_CODES
 
 
 def test_warning_codes_is_a_frozenset_of_snake_case_codes():

@@ -90,10 +90,11 @@ from cardioriskmcp.core.base import (
     CalculatorInput,
     Computation,
     IgnoredField,
+    ImputedField,
     normalize_sex,
 )
 from cardioriskmcp.core.declaration import MeasureSpec, NoBandsPublished
-from cardioriskmcp.core.envelope import Assumption, Guideline, Warning
+from cardioriskmcp.core.envelope import Guideline, Warning
 
 
 # =========================================================
@@ -242,6 +243,10 @@ _T2DM_IGNORED_REASON = (
     "diabetes is False, so the supplied type 2 diabetes details were not read"
 )
 
+# The cohort the medians come from, in the words a clinician reads: the paper's
+# Table 1 medians are sex-specific, and so is the prose that names them.
+_T2DM_COHORT_LABEL = {"male": "men", "female": "women"}
+
 # Model domain, taken from the official Appendix S1 workbook's own input
 # validation (age 40-84, SBP 100-200, BMI 15-65, eGFR 30-150, HbA1c 10-250,
 # age at diagnosis 20 to current age).
@@ -292,7 +297,8 @@ class Score2HfInput(CalculatorInput):
     that SCORE2-HF uses only in people with type 2 diabetes
     (`age_at_diabetes_diagnosis`, `hba1c`); when the patient has type 2
     diabetes and either is missing it is imputed at the derivation-cohort
-    median and reported as an `imputed_input` assumption in the result.
+    median and stated as a `state="imputed"` entry of the resolved-variable
+    ledger (spec §3, §4.3).
 
     There is deliberately no cholesterol field (SCORE2-HF uses neither total
     nor HDL cholesterol) and no atrial fibrillation field (that predictor
@@ -389,8 +395,9 @@ class Score2HfInput(CalculatorInput):
             "Age at type 2 diabetes diagnosis in years (20 to current age). "
             "Used only when diabetes is True; when it is missing for a "
             "diabetic patient it is imputed at the derivation-cohort median "
-            "(54 years men, 55 years women) and reported as an `imputed_input` "
-            "assumption. Longer duration of diabetes raises predicted HF risk."
+            "(54 years men, 55 years women) and stated as a `state=\"imputed\"` "
+            "entry of the resolved-variable ledger. Longer duration of diabetes "
+            "raises predicted HF risk."
         ),
         json_schema_extra={"units": "years"},
     )
@@ -403,8 +410,8 @@ class Score2HfInput(CalculatorInput):
             "Glycated haemoglobin in mmol/mol (IFCC units), range 10-250. "
             "Used only when diabetes is True; when it is missing for a "
             "diabetic patient it is imputed at the derivation-cohort median "
-            "(51 mmol/mol men, 52 women) and reported as an `imputed_input` "
-            "assumption."
+            "(51 mmol/mol men, 52 women) and stated as a `state=\"imputed\"` "
+            "entry of the resolved-variable ledger."
         ),
         json_schema_extra={"units": "mmol/mol"},
     )
@@ -727,7 +734,7 @@ class Score2HfCalculator(BaseCalculator[Score2HfInput]):
         the two `round(..., 2)` calls leave, because the base rounds each
         measure to its declared 2 dp precision (design §10.1).
         """
-        age_at_diagnosis, hba1c, imputed_fields = _resolve_t2dm_predictors(p)
+        age_at_diagnosis, hba1c, imputed = _resolve_t2dm_predictors(p)
 
         lp = _linear_predictor(
             sex=p.sex,
@@ -754,8 +761,8 @@ class Score2HfCalculator(BaseCalculator[Score2HfInput]):
 
         return Computation(
             values={"hf_risk_10y": risk_10y, "hf_risk_30y": risk_30y},
-            assumptions=self._imputation_assumptions(imputed_fields),
-            warnings=self._build_warnings(risk_10y, risk_30y, imputed_fields),
+            imputed_fields=self._imputed_records(p, imputed),
+            warnings=self._build_warnings(risk_10y, risk_30y),
             ignored_fields=self._ignored_t2dm_details(p),
         )
 
@@ -780,36 +787,43 @@ class Score2HfCalculator(BaseCalculator[Score2HfInput]):
         ]
 
     @staticmethod
-    def _imputation_assumptions(imputed_fields: Dict[str, float]) -> list[Assumption]:
-        """One record per imputed predictor (design §9.1, §9.3).
+    def _imputed_records(p: Score2HfInput, imputed: Dict[str, float]) -> Dict[str, ImputedField]:
+        """One `imputed` ledger entry per predictor the model had to supply (spec §4.3).
 
-        `imputed_fields` was a bespoke result field; the contract's typed
-        `assumptions` list replaces it, one record per predictor rather than one
-        dict, so a caller can see exactly which number was assumed and what the
-        model used in its place. The age-at-diagnosis median is capped at the
-        patient's current age, which is why the record states the value used
-        rather than the median alone.
+        The prose is the disclosure, and the base cannot write it: it names the
+        derivation-cohort median the value came from, the sex that median was taken
+        for, and the number actually used — the age-at-diagnosis median is capped at
+        the patient's current age, which is why the row states the used value rather
+        than the median alone. It keeps the clinical guidance the retired
+        `imputed_input` warning carried, because a migration that dropped the advice
+        to supply the two details would be the disclosure regression this feature
+        exists to prevent.
         """
-        return [
-            Assumption(
-                kind="imputed_input",
-                field=field,
+        medians = _T2DM_MEDIANS[p.sex]
+        cohort = _T2DM_COHORT_LABEL[p.sex]
+        records: Dict[str, ImputedField] = {}
+
+        for field, value in sorted(imputed.items()):
+            median = medians[field]
+            # The scale comes from the input model's own declaration, so the prose
+            # cannot drift from it.
+            unit = Score2HfInput.model_fields[field].json_schema_extra["units"]
+            origin = f"the derivation-cohort median for {cohort} ({median:g} {unit})"
+            if value < median:
+                origin += f", capped at the patient's age of {p.age:g} years,"
+            records[field] = ImputedField(
                 value=value,
-                reason=(
-                    f"'{field}' was not supplied for a patient with type 2 "
-                    "diabetes, so the derivation-cohort median was used "
-                    f"instead: {value:g}."
+                derivation=(
+                    f"not supplied for a patient with type 2 diabetes, so {origin} "
+                    f"was imputed in its place. Supply {field} for a "
+                    f"patient-specific estimate; imputation can understate risk by "
+                    "several percentage points in long-duration or poorly controlled "
+                    "diabetes."
                 ),
             )
-            for field, value in sorted(imputed_fields.items())
-        ]
+        return records
 
-    def _build_warnings(
-        self,
-        risk_10y: float,
-        risk_30y: float | None,
-        imputed_fields: Dict[str, float],
-    ) -> list[Warning]:
+    def _build_warnings(self, risk_10y: float, risk_30y: float | None) -> list[Warning]:
         """Non-blocking notes about the prediction (never exceptions).
 
         The prose is the same as before the migration; only the container
@@ -819,28 +833,12 @@ class Score2HfCalculator(BaseCalculator[Score2HfInput]):
         here on purpose: the base emits it from the two `NoBandsPublished`
         declarations. The `predictor_ignored` warning is absent for the same
         reason: the base emits it from the `Computation.ignored_fields` entries
-        `_ignored_t2dm_details` returns (design §5).
+        `_ignored_t2dm_details` returns (design §5). The imputation note is absent
+        because both it and the matching Assumption are retired: the
+        `state="imputed"` rows `_imputed_records` produces state the numbers and
+        carry the clinical guidance (spec §3).
         """
         warnings: list[Warning] = []
-
-        if imputed_fields:
-            details = ", ".join(
-                f"{field.replace('_', ' ')} {value:g}"
-                for field, value in sorted(imputed_fields.items())
-            )
-            warnings.append(
-                Warning(
-                    code="imputed_input",
-                    message=(
-                        f"Type 2 diabetes details were not supplied and were imputed "
-                        f"at derivation-cohort medians ({details}). Supply "
-                        f"age_at_diabetes_diagnosis and hba1c for a patient-specific "
-                        f"estimate; imputation can understate risk by several "
-                        f"percentage points in long-duration or poorly controlled "
-                        f"diabetes."
-                    ),
-                )
-            )
 
         if risk_30y is None:
             warnings.append(

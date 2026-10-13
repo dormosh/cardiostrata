@@ -228,10 +228,10 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "current_smoking": False, "antihypertensive_medication": True,
             "egfr": 88, "diabetes": False, "region": "low",
         },
-        # The T2DM imputation case `test_imputation_warning_names_the_values`
-        # pins: diabetic with neither T2DM-only predictor supplied, so the
-        # contract suite sees the two `imputed_input` Assumption records and the
-        # matching coded warning.
+        # The T2DM imputation case `test_hba1c_is_ledged_as_imputed_at_the_cohort_
+        # median_for_men` pins: diabetic with neither T2DM-only predictor supplied, so
+        # the contract suite sees the two `state="imputed"` ledger rows and no
+        # `imputed_input` Assumption or warning (spec §3).
         {
             "age": 55, "sex": "male", "systolic_bp": 120, "bmi": 25,
             "current_smoking": True, "antihypertensive_medication": False,
@@ -341,8 +341,9 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "region": "europe_moderate", "years": 5,
         },
         # The published patient with `hscrp` omitted, the case
-        # `test_imputed_crp_warns_and_records` pins: the CRP default is both an
-        # `imputed_input` Assumption and a coded warning.
+        # `test_smart2_hf_hscrp_default_is_ledged_as_defaulted_naming_the_centring_value`
+        # pins: the centring default is a `state="defaulted"` ledger row naming the
+        # value and what it contributes, not an Assumption and not a warning.
         {
             "age": 60, "sex": "female", "years_since_ascvd": 2, "cad": True,
             "cevd": False, "pad": False, "aaa": False,
