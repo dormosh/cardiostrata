@@ -38,6 +38,7 @@ from cardioriskmcp.core.base import (
     BaseCalculator,
     CalculatorInput,
     Computation,
+    IgnoredField,
 )
 from cardioriskmcp.core.declaration import (
     Band,
@@ -1137,6 +1138,17 @@ _HEADLINE_BY_OUTCOME: Dict[Grace2Outcome, str] = {
     outcome: key for outcome, key in _OUTCOME_MEASURES
 }
 
+# Design §5: the long form reads creatinine and Killip class in all five outcome
+# models, so a supplied `renal_failure` or `diuretic_usage` changes nothing on
+# any outcome. Naming them in `Computation.ignored_fields` is what makes the
+# ledger say `ignored` and the base emit the `predictor_ignored` warning; one
+# shared reason makes that warning name both fields in one sentence (§6.6).
+_SUBSTITUTE_FIELDS = ("renal_failure", "diuretic_usage")
+_LONG_FORM_IGNORED_REASON = (
+    "serum creatinine and Killip class are both supplied, so the long form was "
+    "used and the renal failure and diuretic usage substitutes were not read"
+)
+
 
 def _headline_for(p: Grace2Input) -> str:
     """The measure the `outcome` selector points at; the other four stay in scores[]."""
@@ -1243,7 +1255,31 @@ class Grace2Calculator(BaseCalculator[Grace2Input]):
         assumptions = self._six_month_disclosures(i)
         assumptions.extend(self._floor_disclosures(floored))
         assumptions.extend(self._outcome_assumption(i))
-        return Computation(values=values, assumptions=assumptions)
+        return Computation(
+            values=values,
+            assumptions=assumptions,
+            ignored_fields=self._ignored_substitutes(i),
+        )
+
+    @staticmethod
+    def _ignored_substitutes(p: Grace2Input) -> list[IgnoredField]:
+        """The substitutes a long-form call does not read.
+
+        Every outcome model branches the same way: with `creatinine` and
+        `killip_class` both supplied, all five take the long-form branch and
+        neither `renal_failure` nor `diuretic_usage` is read. On any mixed or
+        substituted call each supplied field feeds at least one outcome, so
+        there is nothing to disclose. Naming both fields whenever the long form
+        runs is safe: the base drops the name of a field that was never
+        supplied (design §5), as `score2_hf` does for its type 2 diabetes
+        details.
+        """
+        if p.creatinine is None or p.killip_class is None:
+            return []
+        return [
+            IgnoredField(field=field, reason=_LONG_FORM_IGNORED_REASON)
+            for field in _SUBSTITUTE_FIELDS
+        ]
 
     @staticmethod
     def _six_month_disclosures(p: Grace2Input) -> list[Assumption]:

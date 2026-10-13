@@ -177,6 +177,35 @@ class TestCalculate:
         assert_value(result, KEY, 6.09)
         assert_band(result, KEY, "moderate", THRESHOLDS)
 
+    def test_age_at_diabetes_diagnosis_is_ignored_for_a_non_diabetic(self, calculator):
+        """Design §5: a supplied age at diagnosis on a non-diabetic is disclosed.
+
+        The diagnosis term is `diabetes * (agediab - 50) / 5`, so with
+        `diabetes` False the supplied value changes nothing. The same shape
+        `score2_hf` already discloses for its type 2 diabetes details: the field
+        ledgers as `ignored` carrying the raw number, and one
+        `predictor_ignored` warning names it.
+        """
+        result = calculator.calculate(self._valid_data({
+            "diabetes": False, "age_diabetes_diagnosis": 40,
+        }))
+        entry = next(
+            v for v in result.variables if v.field == "age_diabetes_diagnosis"
+        )
+        assert entry.state == "ignored"
+        assert entry.value == 40
+        assert (entry.used_value, entry.used_unit) == (None, None)
+        assert entry.derivation is not None
+
+        records = assert_warning(result, "predictor_ignored")
+        assert len(records) == 1
+        assert "age_diabetes_diagnosis" in records[0].message
+        assert records[0].message.endswith(entry.derivation)
+
+        # The discarded input changes nothing: same estimate as the clean
+        # non-diabetic above.
+        assert_value(result, KEY, 6.09)
+
     def test_risk_increases_with_region_severity(self, calculator):
         base = self._valid_data()
         scores = []

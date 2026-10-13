@@ -75,6 +75,7 @@ from cardioriskmcp.core.base import (
     BaseCalculator,
     CalculatorInput,
     Computation,
+    IgnoredField,
     normalize_sex,
 )
 from cardioriskmcp.core.declaration import Band, BandLadder, MeasureSpec
@@ -292,6 +293,17 @@ class Score2DiabetesInput(CalculatorInput):
                 "age_diabetes_diagnosis is required when diabetes is True"
             )
         return self
+
+
+# Design §5: the diagnosis term of the linear predictor is
+# `diabetes * (agediab - 50) / 5`, so with `diabetes` False a supplied
+# `age_diabetes_diagnosis` changes nothing. Naming it in
+# `Computation.ignored_fields` is what makes the ledger say `ignored` and the
+# base emit the `predictor_ignored` warning — the same disclosure `score2_hf`
+# carries for its type 2 diabetes details.
+_AGE_AT_DIAGNOSIS_IGNORED_REASON = (
+    "diabetes is False, so the supplied age at diabetes diagnosis was not read"
+)
 
 
 # =========================================================
@@ -530,5 +542,15 @@ class Score2DiabetesCalculator(BaseCalculator[Score2DiabetesInput]):
             values={"cvd_risk_10y": calibrated_risk_percent},
             warnings=_saturation_disclosures(
                 round(calibrated_risk_percent, CVD_10Y.precision), clamp_bit
+            ),
+            ignored_fields=(
+                []
+                if validated_input.diabetes
+                else [
+                    IgnoredField(
+                        field="age_diabetes_diagnosis",
+                        reason=_AGE_AT_DIAGNOSIS_IGNORED_REASON,
+                    )
+                ]
             ),
         )

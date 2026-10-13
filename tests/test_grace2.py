@@ -39,6 +39,7 @@ from tests.helpers.envelope import (
     assert_headline,
     assert_no_band,
     assert_value,
+    assert_warning,
     get_measure,
 )
 
@@ -475,6 +476,60 @@ class TestAllFiveOutcomesReturned:
         assert_value(diuretic, ONE_YEAR, 7.99)
         assert_value(diuretic, IN_HOSPITAL, 3.48)
         assert_band(diuretic, IN_HOSPITAL, "high", IN_HOSPITAL_BANDS)
+
+
+class TestLongFormIgnoresSubstitutes:
+    """Design §5: the long form discards the substitutes, and says so.
+
+    With both `creatinine` and `killip_class` supplied every one of the five
+    outcome models takes its long-form branch, so a supplied `renal_failure` or
+    `diuretic_usage` changes nothing on any outcome. The base echoes every
+    supplied field into the ledger, so the calculator must name the discard:
+    the fields ledger as `ignored` and one `predictor_ignored` warning names
+    both (they share one reason, design §6.6's grouping).
+    """
+
+    def test_renal_failure_supplied_in_long_form_is_ledged_as_ignored(self, calculator):
+        result = calculator.calculate(
+            {**TYPICAL, "renal_failure": True, "diuretic_usage": True}
+        )
+        for field in ("renal_failure", "diuretic_usage"):
+            entry = next(v for v in result.variables if v.field == field)
+            assert entry.state == "ignored"
+            assert entry.value is True
+            assert (entry.used_value, entry.used_unit) == (None, None)
+            assert entry.derivation is not None
+
+        records = assert_warning(result, "predictor_ignored")
+        assert len(records) == 1
+        assert "renal_failure" in records[0].message
+        assert "diuretic_usage" in records[0].message
+        assert records[0].message.endswith(
+            next(v for v in result.variables if v.field == "renal_failure").derivation
+        )
+
+        # The discarded inputs change nothing: the five numbers are the pinned
+        # long-form values of the same patient without them.
+        for key, expected in (
+            (IN_HOSPITAL, 1.43),
+            (SIX_MONTH, 5.27),
+            (ONE_YEAR, 4.96),
+            (THREE_YEAR, 14.21),
+            (DEATH_OR_MI, 8.84),
+        ):
+            assert_value(result, key, expected)
+
+    def test_the_substituted_form_still_reads_both_substitutes(self, calculator):
+        """The same two fields on the substituted branch are read, not ignored.
+
+        The disclosure is per-call: `renal_failure` and `diuretic_usage` are
+        the substituted form's predictors, so they ledger as `supplied` and no
+        `predictor_ignored` warning fires.
+        """
+        result = calculator.calculate(SUBSTITUTED_RENAL)
+        entry = next(v for v in result.variables if v.field == "renal_failure")
+        assert entry.state == "supplied"
+        assert not [w for w in result.warnings if w.code == "predictor_ignored"]
 
 
 # ============================================================
