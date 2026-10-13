@@ -63,6 +63,7 @@ from cardioriskmcp.core.base import (
     CalculatorInput,
     Computation,
     Derivation,
+    IgnoredField,
     normalize_sex,
 )
 from cardioriskmcp.core.declaration import (
@@ -1031,6 +1032,186 @@ def test_a_derivation_key_naming_no_input_field_raises_naming_it():
         TypoCalculator().calculate({"age": 50, "creatinine_umol_l": 88.4})
 
     assert "creatnin_umol_l" in str(excinfo.value)
+
+
+# ---------------------------------------------------------------------------
+# Calculator-supplied ignored fields (design §5)
+# ---------------------------------------------------------------------------
+
+
+def test_an_ignored_field_is_ledged_with_state_ignored_and_a_null_used_value():
+    """Design §5: the discarded number stays structured data, not only prose.
+
+    `value` is the raw input the caller sent, `used_value` and `used_unit` are null
+    because the model never consumed the field, and `derivation` is the entry's
+    reason. `unit` stays the field's declared scale: the discarded number is still
+    a number in that scale. The same entry produces the warning, so the two cannot
+    drift apart.
+    """
+
+    class IgnoringCalculator(LedgerCalculator):
+        def _compute(self, p: LedgerInput) -> Computation:
+            return Computation(
+                values=dict(self.computed_values),
+                ignored_fields=[
+                    IgnoredField(
+                        field="creatinine_umol_l",
+                        reason="the model reads eGFR, not creatinine",
+                    )
+                ],
+            )
+
+    result = IgnoringCalculator().calculate({"age": 50, "creatinine_umol_l": 88.4})
+    entry = ledger_entry(result, "creatinine_umol_l")
+
+    assert entry.state == "ignored"
+    assert entry.value == 88.4
+    assert (entry.used_value, entry.used_unit) == (None, None)
+    assert entry.unit == "umol/L"
+    assert entry.derivation == "the model reads eGFR, not creatinine"
+
+    warnings = assert_warning(result, "predictor_ignored")
+    assert len(warnings) == 1
+    assert "creatinine_umol_l" in warnings[0].message
+
+
+def test_ignored_fields_sharing_a_reason_produce_one_predictor_ignored_warning():
+    """Design §5, decision B: one warning per distinct reason, naming every field.
+
+    This is the §6.6 grouping rule the base already applies to
+    `no_published_risk_categories`, and it is what keeps `score2_hf`'s single
+    warning naming both type 2 diabetes details — and the golden test that asserts
+    exactly one — passing.
+    """
+    reason = "diabetes is False, so the supplied type 2 diabetes details were not read"
+
+    class SharedReasonCalculator(LedgerCalculator):
+        def _compute(self, p: LedgerInput) -> Computation:
+            return Computation(
+                values=dict(self.computed_values),
+                ignored_fields=[
+                    IgnoredField(field="creatinine_umol_l", reason=reason),
+                    IgnoredField(field="hscrp_mg_l", reason=reason),
+                ],
+            )
+
+    result = SharedReasonCalculator().calculate(
+        {"age": 50, "creatinine_umol_l": 88.4, "hscrp_mg_l": 3.0}
+    )
+    warnings = assert_warning(result, "predictor_ignored")
+
+    assert len(warnings) == 1
+    assert "creatinine_umol_l" in warnings[0].message
+    assert "hscrp_mg_l" in warnings[0].message
+    assert warnings[0].message.count(reason) == 1
+    assert [
+        entry.state
+        for entry in result.variables
+        if entry.field in ("creatinine_umol_l", "hscrp_mg_l")
+    ] == ["ignored", "ignored"]
+
+
+def test_ignored_fields_with_different_reasons_produce_one_warning_each():
+    """Grouping is per reason, not per call: two reasons are two disclosures.
+
+    The warnings follow the entries' first-appearance order, so the prose a caller
+    reads is stable for a given `_compute`.
+    """
+
+    class TwoReasonCalculator(LedgerCalculator):
+        def _compute(self, p: LedgerInput) -> Computation:
+            return Computation(
+                values=dict(self.computed_values),
+                ignored_fields=[
+                    IgnoredField(field="creatinine_umol_l", reason="the model reads eGFR"),
+                    IgnoredField(field="hscrp_mg_l", reason="this model has no CRP term"),
+                ],
+            )
+
+    result = TwoReasonCalculator().calculate(
+        {"age": 50, "creatinine_umol_l": 88.4, "hscrp_mg_l": 3.0}
+    )
+    warnings = assert_warning(result, "predictor_ignored")
+
+    assert len(warnings) == 2
+    assert "creatinine_umol_l" in warnings[0].message
+    assert "the model reads eGFR" in warnings[0].message
+    assert "hscrp_mg_l" in warnings[1].message
+    assert "this model has no CRP term" in warnings[1].message
+
+
+def test_a_calculator_that_names_an_unknown_field_as_ignored_raises_result_contract_error():
+    """The `ignored_fields` twin of `_check_derivation_keys`: a name matching no
+    input field is a disclosure that discards nothing, so it is a calculator defect
+    named at the mistake (design §5, §6.3).
+    """
+
+    class TypoIgnoredCalculator(LedgerCalculator):
+        def _compute(self, p: LedgerInput) -> Computation:
+            return Computation(
+                values=dict(self.computed_values),
+                ignored_fields=[
+                    IgnoredField(field="creatnin_umol_l", reason="a typo")
+                ],
+            )
+
+    with pytest.raises(ResultContractError) as excinfo:
+        TypoIgnoredCalculator().calculate({"age": 50, "creatinine_umol_l": 88.4})
+
+    assert "creatnin_umol_l" in str(excinfo.value)
+
+
+def test_an_ignored_field_the_caller_never_supplied_produces_no_row_and_no_warning():
+    """Spec §8 invariant 8: a `predictor_ignored` warning names only `ignored` rows.
+
+    `score2_hf` names both of its type 2 diabetes details whenever either one is
+    supplied, so the base must drop the entry with no raw value: there is no
+    discarded number to disclose, and an `ignored` row requires a non-null `value`
+    (design §5). The dropped field keeps the row its own state gives it.
+    """
+
+    class BothDetailsCalculator(LedgerCalculator):
+        def _compute(self, p: LedgerInput) -> Computation:
+            return Computation(
+                values=dict(self.computed_values),
+                ignored_fields=[
+                    IgnoredField(field="creatinine_umol_l", reason="not read on this branch"),
+                    IgnoredField(field="hscrp_mg_l", reason="not read on this branch"),
+                ],
+            )
+
+    result = BothDetailsCalculator().calculate({"age": 50, "creatinine_umol_l": 88.4})
+
+    assert ledger_entry(result, "creatinine_umol_l").state == "ignored"
+    assert ledger_entry(result, "hscrp_mg_l").state == "defaulted"
+    warnings = assert_warning(result, "predictor_ignored")
+    assert len(warnings) == 1
+    assert "creatinine_umol_l" in warnings[0].message
+    assert "hscrp_mg_l" not in warnings[0].message
+
+
+def test_a_calculator_cannot_write_the_predictor_ignored_warning_itself():
+    """Plan Global Constraint: the base emits it from `Computation.ignored_fields`.
+
+    The same argument as `no_published_risk_categories`: a hand-written copy puts
+    two disclosures about one discarded input in a single response, and the ledger
+    row would have no entry behind it.
+    """
+
+    class HandwrittenIgnoredCalculator(LedgerCalculator):
+        def _compute(self, p: LedgerInput) -> Computation:
+            return Computation(
+                values=dict(self.computed_values),
+                warnings=[
+                    Warning(code="predictor_ignored", message="hscrp_mg_l: not used")
+                ],
+            )
+
+    with pytest.raises(ResultContractError) as excinfo:
+        HandwrittenIgnoredCalculator().calculate({"age": 50})
+
+    assert "predictor_ignored" in str(excinfo.value)
+    assert "ignored_fields" in str(excinfo.value)
 
 
 # ---------------------------------------------------------------------------

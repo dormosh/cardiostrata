@@ -9,8 +9,8 @@ declared ladder (choosing a `ByInput` ladder from the validated input), selects 
 actions the value has crossed, generates the interpretation sentence, emits the
 design §6.6 standing warning that a `NoBandsPublished` declaration obliges, builds
 the resolved-variable ledger from the validated model, the raw input dict and the
-calculator's per-call `derivations` (design §6.1, §6.3), points `headline` at
-exactly one measure and validates the envelope.
+calculator's per-call `derivations` and `ignored_fields` (design §6.1, §6.3, §5),
+points `headline` at exactly one measure and validates the envelope.
 
 There is no path by which a subclass returns a result model, and no `_get_risk_level`
 for a calculator to drift: 33 implementations of band logic collapse into the one
@@ -58,6 +58,13 @@ from cardioriskmcp.core.resolution import (
 # `core/warning_codes.py`, and `tests/test_contract_envelope.py` invariant 11 keeps
 # it registered.
 _NO_BANDS_WARNING_CODE = "no_published_risk_categories"
+
+# Design §5: a supplied input the model read on one branch and discarded on another
+# is named by `Computation.ignored_fields`, and the base emits the
+# `predictor_ignored` warning from those same entries — one per distinct reason, in
+# the §6.6 grouping — so the ledger row and the warning cannot drift apart. It is
+# registered in `core/warning_codes.py`.
+_IGNORED_WARNING_CODE = "predictor_ignored"
 
 
 def normalize_sex(v: Any) -> str:
@@ -211,6 +218,24 @@ class Derivation(BaseModel):
     derivation: str | None = None
 
 
+class IgnoredField(BaseModel):
+    """One supplied input this call read on one branch and discarded on another.
+
+    Carried in `Computation.ignored_fields`. `field` names the input field and
+    `reason` is the prose saying why the model did not use it. The reason is what
+    the base groups by, so two fields discarded by one branch share one `reason`
+    string and produce one warning naming both (design §5, decision B).
+
+    The base does two things with one entry, and that is the point: it ledges the
+    field with `state="ignored"`, `used_value=null` and `derivation` set to
+    `reason`, and it emits the `predictor_ignored` warning. A calculator writes
+    neither the row nor the warning.
+    """
+
+    field: str
+    reason: str
+
+
 class Computation(BaseModel):
     """What a calculator's `_compute` returns (design §10.2).
 
@@ -222,7 +247,10 @@ class Computation(BaseModel):
     input it imputed, which factor it applied. The base appends its own records to
     these lists rather than replacing them. `derivations` is keyed by input field
     name and is read by `_build_variables`, which hands the named entry's scale to
-    that field's ledger row (design §6.3).
+    that field's ledger row (design §6.3). `ignored_fields` names the supplied
+    inputs this call discarded: `_build_variables` ledges each one as `ignored` and
+    `_ignored_warnings` emits the `predictor_ignored` warning from the same list
+    (design §5).
     """
 
     values: dict[str, float | None]
@@ -230,6 +258,7 @@ class Computation(BaseModel):
     assumptions: list[Assumption] = Field(default_factory=list)
     warnings: list[Warning] = Field(default_factory=list)
     derivations: dict[str, Derivation] = Field(default_factory=dict)
+    ignored_fields: list[IgnoredField] = Field(default_factory=list)
 
 
 class BaseCalculator(ABC, Generic[I]):
@@ -319,6 +348,7 @@ class BaseCalculator(ABC, Generic[I]):
         self._check_measure_keys(computation, specs)
         self._check_warning_ownership(computation)
         self._check_derivation_keys(computation)
+        self._check_ignored_fields(computation)
 
         scores: list[Measure] = []
         ladder_assumptions: list[Assumption] = []
@@ -345,7 +375,11 @@ class BaseCalculator(ABC, Generic[I]):
             variables=self._build_variables(validated, raw, computation),
             audit=computation.audit,
             assumptions=[*computation.assumptions, *ladder_assumptions],
-            warnings=[*computation.warnings, *self._no_bands_warnings(unbanded)],
+            warnings=[
+                *computation.warnings,
+                *self._no_bands_warnings(unbanded),
+                *self._ignored_warnings(computation, raw),
+            ],
         )
 
     def _build_variables(
@@ -360,7 +394,7 @@ class BaseCalculator(ABC, Generic[I]):
         `json_schema_extra={"units": ...}` declaration, and the raw dict for `value`
         (§6.1).
 
-        Two of the five states are reachable from here today:
+        Three of the five states are reachable from here today:
 
         - `supplied` — the caller set the field to something non-null. `value` is the
           raw input, `used_value` the validated one, and `derivation` is null because
@@ -369,6 +403,12 @@ class BaseCalculator(ABC, Generic[I]):
           overrides `unit`, `used_value`, `used_unit` and `derivation` for this row,
           because a conversion conditional on a selector makes the supply scale a
           per-call fact the input model cannot declare (§6.3).
+        - `ignored` — a field named in `computation.ignored_fields` (§5). It is
+          reclassified out of the supplied arm: `value` is the raw number the caller
+          sent, because the discarded value is the point, and `used_value` and
+          `used_unit` are null because the model never consumed it. `derivation` is
+          the entry's `reason`, and `_ignored_warnings` emits the matching
+          `predictor_ignored` warning from the same entry.
         - `defaulted` — the caller did not supply it (or supplied an explicit null,
           which §4.2 counts as not supplied) and the model has a non-null default to
           fall back to. `value` is null and the derivation names that default: §8.5
@@ -384,17 +424,34 @@ class BaseCalculator(ABC, Generic[I]):
         `not_supplied` is the state that omitted case would otherwise take, and it has
         no path through this method yet: §6.2 makes it conditional on the calculator
         declaring the field a candidate for this call, which arrives with
-        `Computation.considered_absent` in Task 9. `imputed` and `ignored` arrive in
-        Tasks 7 and 5. A `derivations` key naming no field of the model is rejected
-        before this method runs, by `_check_derivation_keys`.
+        `Computation.considered_absent` in Task 9. `imputed` arrives in Task 7. A
+        `derivations` key naming no field of the model is rejected before this method
+        runs, by `_check_derivation_keys`, and an `ignored_fields` name likewise, by
+        `_check_ignored_fields`.
         """
         fields_set = validated.model_fields_set
         derivations = computation.derivations
+        ignored = self._ignored_reasons(computation, raw)
         variables: list[Variable] = []
 
         for name, field in type(validated).model_fields.items():
             units = _declared_units(field)
             label = field.title or name
+
+            if name in ignored:
+                variables.append(
+                    Variable(
+                        field=name,
+                        label=label,
+                        state="ignored",
+                        value=raw[name],
+                        unit=units,
+                        used_value=None,
+                        used_unit=None,
+                        derivation=ignored[name],
+                    )
+                )
+                continue
 
             if name in fields_set and raw.get(name) is not None:
                 supplied = derivations.get(name)
@@ -520,29 +577,63 @@ class BaseCalculator(ABC, Generic[I]):
                 f"field(s): {', '.join(unknown)}"
             )
 
-    def _check_warning_ownership(self, computation: Computation) -> None:
-        """Reject a calculator that writes the base's own standing warning.
+    def _check_ignored_fields(self, computation: Computation) -> None:
+        """Assert every `ignored_fields` name is a field of the input model (§5).
 
-        `no_published_risk_categories` is emitted from the declaration, once per
-        distinct reason (design §6.6); that is the point of putting it in the base —
-        a disclosure a calculator cannot forget, and cannot duplicate. A calculator
-        adding the code to `Computation.warnings` would put two warnings about the
-        same measure in one response, which the contract suite can see but only after
-        the fact. The plan's Global Constraint says a calculator never writes that
-        warning itself; this is the check that makes it an error at the mistake.
+        The base reads the list by field name, so a name that matches no field is a
+        disclosure that discards nothing. It is the same "the boundary between
+        caller-wrong and calculator-wrong is a line of code" logic
+        `_check_derivation_keys` applies to a `derivations` key, and it is what stops
+        a renamed input field from quietly deleting an `ignored` row while its
+        warning keeps naming the old name.
         """
-        handwritten = [
-            warning.message
-            for warning in computation.warnings
-            if warning.code == _NO_BANDS_WARNING_CODE
-        ]
-        if handwritten:
+        unknown = sorted(
+            {entry.field for entry in computation.ignored_fields}
+            - set(self.get_input_model().model_fields)
+        )
+        if unknown:
             raise ResultContractError(
-                f"{self.name} must not emit the '{_NO_BANDS_WARNING_CODE}' warning itself: "
-                "the base emits it from each NoBandsPublished declaration, once per "
-                "distinct reason (design §6.6). Declare that band state instead. "
-                f"Hand-written message(s): {handwritten}"
+                f"{self.name}._compute returned ignored_fields for undeclared input "
+                f"field(s): {', '.join(unknown)}"
             )
+
+    def _check_warning_ownership(self, computation: Computation) -> None:
+        """Reject a calculator that writes one of the base's own standing warnings.
+
+        `no_published_risk_categories` is emitted from the declaration and
+        `predictor_ignored` from `Computation.ignored_fields`, each once per distinct
+        reason (design §6.6, §5); that is the point of putting them in the base — a
+        disclosure a calculator cannot forget, and cannot duplicate. A calculator
+        adding either code to `Computation.warnings` would put two warnings about the
+        same fact in one response, and for `predictor_ignored` the extra one would
+        have no ledger row behind it, which spec §8's invariant 8 forbids. The plan's
+        Global Constraints say a calculator never writes either warning itself; this is
+        the check that makes it an error at the mistake.
+        """
+        owned = (
+            (
+                _NO_BANDS_WARNING_CODE,
+                "the base emits it from each NoBandsPublished declaration, once per "
+                "distinct reason (design §6.6). Declare that band state instead.",
+            ),
+            (
+                _IGNORED_WARNING_CODE,
+                "the base emits it from each Computation.ignored_fields entry, once "
+                "per distinct reason (design §5). Name the discarded field there "
+                "instead.",
+            ),
+        )
+        for code, remedy in owned:
+            handwritten = [
+                warning.message
+                for warning in computation.warnings
+                if warning.code == code
+            ]
+            if handwritten:
+                raise ResultContractError(
+                    f"{self.name} must not emit the '{code}' warning itself: {remedy} "
+                    f"Hand-written message(s): {handwritten}"
+                )
 
     def _resolve_band_declaration(
         self, spec: MeasureSpec, validated: I
@@ -692,6 +783,54 @@ class BaseCalculator(ABC, Generic[I]):
                 ),
             )
             for reason, keys in unbanded.items()
+        ]
+
+    @staticmethod
+    def _ignored_reasons(
+        computation: Computation, raw: Dict[str, Any]
+    ) -> dict[str, str]:
+        """field -> reason, for the entries naming a field this call actually received.
+
+        An entry naming a field with no raw value discloses a discard that discarded
+        nothing: there is no number to ledger — an `ignored` row requires a non-null
+        `value` (design §5) — and spec §8's invariant 8 requires every
+        `predictor_ignored` warning to name only `ignored` rows. So one filter feeds
+        both, and a calculator may name a whole family of conditional predictors at
+        once: `score2_hf` lists both type 2 diabetes details whenever either one is
+        supplied, and the base drops the name with nothing behind it.
+
+        Insertion order is the entries' first-appearance order, which is what
+        `_ignored_warnings` groups by and what makes the emitted prose stable.
+        """
+        return {
+            entry.field: entry.reason
+            for entry in computation.ignored_fields
+            if raw.get(entry.field) is not None
+        }
+
+    def _ignored_warnings(self, computation: Computation, raw: Dict[str, Any]) -> list[Warning]:
+        """The design §5 disclosure, one warning per distinct reason, naming its fields.
+
+        Grouping by `reason` in first-appearance order is the §6.6 rule the base
+        already applies to `no_published_risk_categories`: `score2_hf`'s two type 2
+        diabetes details share one reason and must produce one warning naming both,
+        which is what that calculator's golden test pins. The fields come from
+        `_ignored_reasons`, the same mapping `_build_variables` ledges, so a warning
+        cannot name a field the ledger does not carry.
+        """
+        grouped: dict[str, list[str]] = {}
+        for field, reason in self._ignored_reasons(computation, raw).items():
+            grouped.setdefault(reason, []).append(field)
+
+        return [
+            Warning(
+                code=_IGNORED_WARNING_CODE,
+                message=(
+                    f"The supplied values for {', '.join(fields)} were ignored — "
+                    f"{reason}"
+                ),
+            )
+            for reason, fields in grouped.items()
         ]
 
     def _resolve_headline(self, validated: I) -> str:

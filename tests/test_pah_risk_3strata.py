@@ -48,7 +48,7 @@ from cardioriskmcp.calculators.pah_risk_3strata import (
     _mean_lt,
     _round_half_up_2dp,
 )
-from cardioriskmcp.core.envelope import RiskResult
+from cardioriskmcp.core.envelope import RiskResult, Variable
 from cardioriskmcp.core.resolution import resolve_band
 from tests.helpers.envelope import (
     assert_band,
@@ -90,6 +90,17 @@ def published_stratum(total: int, n: int) -> str:
     if _mean_lt(total, n, 5, 2):
         return "intermediate"
     return "high"
+
+
+def ledger_entry(result: RiskResult, field: str) -> Variable:
+    """The ledger entry for `field`, or a failure listing the fields it has."""
+    for variable in result.variables:
+        if variable.field == field:
+            return variable
+    raise AssertionError(
+        f"'{result.calculator_id}' has no ledger entry for '{field}'. "
+        f"variables[] fields: {', '.join(v.field for v in result.variables)}"
+    )
 
 
 # ── Input validation tests ───────────────────────────────────────────────────
@@ -576,7 +587,15 @@ class TestCpetPeakVo2SingleCriterion:
         # be 2.0, so the discriminating case is the one above.
         assert result.audit.variable_grades["cpet"] == 2
 
-    def test_concordant_peak_vo2_values_produce_no_warning(self, calculator):
+    def test_concordant_peak_vo2_values_are_still_disclosed_as_ignored(self, calculator):
+        """A superseded input is disclosed whether or not the two grades agree.
+
+        Before the ledger, the note — and with it the `predictor_ignored` warning —
+        fired only when the absolute and percent-predicted grades differed. Design §5
+        makes the `IgnoredField` entry the source, so a discarded input is disclosed
+        whenever `peak_vo2_ml_kg_min` supersedes it, and the ledger carries the
+        discarded number.
+        """
         result = calculator.calculate({
             "who_functional_class": 3,
             "six_minute_walk_distance_m": 300,
@@ -585,7 +604,18 @@ class TestCpetPeakVo2SingleCriterion:
             "ve_vco2_slope": 30,
         })
         assert result.audit.variable_grades["cpet"] == 1
-        assert not [w for w in result.warnings if "ignored" in w.message]
+
+        records = assert_warning(result, "predictor_ignored")
+        assert len(records) == 1
+        assert "peak_vo2_pct_predicted was ignored" in records[0].message
+        assert "absolute -> 'low', percent predicted -> 'low'" in records[0].message
+
+        entry = ledger_entry(result, "peak_vo2_pct_predicted")
+        assert entry.state == "ignored"
+        assert entry.value == 70
+        assert (entry.used_value, entry.used_unit) == (None, None)
+        assert entry.derivation is not None
+        assert records[0].message.endswith(entry.derivation)
 
 
 # ── Aggregation and band tests ───────────────────────────────────────────────

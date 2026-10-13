@@ -36,6 +36,7 @@ from cardioriskmcp.core.base import (
     BaseCalculator,
     CalculatorInput,
     Computation,
+    IgnoredField,
 )
 from cardioriskmcp.core.declaration import (
     Band,
@@ -371,8 +372,10 @@ class _VariableGrades:
             contradicts it is a caller error. False for composite rows, where
             the derived grade is our averaging convention and an explicit
             `*_grade` is a legitimate clinician override.
-        note: per-variable explanation of a grading decision, surfaced in the
-            result warnings (e.g. a measurement that was ignored).
+        note: per-variable explanation of a grading decision. The one this model
+            raises names a measurement that was ignored, and `_compute` carries it
+            to the base as an `IgnoredField` reason — the single source for both the
+            `ignored` ledger row and the `predictor_ignored` warning (design §5).
     """
 
     supplied: Optional[StratumGrade] = None
@@ -698,12 +701,15 @@ class PahRisk3StrataInput(CalculatorInput):
             subs["peak_vo2"] = absolute
             if self.peak_vo2_pct_predicted is not None:
                 percent = _grade_peak_vo2_pct(self.peak_vo2_pct_predicted)
-                if percent != absolute:
-                    note = (
-                        "peak_vo2_pct_predicted was ignored: peak VO2 is a single Table 16 "
-                        f"criterion and peak_vo2_ml_kg_min takes precedence "
-                        f"(absolute -> '{absolute}', percent predicted -> '{percent}')."
-                    )
+                # The note is an `IgnoredField` reason, so it fires whenever the
+                # percent-predicted value is superseded — not only when the two
+                # grades disagree. A discarded input is disclosed (design §5), and
+                # the note states both grades, which is the useful fact either way.
+                note = (
+                    "peak_vo2_pct_predicted was ignored: peak VO2 is a single Table 16 "
+                    f"criterion and peak_vo2_ml_kg_min takes precedence "
+                    f"(absolute -> '{absolute}', percent predicted -> '{percent}')."
+                )
         elif self.peak_vo2_pct_predicted is not None:
             subs["peak_vo2"] = _grade_peak_vo2_pct(self.peak_vo2_pct_predicted)
         if self.ve_vco2_slope is not None:
@@ -987,6 +993,7 @@ class PahRisk3StrataCalculator(BaseCalculator[PahRisk3StrataInput]):
 
         grades: dict[str, int] = {}
         warnings: list[Warning] = []
+        ignored_fields: list[IgnoredField] = []
 
         for key in VARIABLE_KEYS:
             entry = resolved[key]
@@ -1026,8 +1033,12 @@ class PahRisk3StrataCalculator(BaseCalculator[PahRisk3StrataInput]):
             if entry.note:
                 # The only note this model raises is the ignored
                 # `peak_vo2_pct_predicted`, a predictor the model cannot use
-                # because Table 16 writes peak VO2 once.
-                warnings.append(Warning(code="predictor_ignored", message=f"{key}: {entry.note}"))
+                # because Table 16 writes peak VO2 once. Naming it here gives the
+                # base one source for the `ignored` ledger row and the
+                # `predictor_ignored` warning (design §5).
+                ignored_fields.append(
+                    IgnoredField(field="peak_vo2_pct_predicted", reason=entry.note)
+                )
 
         total = sum(grades.values())
         n = len(grades)
@@ -1078,6 +1089,7 @@ class PahRisk3StrataCalculator(BaseCalculator[PahRisk3StrataInput]):
                 intermediate_substratum=self._intermediate_substratum(total, n, stratum),
             ),
             warnings=warnings,
+            ignored_fields=ignored_fields,
         )
 
     @staticmethod

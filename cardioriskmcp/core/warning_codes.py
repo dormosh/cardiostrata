@@ -101,9 +101,12 @@ WARNING_CODES: frozenset[str] = frozenset(
         "lifetable_interval_clamped",
         # The caller supplied a predictor the model cannot use for this patient
         # profile, so it was dropped rather than imputed (`score2_hf`: age at
-        # diabetes diagnosis and HbA1c when `diabetes` is False). The message
-        # names the fields; the code is generic so the next calculator with an
-        # inapplicable optional predictor reuses it.
+        # diabetes diagnosis and HbA1c when `diabetes` is False). Emitted by the
+        # base, once per distinct reason string, naming every field that shares it
+        # (design §5, §6.6), from the same `Computation.ignored_fields` entries that
+        # produce the `ignored` ledger rows; a calculator names the fields and never
+        # writes this warning itself. The code is generic so the next calculator with
+        # an inapplicable optional predictor reuses it.
         "predictor_ignored",
         # A median event-free/overall-survival age never crosses 50% inside the
         # published age range, so the ceiling value is reported (LIFE-HF).

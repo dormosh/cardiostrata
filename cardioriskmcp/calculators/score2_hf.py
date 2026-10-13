@@ -89,6 +89,7 @@ from cardioriskmcp.core.base import (
     BaseCalculator,
     CalculatorInput,
     Computation,
+    IgnoredField,
     normalize_sex,
 )
 from cardioriskmcp.core.declaration import MeasureSpec, NoBandsPublished
@@ -229,6 +230,17 @@ _T2DM_MEDIANS: Dict[str, Dict[str, float]] = {
     "male": {"hba1c": 51.0, "age_at_diabetes_diagnosis": 54.0},
     "female": {"hba1c": 52.0, "age_at_diabetes_diagnosis": 55.0},
 }
+
+# The two predictors the linear predictor reads only on the diabetic branch, in
+# declaration order, and the one reason they are discarded on the other branch.
+# Design §5: naming them in `Computation.ignored_fields` is what makes the ledger
+# say `ignored` and the base emit the `predictor_ignored` warning, and sharing one
+# reason string is what makes that warning name both fields in one sentence
+# (design §6.6's grouping).
+_T2DM_DETAIL_FIELDS = ("age_at_diabetes_diagnosis", "hba1c")
+_T2DM_IGNORED_REASON = (
+    "diabetes is False, so the supplied type 2 diabetes details were not read"
+)
 
 # Model domain, taken from the official Appendix S1 workbook's own input
 # validation (age 40-84, SBP 100-200, BMI 15-65, eGFR 30-150, HbA1c 10-250,
@@ -743,8 +755,29 @@ class Score2HfCalculator(BaseCalculator[Score2HfInput]):
         return Computation(
             values={"hf_risk_10y": risk_10y, "hf_risk_30y": risk_30y},
             assumptions=self._imputation_assumptions(imputed_fields),
-            warnings=self._build_warnings(p, risk_10y, risk_30y, imputed_fields),
+            warnings=self._build_warnings(risk_10y, risk_30y, imputed_fields),
+            ignored_fields=self._ignored_t2dm_details(p),
         )
+
+    @staticmethod
+    def _ignored_t2dm_details(p: Score2HfInput) -> list[IgnoredField]:
+        """The supplied type 2 diabetes details a non-diabetic profile does not read.
+
+        The diabetes-specific terms of the linear predictor — age at diagnosis, HbA1c
+        and their interaction — apply only when `diabetes` is True, so a supplied
+        value of either on a non-diabetic is discarded. Naming them here gives the
+        base one source for the `ignored` ledger row and the `predictor_ignored`
+        warning (design §5); the base drops the name of a field that was never
+        supplied, so both can be listed whenever either one is.
+        """
+        if p.diabetes or all(
+            getattr(p, field) is None for field in _T2DM_DETAIL_FIELDS
+        ):
+            return []
+        return [
+            IgnoredField(field=field, reason=_T2DM_IGNORED_REASON)
+            for field in _T2DM_DETAIL_FIELDS
+        ]
 
     @staticmethod
     def _imputation_assumptions(imputed_fields: Dict[str, float]) -> list[Assumption]:
@@ -773,7 +806,6 @@ class Score2HfCalculator(BaseCalculator[Score2HfInput]):
 
     def _build_warnings(
         self,
-        p: Score2HfInput,
         risk_10y: float,
         risk_30y: float | None,
         imputed_fields: Dict[str, float],
@@ -785,7 +817,9 @@ class Score2HfCalculator(BaseCalculator[Score2HfInput]):
         the contract suite can assert a disclosure by code instead of matching
         text (design §9.2). The `no_published_risk_categories` warning is absent
         here on purpose: the base emits it from the two `NoBandsPublished`
-        declarations.
+        declarations. The `predictor_ignored` warning is absent for the same
+        reason: the base emits it from the `Computation.ignored_fields` entries
+        `_ignored_t2dm_details` returns (design §5).
         """
         warnings: list[Warning] = []
 
@@ -804,19 +838,6 @@ class Score2HfCalculator(BaseCalculator[Score2HfInput]):
                         f"estimate; imputation can understate risk by several "
                         f"percentage points in long-duration or poorly controlled "
                         f"diabetes."
-                    ),
-                )
-            )
-
-        if not p.diabetes and (
-            p.age_at_diabetes_diagnosis is not None or p.hba1c is not None
-        ):
-            warnings.append(
-                Warning(
-                    code="predictor_ignored",
-                    message=(
-                        "Diabetes is False, so the supplied type 2 diabetes details "
-                        "(age_at_diabetes_diagnosis, hba1c) were ignored."
                     ),
                 )
             )
