@@ -170,7 +170,7 @@ That is what the envelope actually says — the agent is reading `band`, `band_s
 }
 ```
 
-**Response** — the envelope every calculator returns, printed from this call:
+**Response** — the envelope every calculator returns, printed from this call (`json.dumps(…, indent=2)`, so non-ASCII is escaped):
 
 ```json
 {
@@ -307,7 +307,7 @@ Calculators that accept an incomplete variable set return the grading detail as 
 }
 ```
 
-**Response:**
+**Real response:**
 
 ```json
 {

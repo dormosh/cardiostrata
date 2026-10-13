@@ -383,6 +383,8 @@ class Assumption(BaseModel):
     reason: str
 ```
 
+> **[Amended 2026-10-13, ADR-0006]** The literal above is the pre-amendment vocabulary. `imputed_input`, `unit_interpreted` and `model_capped_value` are retired from `AssumptionKind` and from `WARNING_CODES`; the facts they carried are ledger rows in `variables[]` now. `AssumptionKind` is exactly `defaulted_selector | result_clamped | applied_factor | ladder_selected`. The §9.3 catalogue rows for those three disclosures point at ADR-0006. Nothing else in this section changed.
+
 A typed list, not a dict — ADR-0002 already rejected a generic `details: dict` as "untyped, no schema, and invites every calculator to invent its own keys". This subsumes `score2_hf.imputed_fields`.
 
 A `defaulted_selector` produces a record only, never a warning: under §5.2 nothing is hidden by a default.

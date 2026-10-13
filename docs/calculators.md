@@ -116,11 +116,15 @@ Each entry carries `field` (the input-model name), `label` (the field's `title`)
 | `ignored` | Supplied, read by the model's input handling, and then discarded — SCORE2-HF's HbA1c when `diabetes` is false. The discarded number stays in `value`, `used_value` is null, and the same entry emits the `predictor_ignored` warning. |
 
 **What `used_value` means.** The supplied quantity expressed in the scale the model's
-equations use. Where nothing was rescaled it repeats `value` and `used_unit` repeats
-`unit`, with `derivation` null. It is never an intermediate term of the equation:
+equations use. Where nothing was rescaled it equals the validated value, and `used_unit`
+repeats `unit`, with `derivation` null. It is never an intermediate term of the equation:
 centring, scaling, log transforms and squared terms are out of scope (spec N1). A changed
-number without prose is a contract violation (`test_19`), so a `used_value` that differs
-from `value` always arrives with a stated reason.
+number without prose is a contract violation (`test_19`), and that check compares
+`used_value` to the **validated** value: a `used_value` that differs from the validated
+value beyond meaning-preserving normalisation — case folding, whitespace, enum aliases —
+always arrives with a stated reason. `value` is the raw input, so a row can show
+`value: "F"`, `used_value: "female"`, `derivation: null`; spec decision E makes
+normalisation deliberately prose-free.
 
 **PREVENT's conversion.** The one unit-conversion row in the corpus. The PREVENT
 equations consume cholesterol in mmol/L and `chol_unit` says which scale the caller

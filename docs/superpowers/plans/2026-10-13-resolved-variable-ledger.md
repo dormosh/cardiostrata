@@ -587,3 +587,175 @@ Expected: PASS. Update the README's `tests-NNNN-passing` badge and the sentence 
 ```bash
 git add -A && git commit -m "chore: final sweep for the resolved-variable ledger"
 ```
+
+---
+
+## Appendix: Execution rulings 1–15
+
+A ruling is a decision taken while executing a task that changes what that task's text
+says. They are recorded here because ADR-0006's decisions 5–8 lean on the numbers, and
+because the session ledger they were first written in
+(`.superpowers/sdd/2026-10-13-resolved-variable-ledger/progress.md`) is git-ignored
+scratch and is not part of the repo. Each entry is what was decided, why, and what it
+costs if the decision is wrong. The spec
+(`docs/superpowers/specs/2026-10-13-resolved-variable-ledger-design.md`) stays the
+binding authority: where a ruling and the plan disagree, the spec decides, and where a
+ruling amended the spec, the amended text is what ships.
+
+**Ruling 1 — `RiskResult.variables` moves from Task 1 to Task 2.** (Pre-flight scan)
+
+- Decided: Task 1 declares `VariableState` and `Variable` only; Task 2 adds the required
+  `RiskResult.variables` field along with the code that populates it.
+- Why: every task boundary must leave the suite green, and a required envelope field with
+  no producer cannot. Between the two tasks no `_assemble` passes `variables`, so all 33
+  calculators raise `ValidationError`.
+- Cost if wrong: none; Task 2's tests cover the field either way.
+
+**Ruling 2 — `not_supplied` is reachable only through a declared candidate.** (Pre-flight scan)
+
+- Decided: in `_build_variables`, a field the caller did not supply and which has no model
+  default is omitted from the ledger unless the calculator names it in
+  `Computation.considered_absent` (Task 9), and `state="not_supplied"` is reachable only
+  through that path.
+- Why: spec §6.2 says the default is no absent entries, and spec §7 relies on it for the
+  token budget. Task 2 Step 4 as written echoed every unset optional field — the exact
+  noise §6.2 forbids.
+- Cost if wrong: PAH-3strata responses carry ~20 rows of noise; contract invariant 15
+  becomes uninteresting.
+
+**Ruling 3 — Task 10 drops `test_20`.** (Pre-flight scan)
+
+- Decided: Task 10's invariants are `test_15`–`test_21`, seven tests, mapping to spec §8
+  items 1, 2, 3, 4, 5, 7, 8. The title check that `test_20` would have been already lands
+  in Task 3.
+- Why: the same assertion in two tasks is duplication the review rubric treats as a defect.
+- Cost if wrong: none. As shipped the seven are `test_15`–`test_19`, `test_21`, `test_22`
+  (Task 10 added the ignored/warning agreement check at the end of the range).
+
+**Ruling 4 — `_build_variables` keeps the `computation` parameter from Task 2.** (Pre-flight scan)
+
+- Decided: the parameter stays even though Task 2 does not read it, and the docstring says so.
+- Why: Tasks 4, 5, 7, 8 and 9 all read it; changing the signature five times is more churn
+  than one unused argument.
+- Cost if wrong: a reviewer flags it; the answer is this ruling.
+
+**Ruling 5 — `derivation` is not null for `defaulted`, `imputed`, `not_supplied` or `ignored`.** (Pre-flight scan)
+
+- Decided: Task 2 Step 4's "`derivation` is `None`" is wrong for those four states. A
+  `defaulted` entry gets a derivation naming the model default it fell back to; a
+  `not_supplied` entry (reachable only via `considered_absent`, Ruling 2) gets a
+  derivation naming what the model did without it.
+- Why: authority is spec §8.5 (`derivation` null ⇒ `state == "supplied"`). §4.2's own
+  enumeration covers `defaulted`, `imputed` and `ignored` but not `not_supplied`, and
+  §8.5 closes that gap. The implementer caught the plan contradicting the spec.
+- Cost if wrong: contract invariant 19 (spec §8.5) fails on the first corpus-wide run.
+
+**Ruling 6 — spec §8.1 was amended, not the code.** (Task 2 review)
+
+- Decided: §8.1's invariant reads "every field in `model_fields_set` with a non-null raw
+  value appears in `variables[]`". Task 10's `test_15` implements the amended wording.
+- Why: the review found invariant 1 as written false for explicit-null fields — an
+  explicit `null` for an optional field is a legitimate call shape and produces no row.
+  The code's behaviour is the correct one, so the spec text was stale.
+- Cost if wrong: not recorded when the ruling was made. The load-bearing consequence is that
+  `test_15` pins the amended wording, so a reader of the pre-amendment text expects rows
+  that the shipped contract does not emit.
+
+**Ruling 7 — Ruling 2's "the branch must exist" is a documented `continue`, not dead code.** (Task 2)
+
+- Decided: the `not_supplied` path is satisfied by a documented `continue` plus a pinning
+  test, not a literal unreachable `elif`.
+- Why: a dead branch could not carry the non-null prose Ruling 5 demands.
+- Cost if wrong: not recorded when the ruling was made; the pinning test is what holds the behaviour.
+
+**Ruling 8 — a boolean whose name *is* the threshold keeps it in the title.** (Task 3)
+
+- Decided: `reveal2.mrap_gt_20` is titled with its threshold. Spec §6.4 amended.
+- Why: the "no unit, no thresholds" rule is written for quantity fields; a boolean can
+  carry a `units` declaration nowhere, so the threshold is the name.
+- Cost if wrong: not recorded when the ruling was made.
+
+**Ruling 9 — `Derivation` carries a per-call `unit` override.** (Task 4)
+
+- Decided: `Derivation(unit: str | None = None, used_value: Any, used_unit: str | None = None, derivation: str | None = None)`; a present `unit` overrides the field's static
+  `units` declaration. PREVENT declares no static `units` on `total_c`/`hdl_c` and supplies both
+  scales per call: `mg/dl` → `unit="mg/dL"`, `used_value=round(v/38.67, 3)`,
+  `used_unit="mmol/L"`, prose naming 38.67; `mmol/l` → `unit="mmol/L"`, value unchanged,
+  `derivation=None`.
+- Why: no static declaration can satisfy both rows, and the rejected options — label a
+  mmol/L value as mg/dL and disclaim it in prose — are exactly spec §1's failure mode.
+  Declaring no static `units` also keeps every PREVENT description byte-identical and
+  avoids the §12 prose/metadata friction.
+- Cost if wrong: `Derivation` has two optional fields, so a calculator can state a scale
+  fact with no prose. `test_19` must allow `derivation is None` when
+  `used_unit == unit`. This supersedes the Task 4 dispatch line "derivations must be `{}`
+  for the mmol call".
+
+**Ruling 10 — calculators may not emit `predictor_ignored`.** (Task 5)
+
+- Decided: `_check_warning_ownership` rejects `predictor_ignored` from a calculator; the
+  base emits it from the `Computation.ignored_fields` entry that produces the row.
+- Why: the same argument as `no_published_risk_categories` — one source in the base, so
+  the warning and the ledger cannot drift.
+- Cost if wrong: not recorded when the ruling was made.
+
+**Ruling 11 — `Computation.imputed_fields` is `dict[str, ImputedField]`.** (Task 7)
+
+- Decided: `ImputedField(value: Any, derivation: str)`, mirroring `Derivation` and
+  `IgnoredField`, replacing the plan's `dict[str, Any]`. No `used_unit` on the record:
+  the supply scale of an imputed field is nothing, and `used_unit` is the field's declared
+  `units` metadata, which the base reads.
+- Why: the plan's shape cannot carry the prose the same task requires — SCORE2-HF's
+  cohort-median provenance and its diabetes clinical-guidance sentence are
+  calculator-authored facts, and the base has no channel for them. The alternatives were
+  rejected: widening `defaulted_prose` renames it into a lie and needs two dicts to agree;
+  a tuple is untyped, which ADR-0002 already rejected; base-generated prose drops the
+  clinical guidance, the disclosure regression this task exists to prevent.
+- Cost if wrong: a fifth small record type in `base.py`; Task 10's `test_16` must validate
+  its keys like the other two.
+
+**Ruling 12 — the "descriptions byte-identical" constraint yields to truthfulness.** (Task 7)
+
+- Decided: `score2_hf.py:398,412` and the `Score2HfInput` docstring were rewritten where
+  they said a missing value is "reported as an `imputed_input` assumption". The disclosure
+  clause only; all clinical content kept word-for-word; the §12 prose/metadata checks
+  re-run and the schema diff reported.
+- Why: after Task 7 retired the kind, that sentence is a false statement published in the
+  MCP input schema where agents act on it. The constraint exists to stop collateral edits
+  of clinical prose, not to freeze a known-false contract statement for two more tasks.
+- Cost if wrong: two description strings changed outside their planned task. Task 11 must
+  not re-touch them.
+- Amendment to Task 12 Step 1 (from this ruling): the retired-name grep becomes a
+  tokenize-based live-code check in the style of
+  `test_no_live_code_in_the_package_names_the_deleted_result_surface`, plus a separate
+  assertion that no emitted record uses a retired name. A plain `grep -rn` over
+  `cardioriskmcp/` is not the right instrument: docstrings legitimately discuss what was
+  retired.
+
+**Ruling 13 — `Computation.considered_absent` is `dict[str, str]`.** (Task 9)
+
+- Decided: field → derivation prose, not the plan's `list[str]`. Mirrors
+  `defaulted_prose`, with both `ResultContractError` checks (key not an input field; key
+  the caller supplied). Carried to Task 10's key-validation invariant.
+- Why: the same argument as Ruling 11 — names alone force base-authored boilerplate, and
+  boilerplate in a clinician-facing audit column is the disclosure emptied out.
+- Cost if wrong: not recorded when the ruling was made; the key checks are what make the shape safe.
+
+**Ruling 14 — `pah_risk_4strata` has no partial-input design.** (Task 9)
+
+- Decided: it stays on the empty `considered_absent` default, pinned by a negative test.
+  The plan's "populate it in both PAH calculators" is superseded.
+- Why: two required fields plus an exactly-one biomarker pair, so the only absent field on
+  every valid call is the unused twin, which spec decision H forbids echoing.
+- Cost if wrong: not recorded when the ruling was made.
+
+**Ruling 15 — absent-field candidacy is bounded near the 10 Table 16 variables.** (Task 9)
+
+- Decided: candidacy ranges over the model's real variable set, not its 26 input fields.
+  An ungraded row contributes its representation — the `*_grade` field where that is the
+  only supply path, otherwise the row's primary measurement; a graded composite row
+  contributes its absent sub-criteria; overrides and satisfied-alternative twins are never
+  candidates.
+- Why: spec §6.2 states exactly this bound. The implementer's first rule would emit
+  ~18–20 rows on a 3-variable call: the noise §6.2 forbids and §7 counts against the budget.
+- Cost if wrong: not recorded when the ruling was made; the bound is the token budget.
