@@ -6,7 +6,7 @@
 <p align="center">
   <a href="https://www.python.org/downloads/" alt="Python 3.12+"><img src="https://img.shields.io/badge/python-3.12%2B-blue"></a>
   <a href="LICENSE" alt="MIT License"><img src="https://img.shields.io/badge/license-MIT-green"></a>
-  <a href="#"><img src="https://img.shields.io/badge/tests-5616-passing"></a>
+  <a href="#"><img src="https://img.shields.io/badge/tests-6714-passing"></a>
 </p>
 
 <p align="center">
@@ -74,7 +74,7 @@ python -m cardioriskmcp.server
 pytest tests/ -q
 ```
 
-The suite is 5616 tests at 0.2.0; the count is whatever `pytest` prints, so trust the run over this sentence.
+The suite is 6714 tests at 0.2.0; the count is whatever `pytest` prints, so trust the run over this sentence.
 
 ---
 
@@ -141,9 +141,11 @@ AI: 4.0 points — high risk.
     CHA2DS2-VASc stroke risk points: 4.0 points — high.
     The scale is low / moderate / high, with the moderate rung starting at 2 and high at 3.
     Higher is worse; the score is not time-indexed.
+    Built on 7 supplied variables: age 67 years, female, hypertension and diabetes
+    present, no heart failure, no stroke, TIA or thromboembolism, no vascular disease.
 ```
 
-That is what the envelope actually says — the agent is reading `band`, `band_scale` and `band_thresholds` from `scores[]`, not guessing. Note what is **not** in the payload: this calculator returns `actions: null`, so the anticoagulation recommendation is not asserted here. The `CHA2DS2-VASc ≥2 in men / ≥3 in women` threshold lives in `docs/calculators.md`, because the guideline's action thresholds differ by sex and the envelope cannot yet express actions keyed to an input bucket — see ADR-0004 and plan Task 31. An agent that repeats "anticoagulation recommended" for this result is going beyond what the tool told it.
+That is what the envelope actually says — the agent is reading `band`, `band_scale` and `band_thresholds` from `scores[]`, not guessing, and the last two lines of the reply quote `variables[]`, the resolved-variable ledger: one entry per input the score was built on, with the value as supplied, the unit the model read it in, the value the model used, and prose saying what happened in between. All seven rows here are `supplied`, so nothing was defaulted, imputed or discarded, and the only thing the calculator decided on the caller's behalf is the sex-keyed band ladder named in `assumptions`. Note what is **not** in the payload. This calculator returns `actions: null`, so the anticoagulation recommendation is not asserted here. The `CHA2DS2-VASc ≥2 in men / ≥3 in women` threshold lives in `docs/calculators.md`, because the guideline's action thresholds differ by sex and the envelope cannot yet express actions keyed to an input bucket — see ADR-0004 and plan Task 31. An agent that repeats "anticoagulation recommended" for this result is going beyond what the tool told it. And the ledger names what the score was built on, not what the note said: it records the values the tool received and the scale it read them in, so a "hs-CRP 3.0 mg/L" extracted into an mg/dL field shows up as `3.0 mg/dL — supplied` and is catchable — visible, not corrected (ADR-0006).
 
 ### API
 
@@ -201,7 +203,79 @@ That is what the envelope actually says — the agent is reading `band`, `band_s
         3.0
       ],
       "actions": null,
-      "interpretation": "CHA2DS2-VASc stroke risk points: 4.0 points — high."
+      "interpretation": "CHA2DS2-VASc stroke risk points: 4.0 points \u2014 high."
+    }
+  ],
+  "variables": [
+    {
+      "field": "age",
+      "label": "Patient age",
+      "state": "supplied",
+      "value": 67,
+      "unit": "years",
+      "used_value": 67,
+      "used_unit": "years",
+      "derivation": null
+    },
+    {
+      "field": "sex",
+      "label": "Sex",
+      "state": "supplied",
+      "value": "female",
+      "unit": null,
+      "used_value": "female",
+      "used_unit": null,
+      "derivation": null
+    },
+    {
+      "field": "congestive_heart_failure",
+      "label": "Congestive heart failure",
+      "state": "supplied",
+      "value": false,
+      "unit": null,
+      "used_value": false,
+      "used_unit": null,
+      "derivation": null
+    },
+    {
+      "field": "hypertension",
+      "label": "Hypertension",
+      "state": "supplied",
+      "value": true,
+      "unit": null,
+      "used_value": true,
+      "used_unit": null,
+      "derivation": null
+    },
+    {
+      "field": "diabetes",
+      "label": "Diabetes mellitus",
+      "state": "supplied",
+      "value": true,
+      "unit": null,
+      "used_value": true,
+      "used_unit": null,
+      "derivation": null
+    },
+    {
+      "field": "stroke_tia_thromboembolism",
+      "label": "Stroke, TIA, or thromboembolism",
+      "state": "supplied",
+      "value": false,
+      "unit": null,
+      "used_value": false,
+      "used_unit": null,
+      "derivation": null
+    },
+    {
+      "field": "vascular_disease",
+      "label": "Vascular disease",
+      "state": "supplied",
+      "value": false,
+      "unit": null,
+      "used_value": false,
+      "used_unit": null,
+      "derivation": null
     }
   ],
   "audit": null,
@@ -217,7 +291,7 @@ That is what the envelope actually says — the agent is reading `band`, `band_s
 }
 ```
 
-Calculators that accept an incomplete variable set return the grading detail as well. Example — `pah_risk_3strata` (2022 ESC/ERS three-strata PAH model):
+Calculators that accept an incomplete variable set return the grading detail as well, and the ledger's `not_supplied` rows name the variables this call did not grade. Example — `pah_risk_3strata` (2022 ESC/ERS three-strata PAH model):
 
 ```json
 {
@@ -266,7 +340,7 @@ Calculators that accept an incomplete variable set return the grading detail as 
         2.5
       ],
       "actions": [],
-      "interpretation": "Mean grade of the graded Table 16 variables: 2.0 points — intermediate."
+      "interpretation": "Mean grade of the graded Table 16 variables: 2.0 points \u2014 intermediate."
     },
     {
       "key": "estimated_1y_mortality_pct",
@@ -280,7 +354,159 @@ Calculators that accept an incomplete variable set return the grading detail as 
       "band_scale": null,
       "band_thresholds": null,
       "actions": null,
-      "interpretation": "Estimated 1-year mortality: not available — the 2022 ESC/ERS three-strata table publishes an observed 1-year mortality range per stratum, not a point estimate."
+      "interpretation": "Estimated 1-year mortality: not available \u2014 the 2022 ESC/ERS three-strata table publishes an observed 1-year mortality range per stratum, not a point estimate."
+    }
+  ],
+  "variables": [
+    {
+      "field": "who_functional_class",
+      "label": "WHO functional class",
+      "state": "supplied",
+      "value": 3,
+      "unit": null,
+      "used_value": 3,
+      "used_unit": null,
+      "derivation": null
+    },
+    {
+      "field": "six_minute_walk_distance_m",
+      "label": "6-minute walk distance",
+      "state": "supplied",
+      "value": 380,
+      "unit": "metres",
+      "used_value": 380,
+      "used_unit": "metres",
+      "derivation": null
+    },
+    {
+      "field": "bnp_ng_l",
+      "label": "BNP",
+      "state": "supplied",
+      "value": 600,
+      "unit": "ng/L",
+      "used_value": 600.0,
+      "used_unit": "ng/L",
+      "derivation": null
+    },
+    {
+      "field": "cmri_rvef_pct",
+      "label": "cMRI right ventricular ejection fraction",
+      "state": "supplied",
+      "value": 45,
+      "unit": "percent",
+      "used_value": 45.0,
+      "used_unit": "percent",
+      "derivation": null
+    },
+    {
+      "field": "rap_mmhg",
+      "label": "Right atrial pressure",
+      "state": "supplied",
+      "value": 10,
+      "unit": "mmHg",
+      "used_value": 10.0,
+      "used_unit": "mmHg",
+      "derivation": null
+    },
+    {
+      "field": "cardiac_index_l_min_m2",
+      "label": "Cardiac index",
+      "state": "supplied",
+      "value": 2.2,
+      "unit": "L/min/m2",
+      "used_value": 2.2,
+      "used_unit": "L/min/m2",
+      "derivation": null
+    },
+    {
+      "field": "signs_of_right_hf_grade",
+      "label": "Clinical signs of right heart failure",
+      "state": "not_supplied",
+      "value": null,
+      "unit": null,
+      "used_value": null,
+      "used_unit": null,
+      "derivation": "not supplied; the model averaged the 5 Table 16 variables this call graded (who_functional_class, six_minute_walk_distance, biomarkers, cmri, haemodynamics), so signs_of_right_hf contributed nothing"
+    },
+    {
+      "field": "progression_of_symptoms_grade",
+      "label": "Progression of symptoms",
+      "state": "not_supplied",
+      "value": null,
+      "unit": null,
+      "used_value": null,
+      "used_unit": null,
+      "derivation": "not supplied; the model averaged the 5 Table 16 variables this call graded (who_functional_class, six_minute_walk_distance, biomarkers, cmri, haemodynamics), so progression_of_symptoms contributed nothing"
+    },
+    {
+      "field": "syncope_grade",
+      "label": "Syncope",
+      "state": "not_supplied",
+      "value": null,
+      "unit": null,
+      "used_value": null,
+      "used_unit": null,
+      "derivation": "not supplied; the model averaged the 5 Table 16 variables this call graded (who_functional_class, six_minute_walk_distance, biomarkers, cmri, haemodynamics), so syncope contributed nothing"
+    },
+    {
+      "field": "peak_vo2_ml_kg_min",
+      "label": "CPET peak VO2",
+      "state": "not_supplied",
+      "value": null,
+      "unit": "mL/min/kg",
+      "used_value": null,
+      "used_unit": null,
+      "derivation": "not supplied; the model averaged the 5 Table 16 variables this call graded (who_functional_class, six_minute_walk_distance, biomarkers, cmri, haemodynamics), so cpet contributed nothing"
+    },
+    {
+      "field": "echo_ra_area_cm2",
+      "label": "Right atrial area",
+      "state": "not_supplied",
+      "value": null,
+      "unit": "cm2",
+      "used_value": null,
+      "used_unit": null,
+      "derivation": "not supplied; the model averaged the 5 Table 16 variables this call graded (who_functional_class, six_minute_walk_distance, biomarkers, cmri, haemodynamics), so echocardiography contributed nothing"
+    },
+    {
+      "field": "cmri_svi_ml_m2",
+      "label": "cMRI stroke volume index",
+      "state": "not_supplied",
+      "value": null,
+      "unit": "mL/m2",
+      "used_value": null,
+      "used_unit": null,
+      "derivation": "not supplied; the cmri row was graded from cmri_rvef_pct alone, so this sub-criterion did not enter the row's mean"
+    },
+    {
+      "field": "cmri_rvesvi_ml_m2",
+      "label": "cMRI right ventricular end-systolic volume index",
+      "state": "not_supplied",
+      "value": null,
+      "unit": "mL/m2",
+      "used_value": null,
+      "used_unit": null,
+      "derivation": "not supplied; the cmri row was graded from cmri_rvef_pct alone, so this sub-criterion did not enter the row's mean"
+    },
+    {
+      "field": "cath_svi_ml_m2",
+      "label": "Catheter stroke volume index",
+      "state": "not_supplied",
+      "value": null,
+      "unit": "mL/m2",
+      "used_value": null,
+      "used_unit": null,
+      "derivation": "not supplied; the haemodynamics row was graded from rap_mmhg, cardiac_index_l_min_m2 alone, so this sub-criterion did not enter the row's mean"
+    },
+    {
+      "field": "svo2_pct",
+      "label": "Mixed venous oxygen saturation",
+      "state": "not_supplied",
+      "value": null,
+      "unit": "percent",
+      "used_value": null,
+      "used_unit": null,
+      "derivation": "not supplied; the haemodynamics row was graded from rap_mmhg, cardiac_index_l_min_m2 alone, so this sub-criterion did not enter the row's mean"
     }
   ],
   "audit": {
@@ -301,7 +527,7 @@ Calculators that accept an incomplete variable set return the grading detail as 
 }
 ```
 
-Two things that example shows and the old three-field response could not. `estimated_1y_mortality_pct` is `null` with its reason in `interpretation`, because the guideline publishes an observed 1-year mortality **range** per stratum — `"5-20"`, in `audit` — rather than a point estimate, and inventing one would put a number in the payload the source does not print. And `actions: []` is not `null`: this measure has a published action ladder and a mean grade of 2.0 has crossed none of it.
+Two things that example shows and the old three-field response could not. `estimated_1y_mortality_pct` is `null` with its reason in `interpretation`, because the guideline publishes an observed 1-year mortality **range** per stratum — `"5-20"`, in `audit` — rather than a point estimate, and inventing one would put a number in the payload the source does not print. And `actions: []` is not `null`: this measure has a published action ladder and a mean grade of 2.0 has crossed none of it. The ledger adds a third: the six `supplied` rows are what the mean was taken over, and each `not_supplied` row names a Table 16 variable this call did not grade and says so — the per-item audit ADR-0002 asked for, generated by the base for every calculator.
 
 ---
 
