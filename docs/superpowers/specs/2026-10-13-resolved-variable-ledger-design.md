@@ -266,7 +266,7 @@ The completeness property is not a test — it is structural. Because the base b
 
 The contract suite (`tests/test_contract_envelope.py`, parametrised over registry-discovered ids) gains:
 
-1. Every field in `model_fields_set` appears in `variables[]`, and every field with a non-null raw value is either `state != "ignored"` or named by a `predictor_ignored` warning.
+1. Every field in `model_fields_set` **with a non-null raw value** appears in `variables[]`, and every field whose raw value is non-null is either `state != "ignored"` or named by a `predictor_ignored` warning. An explicit `null` is not supplied (decision F), so it is absent from the ledger unless the calculator declares the field a candidate (§6.2).
 2. Every `variables[].field` is a field of the input model; every `Computation.derivations` and `Computation.ignored_fields` key likewise.
 3. `variables[].unit` and `used_unit` are null or members of `INPUT_UNITS`.
 4. `state` in `{not_supplied, imputed, defaulted}` ⇒ raw `value` null. `state == "supplied"` ⇒ raw `value` non-null. `state == "ignored"` ⇒ raw `value` non-null and `used_value` null.
