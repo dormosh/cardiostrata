@@ -960,6 +960,53 @@ class TestAbsentVariableCandidacy:
         ):
             assert field not in fields
 
+    def test_an_override_plus_a_measurement_ledges_no_absent_sub_criteria(
+        self, calculator
+    ):
+        """The override case with a measurement present, which is reachable because
+        the composite rows accept a `*_grade` alongside their measurements.
+
+        The supplied measurement is graded for the disagreement check and then
+        discarded, so the ledger marks it `ignored` and says it was not read. An
+        absent sibling must not then be described as missing from a mean over that
+        field: the row was overridden, so it took no mean (design §6.2 rule 3).
+        """
+        result = calculator.calculate({
+            "who_functional_class": 3,
+            "six_minute_walk_distance_m": 300,
+            "echocardiography_grade": "high",
+            "echo_ra_area_cm2": 22.0,
+        })
+
+        assert ledger_entry(result, "echo_ra_area_cm2").state == "ignored"
+        assert "echo_ra_area_cm2" not in self.absent_fields(result)
+        for field in ("echo_tapse_over_spap_mm_mmhg", "echo_pericardial_effusion"):
+            assert field not in self.absent_fields(result)
+
+    def test_both_peak_vo2_forms_supplied_names_only_the_read_form_as_a_denominator(
+        self, calculator
+    ):
+        """Spec §4.3's worked example: both peak VO2 forms supplied.
+
+        `peak_vo2_pct_predicted` is ledged `ignored`, so the absent `ve_vco2_slope`
+        cannot be explained as a mean over it — the prose naming a field the same
+        ledger discards is the contradiction the ledger exists to prevent.
+        """
+        result = calculator.calculate({
+            "who_functional_class": 3,
+            "six_minute_walk_distance_m": 300,
+            "peak_vo2_ml_kg_min": 12.0,
+            "peak_vo2_pct_predicted": 60.0,
+        })
+
+        assert ledger_entry(result, "peak_vo2_pct_predicted").state == "ignored"
+        entry = ledger_entry(result, "ve_vco2_slope")
+        assert entry.state == "not_supplied"
+        assert entry.derivation == (
+            "not supplied; the cpet row was graded from peak_vo2_ml_kg_min alone, "
+            "so this sub-criterion did not enter the row's mean"
+        )
+
     def test_a_call_grading_every_variable_has_no_absent_rows(self, calculator):
         """The candidacy declaration is per call: with all 10 variables graded, the
         ledger carries no `not_supplied` row at all.

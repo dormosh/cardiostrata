@@ -948,8 +948,14 @@ _CRITERION_TWIN: dict[str, str] = {
 def _considered_absent(
     validated_input: PahRisk3StrataInput,
     graded: dict[str, int],
+    ignored: set[str],
 ) -> dict[str, str]:
     """The absent fields this call would have read, each with the prose saying what it did without it.
+
+    `ignored` is the call's `Computation.ignored_fields` names. A row's mean is
+    taken over the sub-criteria it *read*, so a field the ledger already marks
+    `ignored` is excluded from that set: naming it in a `not_supplied` derivation
+    would describe the score as resting on a value the same response discards.
 
     Candidacy is per call, which is why it is computed here from the resolved
     grades and not declared on the input model (design §6.2):
@@ -988,7 +994,11 @@ def _considered_absent(
                 )
             continue
 
-        read = [f for f in _ROW_SUB_CRITERIA.get(row, ()) if f in supplied]
+        read = [
+            f
+            for f in _ROW_SUB_CRITERIA.get(row, ())
+            if f in supplied and f not in ignored
+        ]
         if not read:
             continue
         for field in _ROW_SUB_CRITERIA.get(row, ()):
@@ -1276,7 +1286,9 @@ class PahRisk3StrataCalculator(BaseCalculator[PahRisk3StrataInput]):
             ),
             warnings=warnings,
             ignored_fields=ignored_fields,
-            considered_absent=_considered_absent(validated_input, grades),
+            considered_absent=_considered_absent(
+                validated_input, grades, {f.field for f in ignored_fields}
+            ),
         )
 
     @staticmethod
