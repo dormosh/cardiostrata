@@ -206,7 +206,7 @@ class LqtsDiagnosticScoreInput(CalculatorInput):
 
     qtc_ge_480_in_fourth_minute_of_recovery: bool = Field(
         ...,
-        title="QTc in the fourth minute of recovery",
+        title="QTc at least 480 ms in the fourth minute of recovery",
         description=(
             "QTc >=480 ms during the 4th minute of recovery from an exercise "
             "stress test. Additive to the resting QTc row - it is a different "

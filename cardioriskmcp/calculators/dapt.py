@@ -74,7 +74,7 @@ class DaptInput(CalculatorInput):
         ..., title="Paclitaxel-eluting stent", description="Paclitaxel-eluting stent used"
     )
     stent_diameter_lt_3mm: bool = Field(
-        ..., title="Stent diameter", description="Stent diameter less than 3 mm"
+        ..., title="Stent diameter less than 3 mm", description="Stent diameter less than 3 mm"
     )
     chf_lvef_lt_30: bool = Field(
         ..., title="Congestive heart failure with reduced ejection fraction", description="Congestive heart failure with LVEF < 30%"

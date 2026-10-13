@@ -746,6 +746,26 @@ class TestCompositeGradeOverrideDisclosure:
         assert "rap_mmhg" in records[0].message
         assert ledger_entry(result, "rap_mmhg").state == "ignored"
 
+    def test_haemodynamics_override_silences_the_cardiac_index_gap_note(self, calculator):
+        """A gap note on a discarded measurement contradicts the ledger row.
+
+        `haemodynamics` is `strict=False`, so a supplied `haemodynamics_grade` wins
+        the row and `cardiac_index_l_min_m2` is ledged `ignored` with a null
+        `used_value`. The 2.4-2.5 gap note claims the value was "treated as
+        intermediate", a clinical fact the same response denies, so the note must
+        go silent whenever the row is overridden.
+        """
+        result = calculator.calculate({
+            "who_functional_class": 3,
+            "six_minute_walk_distance_m": 300,
+            "haemodynamics_grade": "high",
+            "cardiac_index_l_min_m2": 2.45,
+        })
+        entry = ledger_entry(result, "cardiac_index_l_min_m2")
+        assert entry.state == "ignored"
+        assert entry.used_value is None
+        assert not [w for w in result.warnings if w.code == "guideline_gap"]
+
     def test_override_without_measurements_discloses_nothing(self, calculator):
         """A grade-only call has no discarded input to name.
 

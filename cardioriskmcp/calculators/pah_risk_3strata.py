@@ -1239,7 +1239,15 @@ class PahRisk3StrataCalculator(BaseCalculator[PahRisk3StrataInput]):
         total = sum(grades.values())
         n = len(grades)
 
-        if validated_input.cardiac_index_l_min_m2 is not None:
+        # The gap note grades the cardiac index itself, so it speaks only when the
+        # haemodynamics row was graded from that number. With `haemodynamics_grade`
+        # supplied the row is overridden and the index is ledged `ignored` with a
+        # null `used_value`; a note calling it "treated as intermediate" would
+        # assert a clinical fact the same response contradicts (design §5).
+        if (
+            validated_input.cardiac_index_l_min_m2 is not None
+            and validated_input.haemodynamics_grade is None
+        ):
             ci = validated_input.cardiac_index_l_min_m2
             if 2.4 < ci < 2.5:
                 warnings.append(

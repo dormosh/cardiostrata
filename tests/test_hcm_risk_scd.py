@@ -404,6 +404,7 @@ class TestWallThicknessCapDisclosure:
         assert "45 mm" in entry.derivation
         assert "35 mm" in entry.derivation
         assert "published HCM Risk-SCD model" in entry.derivation
+        assert "does not raise the reported risk" in entry.derivation
 
     def test_no_model_capped_value_assumption_is_emitted(self, calculator):
         result = calculator.calculate(CAPPED_PATIENT)

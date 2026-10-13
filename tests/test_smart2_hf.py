@@ -934,9 +934,28 @@ class TestClampingAndWarnings:
         assert entry.used_value == CRP_DEFAULT_MG_L
         assert (entry.unit, entry.used_unit) == ("mg/L", "mg/L")
         assert entry.derivation == (
-            "not supplied; defaulted to 2.0 mg/L, the model's own centring value, "
-            "so the CRP term contributes zero to the linear predictor"
+            "not supplied; defaulted to 2.0 mg/L, the model's own centring value "
+            "(derivation-cohort median 1.8-2.1 mg/L), so the CRP term contributes "
+            "zero to the linear predictor"
         )
+
+    def test_the_defaulted_years_assumption_and_the_ledger_row_agree(self, calc):
+        """Spec §3: the selector is disclosed twice, so the two must say one value.
+
+        `years` is a result-level decision, so it keeps its `defaulted_selector`
+        Assumption, and it is also an input the model defaulted, so the base gives
+        it a `defaulted` ledger row. The split is deliberate; the two statements
+        are free to disagree in format and must not disagree in value.
+        """
+        result = calc.calculate(_params(age=60))
+        [assumption] = [
+            a for a in result.assumptions if a.kind == "defaulted_selector"
+        ]
+        entry = ledger_entry(result, "years")
+
+        assert assumption.field == "years"
+        assert entry.state == "defaulted"
+        assert assumption.value == entry.used_value
 
     def test_no_imputed_input_assumption_or_warning_is_emitted(self, calc):
         """Spec §3: the kind and the code are retired, and the ledger says it once.

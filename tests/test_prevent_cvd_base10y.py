@@ -801,6 +801,23 @@ class TestDisclosure:
         assert defaulted[0].field == "outcome"
         assert defaulted[0].value == "total_cvd"
 
+    def test_the_defaulted_outcome_assumption_and_the_ledger_row_agree(self, calculator):
+        """Spec §3: the selector is disclosed twice, so the two must say one value.
+
+        `outcome` keeps its result-level `defaulted_selector` Assumption and also
+        gets a base-generated `defaulted` ledger row as an input the model
+        defaulted. The split is deliberate; the value must not drift between them.
+        """
+        result = calculator.calculate(_BASE_INPUT)
+        [assumption] = [
+            a for a in result.assumptions if a.kind == "defaulted_selector"
+        ]
+        entry = ledger_entry(result, "outcome")
+
+        assert assumption.field == "outcome"
+        assert entry.state == "defaulted"
+        assert assumption.value == entry.used_value
+
     @pytest.mark.parametrize("outcome", ALLOWED_OUTCOMES)
     def test_a_supplied_outcome_is_not_recorded_as_a_default(self, calculator, outcome):
         result = calculator.calculate({**_BASE_INPUT, "outcome": outcome})

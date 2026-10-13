@@ -916,8 +916,8 @@ class Smart2HfCalculator(BaseCalculator[Smart2HfInput]):
         return {
             "hscrp": (
                 f"not supplied; defaulted to {CRP_DEFAULT_MG_L} mg/L, the model's own "
-                "centring value, so the CRP term contributes zero to the linear "
-                "predictor"
+                "centring value (derivation-cohort median 1.8-2.1 mg/L), so the CRP "
+                "term contributes zero to the linear predictor"
             )
         }
 

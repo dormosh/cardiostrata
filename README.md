@@ -6,7 +6,7 @@
 <p align="center">
   <a href="https://www.python.org/downloads/" alt="Python 3.12+"><img src="https://img.shields.io/badge/python-3.12%2B-blue"></a>
   <a href="LICENSE" alt="MIT License"><img src="https://img.shields.io/badge/license-MIT-green"></a>
-  <a href="#"><img src="https://img.shields.io/badge/tests-6715-passing"></a>
+  <a href="#"><img src="https://img.shields.io/badge/tests-6718-passing"></a>
 </p>
 
 <p align="center">
@@ -74,7 +74,7 @@ python -m cardioriskmcp.server
 pytest tests/ -q
 ```
 
-The suite is 6715 tests at 0.2.0; the count is whatever `pytest` prints, so trust the run over this sentence.
+The suite is 6718 tests at 0.2.0; the count is whatever `pytest` prints, so trust the run over this sentence.
 
 ---
 
