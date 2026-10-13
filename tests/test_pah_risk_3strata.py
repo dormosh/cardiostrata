@@ -618,6 +618,168 @@ class TestCpetPeakVo2SingleCriterion:
         assert records[0].message.endswith(entry.derivation)
 
 
+class TestCompositeGradeOverrideDisclosure:
+    """Design §5: a composite row's `*_grade` override discards its measurements.
+
+    `_VariableGrades.effective` lets a supplied row grade win, so on an
+    overridden row the measurements are graded for the disagreement check and
+    then change nothing. Each supplied measurement must ledger as `ignored`
+    and be named by exactly one `predictor_ignored` warning; the row's fields
+    share one reason, so design §6.6's grouping names them in one sentence.
+    """
+
+    @pytest.fixture
+    def calculator(self):
+        return PahRisk3StrataCalculator()
+
+    def test_echo_row_override_discloses_its_measurements(self, calculator):
+        """The echocardiography override ledges its three discarded measurements.
+
+        Same input as `test_clinician_grade_overrides_composite_derivation`: the
+        override wins (3 points), and the three supplied echo measurements are
+        disclosed as ignored under one shared reason.
+        """
+        result = calculator.calculate({
+            "who_functional_class": 3,
+            "six_minute_walk_distance_m": 300,
+            "echo_ra_area_cm2": 30,
+            "echo_tapse_over_spap_mm_mmhg": 0.30,
+            "echo_pericardial_effusion": "none",
+            "echocardiography_grade": "high",
+        })
+        assert result.audit.variable_grades["echocardiography"] == 3
+
+        records = assert_warning(result, "predictor_ignored")
+        assert len(records) == 1
+        for field in (
+            "echo_ra_area_cm2",
+            "echo_tapse_over_spap_mm_mmhg",
+            "echo_pericardial_effusion",
+        ):
+            assert field in records[0].message
+            entry = ledger_entry(result, field)
+            assert entry.state == "ignored"
+            assert (entry.used_value, entry.used_unit) == (None, None)
+            assert entry.derivation is not None
+            assert records[0].message.endswith(entry.derivation)
+        assert ledger_entry(result, "echo_ra_area_cm2").value == 30
+
+    def test_cpet_row_override_names_peak_vo2_pct_predicted_once(self, calculator):
+        """A whole-row CPET override silences the peak-VO2 precedence note.
+
+        With `cpet_grade` supplied, `peak_vo2_pct_predicted` is discarded by the
+        row override, so the precedence note (which names the same field) must
+        go silent: the base emits one warning, and the field is named exactly
+        once.
+        """
+        result = calculator.calculate({
+            "who_functional_class": 3,
+            "six_minute_walk_distance_m": 300,
+            "peak_vo2_ml_kg_min": 16,
+            "peak_vo2_pct_predicted": 30,
+            "ve_vco2_slope": 30,
+            "cpet_grade": "high",
+        })
+        assert result.audit.variable_grades["cpet"] == 3
+
+        records = assert_warning(result, "predictor_ignored")
+        assert len(records) == 1
+        assert records[0].message.count("peak_vo2_pct_predicted") == 1
+        assert "peak VO2 is a single Table 16 criterion" not in records[0].message
+        for field in (
+            "peak_vo2_ml_kg_min",
+            "peak_vo2_pct_predicted",
+            "ve_vco2_slope",
+        ):
+            assert field in records[0].message
+            assert ledger_entry(result, field).state == "ignored"
+
+    def test_haemodynamics_and_cmri_overrides_share_one_warning_per_row(
+        self, calculator
+    ):
+        """Two overridden rows produce two warnings, one per distinct reason."""
+        result = calculator.calculate({
+            "who_functional_class": 3,
+            "six_minute_walk_distance_m": 300,
+            "rap_mmhg": 10,
+            "cardiac_index_l_min_m2": 2.2,
+            "cath_svi_ml_m2": 34,
+            "svo2_pct": 63,
+            "haemodynamics_grade": "high",
+            "cmri_rvef_pct": 45,
+            "cmri_svi_ml_m2": 33,
+            "cmri_rvesvi_ml_m2": 48,
+            "cmri_grade": "high",
+        })
+        records = assert_warning(result, "predictor_ignored")
+        assert len(records) == 2
+        haemo = [w for w in records if "rap_mmhg" in w.message]
+        assert len(haemo) == 1
+        for field in (
+            "rap_mmhg",
+            "cardiac_index_l_min_m2",
+            "cath_svi_ml_m2",
+            "svo2_pct",
+            "cmri_rvef_pct",
+            "cmri_svi_ml_m2",
+            "cmri_rvesvi_ml_m2",
+        ):
+            assert ledger_entry(result, field).state == "ignored"
+
+    def test_concordant_override_still_discloses_its_measurements(self, calculator):
+        """An override that agrees with the derived grade still discards them.
+
+        `rap_mmhg`=16 derives `high`; the stated `high` agrees, so no
+        `clinician_override` warning fires — but the measurement decided
+        nothing on this branch, so it is an ignored input all the same.
+        """
+        result = calculator.calculate({
+            "who_functional_class": 3,
+            "six_minute_walk_distance_m": 300,
+            "rap_mmhg": 16,
+            "haemodynamics_grade": "high",
+        })
+        assert result.audit.variable_grades["haemodynamics"] == 3
+        assert not [w for w in result.warnings if w.code == "clinician_override"]
+        records = assert_warning(result, "predictor_ignored")
+        assert len(records) == 1
+        assert "rap_mmhg" in records[0].message
+        assert ledger_entry(result, "rap_mmhg").state == "ignored"
+
+    def test_override_without_measurements_discloses_nothing(self, calculator):
+        """A grade-only call has no discarded input to name.
+
+        The base drops the name of a field that was never supplied, and the
+        calculator names only supplied measurements; either way this call must
+        carry no `predictor_ignored` warning.
+        """
+        result = calculator.calculate({
+            "who_functional_class_grade": "low",
+            "cpet_grade": "low",
+            "biomarkers_grade": "low",
+            "six_minute_walk_distance_m": 500,
+        })
+        assert not [w for w in result.warnings if w.code == "predictor_ignored"]
+
+    def test_strict_rows_are_not_disclosed_on_agreement(self, calculator):
+        """WHO-FC and biomarker measurements are read, not discarded, on agreement.
+
+        Those rows are `strict=True`: a contradicting grade raises, so on every
+        successful call the measurement's derived grade IS the grade used. The
+        measurements are not a discard and must not be named.
+        """
+        result = calculator.calculate({
+            "who_functional_class": 3,
+            "who_functional_class_grade": "intermediate",
+            "six_minute_walk_distance_m": 300,
+            "bnp_ng_l": 600,
+            "biomarkers_grade": "intermediate",
+        })
+        assert result.audit.variable_grades["who_functional_class"] == 2
+        assert result.audit.variable_grades["biomarkers"] == 2
+        assert not [w for w in result.warnings if w.code == "predictor_ignored"]
+
+
 # ── Aggregation and band tests ───────────────────────────────────────────────
 
 class TestAggregationAndBands:

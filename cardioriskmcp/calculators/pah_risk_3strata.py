@@ -699,12 +699,16 @@ class PahRisk3StrataInput(CalculatorInput):
         if self.peak_vo2_ml_kg_min is not None:
             absolute = _grade_peak_vo2(self.peak_vo2_ml_kg_min)
             subs["peak_vo2"] = absolute
-            if self.peak_vo2_pct_predicted is not None:
+            if self.peak_vo2_pct_predicted is not None and self.cpet_grade is None:
                 percent = _grade_peak_vo2_pct(self.peak_vo2_pct_predicted)
                 # The note is an `IgnoredField` reason, so it fires whenever the
                 # percent-predicted value is superseded — not only when the two
                 # grades disagree. A discarded input is disclosed (design §5), and
                 # the note states both grades, which is the useful fact either way.
+                # When `cpet_grade` overrides the whole row, `_COMPOSITE_OVERRIDES`
+                # names `peak_vo2_pct_predicted` as one of the row's discarded
+                # measurements, and a field is named by exactly one entry per call
+                # (the base emits one warning per entry), so the note stays silent.
                 note = (
                     "peak_vo2_pct_predicted was ignored: peak VO2 is a single Table 16 "
                     f"criterion and peak_vo2_ml_kg_min takes precedence "
@@ -830,6 +834,60 @@ class PahRisk3StrataInput(CalculatorInput):
                 "six_minute_walk_distance, cpet, biomarkers, echocardiography, cmri, haemodynamics"
             )
         return self
+
+
+# ── Composite-row disclosures ───────────────────────────────────────────────
+
+# Design §5: a composite row's `*_grade` wins over its sub-criteria
+# (`_VariableGrades.effective`), so on an overridden row the supplied
+# measurements are graded for the disagreement check and the `clinician_override`
+# warning and then change nothing. Each row's supplied measurements are named in
+# `Computation.ignored_fields` under one shared reason, which is what makes the
+# ledger say `ignored` and the base emit one `predictor_ignored` warning naming
+# the whole row (design §6.6's grouping). The strict rows (WHO-FC, biomarkers)
+# are absent by design: a disagreement raises, so on every successful call their
+# measurement's derived grade IS the grade used.
+_COMPOSITE_OVERRIDES: tuple[tuple[str, str, tuple[str, ...], str], ...] = (
+    (
+        "cpet",
+        "cpet_grade",
+        ("peak_vo2_ml_kg_min", "peak_vo2_pct_predicted", "ve_vco2_slope"),
+        "a CPET grade override was supplied, so the CPET row was graded by "
+        "clinical judgment and the supplied CPET measurements were not read",
+    ),
+    (
+        "echocardiography",
+        "echocardiography_grade",
+        (
+            "echo_ra_area_cm2",
+            "echo_tapse_over_spap_mm_mmhg",
+            "echo_pericardial_effusion",
+        ),
+        "an echocardiography grade override was supplied, so the "
+        "echocardiography row was graded by clinical judgment and the supplied "
+        "echocardiography measurements were not read",
+    ),
+    (
+        "cmri",
+        "cmri_grade",
+        ("cmri_rvef_pct", "cmri_svi_ml_m2", "cmri_rvesvi_ml_m2"),
+        "a cMRI grade override was supplied, so the cMRI row was graded by "
+        "clinical judgment and the supplied cMRI measurements were not read",
+    ),
+    (
+        "haemodynamics",
+        "haemodynamics_grade",
+        (
+            "rap_mmhg",
+            "cardiac_index_l_min_m2",
+            "cath_svi_ml_m2",
+            "svo2_pct",
+        ),
+        "a haemodynamics grade override was supplied, so the haemodynamics row "
+        "was graded by clinical judgment and the supplied haemodynamics "
+        "measurements were not read",
+    ),
+)
 
 
 # ── Audit payload ────────────────────────────────────────────────────────────
@@ -1035,9 +1093,22 @@ class PahRisk3StrataCalculator(BaseCalculator[PahRisk3StrataInput]):
                 # `peak_vo2_pct_predicted`, a predictor the model cannot use
                 # because Table 16 writes peak VO2 once. Naming it here gives the
                 # base one source for the `ignored` ledger row and the
-                # `predictor_ignored` warning (design §5).
+                # `predictor_ignored` warning (design §5). It is silent whenever
+                # `cpet_grade` overrides the row, so the field is named exactly
+                # once per call (see `_COMPOSITE_OVERRIDES`).
                 ignored_fields.append(
                     IgnoredField(field="peak_vo2_pct_predicted", reason=entry.note)
+                )
+
+        for _row, override_field, measurement_fields, reason in _COMPOSITE_OVERRIDES:
+            if getattr(validated_input, override_field) is not None:
+                # The override won the row, so every supplied measurement of it
+                # was read for the disagreement check and discarded. Naming the
+                # whole family is safe: the base drops the names of fields that
+                # were never supplied (design §5).
+                ignored_fields.extend(
+                    IgnoredField(field=field, reason=reason)
+                    for field in measurement_fields
                 )
 
         total = sum(grades.values())

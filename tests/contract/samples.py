@@ -422,6 +422,19 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "six_minute_walk_distance_m": 100,
             "bnp_ng_l": 1200,
         },
+        # The composite-row override `test_echo_row_override_discloses_its_measurements`
+        # pins: the echocardiography grade wins over the row, so the three supplied
+        # echo measurements ledger as `ignored` and one `predictor_ignored` warning
+        # names them (design §5), covered by the invariants as well as by this
+        # calculator's own file.
+        {
+            "who_functional_class": 3,
+            "six_minute_walk_distance_m": 300,
+            "echo_ra_area_cm2": 30,
+            "echo_tapse_over_spap_mm_mmhg": 0.30,
+            "echo_pericardial_effusion": "none",
+            "echocardiography_grade": "high",
+        },
     ],
     "pah_risk_4strata": [
         # The first row of the reachable-means table every pre-migration test pins
