@@ -731,11 +731,11 @@ def test_21_the_retired_disclosure_names_are_absent(case: Case):
     travel.
     """
     assert not _RETIRED_DISCLOSURE_NAMES & _ASSUMPTION_KINDS, (
-        f"retired name(s) in AssumptionKind: "
+        "retired name(s) in AssumptionKind: "
         f"{sorted(_RETIRED_DISCLOSURE_NAMES & _ASSUMPTION_KINDS)}"
     )
     assert not _RETIRED_DISCLOSURE_NAMES & WARNING_CODES, (
-        f"retired name(s) in WARNING_CODES: "
+        "retired name(s) in WARNING_CODES: "
         f"{sorted(_RETIRED_DISCLOSURE_NAMES & WARNING_CODES)}"
     )
     for assumption in case.result.assumptions:

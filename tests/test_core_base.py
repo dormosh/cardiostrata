@@ -1560,7 +1560,9 @@ def test_an_ignored_name_with_no_raw_value_is_not_a_contract_error():
     `_ignored_reasons` drops a name with no raw value so a calculator can name a
     whole family of conditional predictors at once — `score2_hf` names both type 2
     diabetes details whenever either is supplied — and the dropped name keeps the row
-    its own state gives it. Raising here would break that pattern.
+    its own state gives it. `_check_overrides_ledged` therefore does not read
+    `ignored_fields`, and this is the pin that stops a future tightening from
+    breaking that pattern.
     """
 
     class FamilyCalculator(LedgerCalculator):
