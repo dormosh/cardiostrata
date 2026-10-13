@@ -56,12 +56,13 @@ def _variable(**overrides) -> dict:
 
 
 def make_result(**overrides) -> RiskResult:
-    """A minimal valid envelope: one measure, no audit, no disclosure."""
+    """A minimal valid envelope: one measure, one ledger entry, no audit, no disclosure."""
     fields = dict(
         calculator_id="score2",
         guideline=Guideline(episode="ehab484", bands="tbl_ehab484-T5"),
         headline="cvd_risk_10y",
         scores=[make_measure()],
+        variables=[_variable()],
     )
     fields.update(overrides)
     return RiskResult(**fields)
@@ -88,6 +89,7 @@ def test_minimal_result_round_trips_through_model_dump():
     assert dumped["assumptions"] == []
     assert dumped["warnings"] == []
     assert dumped["scores"][0]["key"] == "cvd_risk_10y"
+    assert dumped["variables"][0]["field"] == "age"
 
     assert RiskResult.model_validate(dumped) == result
 
@@ -157,6 +159,23 @@ def test_scores_rejects_an_empty_list():
 def test_duplicate_measure_keys_are_rejected():
     with pytest.raises(ValidationError):
         make_result(scores=[make_measure(), make_measure()])
+
+
+def test_variables_rejects_an_empty_list():
+    """An empty ledger means the base failed: every calculator has an input field (§10 K)."""
+    with pytest.raises(ValidationError):
+        make_result(variables=[])
+
+
+def test_a_result_without_a_ledger_is_rejected():
+    """`variables` is required, not optional and not behind a flag (design §4.1)."""
+    with pytest.raises(ValidationError):
+        RiskResult(
+            calculator_id="score2",
+            guideline=Guideline(episode="ehab484", bands="tbl_ehab484-T5"),
+            headline="cvd_risk_10y",
+            scores=[make_measure()],
+        )
 
 
 def test_headline_must_name_a_measure_key():

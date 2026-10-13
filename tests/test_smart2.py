@@ -646,7 +646,7 @@ class TestEnvelopeShape:
         assert isinstance(result, RiskResult)
         assert result.calculator_id == "smart2"
         assert set(result.model_dump().keys()) == {
-            "calculator_id", "guideline", "headline", "scores",
+            "calculator_id", "guideline", "headline", "scores", "variables",
             "audit", "assumptions", "warnings",
         }
 

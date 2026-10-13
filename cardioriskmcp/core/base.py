@@ -7,8 +7,9 @@ input, asserts the returned value set matches the declared measure set, rounds e
 value to the precision that measure declares, resolves the band triple from the
 declared ladder (choosing a `ByInput` ladder from the validated input), selects the
 actions the value has crossed, generates the interpretation sentence, emits the
-design §6.6 standing warning that a `NoBandsPublished` declaration obliges, points
-`headline` at exactly one measure and validates the envelope.
+design §6.6 standing warning that a `NoBandsPublished` declaration obliges, builds
+the resolved-variable ledger from the validated model and the raw input dict (design
+§6.1), points `headline` at exactly one measure and validates the envelope.
 
 There is no path by which a subclass returns a result model, and no `_get_risk_level`
 for a calculator to drift: 33 implementations of band logic collapse into the one
@@ -21,9 +22,11 @@ calculator module is broken" without reading the message.
 """
 
 from abc import ABC, abstractmethod
+from enum import Enum
 from typing import Any, Callable, Dict, Generic, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic.fields import FieldInfo
 
 from cardioriskmcp.core.declaration import (
     BandLadder,
@@ -40,6 +43,7 @@ from cardioriskmcp.core.envelope import (
     ResultContractError,
     RiskResult,
     Unit,
+    Variable,
     Warning,
 )
 from cardioriskmcp.core.resolution import (
@@ -64,6 +68,44 @@ def normalize_sex(v: Any) -> str:
         if lower in ("f", "female"):
             return "female"
     raise ValueError("Invalid sex value. Must be 'male' or 'female' (or 'm'/'f')")
+
+
+def _declared_units(field: FieldInfo) -> str | None:
+    """The field's `json_schema_extra={"units": ...}` declaration, or None.
+
+    Membership of `core/input_units.INPUT_UNITS` is the contract suite's check, not
+    this one — the same division of labour as `Warning.code`. The base echoes what
+    the model declares.
+    """
+    extra = field.json_schema_extra
+    return extra.get("units") if isinstance(extra, dict) else None
+
+
+def _model_default(field: FieldInfo) -> Any:
+    """The value the model falls back to, or None when it has nothing to fall back to.
+
+    A required field and a field whose default is literally `None` are one case for
+    the ledger: there is no value to name in prose, so an unsupplied field of that
+    shape gets no entry at all (design §6.2).
+    """
+    if field.is_required():
+        return None
+    if field.default_factory is not None:
+        return field.default_factory()
+    return field.default
+
+
+def _default_text(default: Any) -> str:
+    """The model default as the caller would have written it, for the derivation prose.
+
+    An enum default is named by its value — `'original'`, not `GenevaVersion.ORIGINAL`
+    — because that is the string the caller would have sent (design §4.2).
+    """
+    if isinstance(default, Enum):
+        default = default.value
+    if isinstance(default, str):
+        return f"'{default}'"
+    return repr(default)
 
 
 class CalculatorInput(BaseModel):
@@ -193,7 +235,9 @@ class BaseCalculator(ABC, Generic[I]):
         measure cannot produce a partial result.
 
         Args:
-            input_data: Raw input dictionary from the caller.
+            input_data: Raw input dictionary from the caller. It is kept alongside the
+                validated model so the ledger can report the value as the caller sent
+                it (design §4.2, §6.1).
 
         Returns:
             The `RiskResult` envelope for this call.
@@ -207,13 +251,13 @@ class BaseCalculator(ABC, Generic[I]):
         """
         validated = self.get_input_model().model_validate(input_data)
         try:
-            return self._assemble(validated)
+            return self._assemble(validated, input_data)
         except ValidationError as exc:
             raise ResultContractError(
                 f"{self.name} assembled a result that fails the envelope contract: {exc}"
             ) from exc
 
-    def _assemble(self, validated: I) -> RiskResult:
+    def _assemble(self, validated: I, raw: Dict[str, Any]) -> RiskResult:
         """Everything that happens after the input validated.
 
         Split out so the boundary between "the caller was wrong" and "this calculator
@@ -223,6 +267,10 @@ class BaseCalculator(ABC, Generic[I]):
         `ResultContractError`. Without that translation the registry cannot say
         "input validation error" truthfully, and a calculator that breaks the
         contract is reported as a caller mistake (design §11).
+
+        `raw` is the unvalidated dict the caller handed `calculate`. It travels
+        alongside `validated` because the ledger's `value` is what the agent actually
+        sent, before meaning-preserving normalisation (design §4.2, decision E).
         """
         computation = self._compute(validated)
         specs = self.measures_for(validated)
@@ -251,10 +299,86 @@ class BaseCalculator(ABC, Generic[I]):
             guideline=self.guideline,
             headline=self._resolve_headline(validated),
             scores=scores,
+            variables=self._build_variables(validated, raw, computation),
             audit=computation.audit,
             assumptions=[*computation.assumptions, *ladder_assumptions],
             warnings=[*computation.warnings, *self._no_bands_warnings(unbanded)],
         )
+
+    def _build_variables(
+        self, validated: I, raw: Dict[str, Any], computation: Computation
+    ) -> list[Variable]:
+        """One ledger entry per input field this call read, in declaration order.
+
+        The base walks `model_fields` rather than asking the calculator to report,
+        so completeness is structural: every supplied field is in `variables[]` by
+        construction and a calculator cannot produce a hole (design §8). It reads the
+        validated model for the field set, the `title` and the
+        `json_schema_extra={"units": ...}` declaration, and the raw dict for `value`
+        (§6.1).
+
+        Two of the five states are reachable from here today:
+
+        - `supplied` — the caller set the field to something non-null. `value` is the
+          raw input, `used_value` the validated one, and `derivation` is null because
+          nothing but meaning-preserving normalisation happened between them (§4.2).
+        - `defaulted` — the caller did not supply it (or supplied an explicit null,
+          which §4.2 counts as not supplied) and the model has a non-null default to
+          fall back to. `value` is null and the derivation names that default: §8.5
+          allows a null derivation only for a supplied field.
+
+        Everything else gets no entry: a field the caller did not supply and that has
+        no default to name is omitted, which is §6.2's "the default is: no absent
+        entries" and what keeps a 26-field model from echoing 20 rows of noise.
+
+        `not_supplied` is the state that omitted case would otherwise take, and it has
+        no path through this method yet: §6.2 makes it conditional on the calculator
+        declaring the field a candidate for this call, which arrives with
+        `Computation.considered_absent` in Task 9. `imputed` and `ignored` arrive in
+        Tasks 7 and 5. `computation` is therefore unread here on purpose — the
+        parameter is part of the settled signature for those tasks, and changing it
+        five times is more churn than one unused argument.
+        """
+        fields_set = validated.model_fields_set
+        variables: list[Variable] = []
+
+        for name, field in type(validated).model_fields.items():
+            units = _declared_units(field)
+            label = field.title or name
+
+            if name in fields_set and raw.get(name) is not None:
+                variables.append(
+                    Variable(
+                        field=name,
+                        label=label,
+                        state="supplied",
+                        value=raw[name],
+                        unit=units,
+                        used_value=getattr(validated, name),
+                        used_unit=units,
+                        derivation=None,
+                    )
+                )
+                continue
+
+            default = _model_default(field)
+            if default is None:
+                continue
+
+            variables.append(
+                Variable(
+                    field=name,
+                    label=label,
+                    state="defaulted",
+                    value=None,
+                    unit=units,
+                    used_value=getattr(validated, name),
+                    used_unit=units,
+                    derivation=f"not supplied; the model default {_default_text(default)} was used",
+                )
+            )
+
+        return variables
 
     def measures_for(self, validated: I) -> tuple[MeasureSpec, ...]:
         """The measures this call emits; the default is the declared tuple.

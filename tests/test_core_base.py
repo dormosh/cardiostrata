@@ -29,6 +29,12 @@ preserved, which is what lets the registry label the two differently (design §1
 The contract-check assertions therefore name `ResultContractError`, the type raised
 at this layer.
 
+The resolved-variable ledger section breaks the dummy-only rule once, on purpose:
+the claim that the ledger lists every supplied field in input-model declaration
+order is a claim about a real input model, so it is pinned against `cha2ds2_vasc`
+— all-required, seven fields, nothing absent to reason about. The state rules that
+the dummy's own model can express stay on the dummy.
+
 Variants subclass `DummyCalculator` and override only the declaration or the
 values they are about.
 """
@@ -36,7 +42,7 @@ values they are about.
 from typing import Annotated
 
 import pytest
-from pydantic import BaseModel, BeforeValidator, ValidationError
+from pydantic import BaseModel, BeforeValidator, Field, ValidationError
 
 from tests.helpers.envelope import (
     assert_action,
@@ -48,6 +54,10 @@ from tests.helpers.envelope import (
     get_measure,
 )
 
+from cardioriskmcp.calculators.cha2ds2_vasc import (
+    Cha2ds2VascCalculator,
+    Cha2ds2VascInput,
+)
 from cardioriskmcp.core.base import (
     BaseCalculator,
     CalculatorInput,
@@ -69,6 +79,7 @@ from cardioriskmcp.core.envelope import (
     Measure,
     ResultContractError,
     RiskResult,
+    Variable,
     Warning,
 )
 
@@ -741,6 +752,170 @@ def test_normalize_sex_still_normalizes_for_input_models():
     assert normalize_sex("MALE") == "male"
     with pytest.raises(ValidationError):
         SexInput(sex="other")
+
+
+# ---------------------------------------------------------------------------
+# The resolved-variable ledger (design §4.2, §6.1, §8)
+# ---------------------------------------------------------------------------
+
+
+class LedgerInput(CalculatorInput):
+    """The field shapes `_build_variables` must tell apart.
+
+    `age` is required and supplied and declares a unit; `sex` is unset and has a
+    model default; `creatinine_umol_l` is handed an explicit null. Only the first
+    two get ledger entries: design §4.2 counts an explicit null as not supplied and
+    §6.2 makes "no absent entries" the default.
+    """
+
+    age: int = Field(
+        ..., description="Patient age in years", json_schema_extra={"units": "years"}
+    )
+    sex: str = Field("male", description="Sex category")
+    creatinine_umol_l: float | None = Field(
+        None,
+        description="Serum creatinine in umol/L",
+        json_schema_extra={"units": "umol/L"},
+    )
+
+
+class LedgerCalculator(DummyCalculator):
+    """The dummy with units metadata, a defaulted field and an optional one."""
+
+    def get_input_model(self) -> type[LedgerInput]:
+        return LedgerInput
+
+
+# All-required, so the ledger's field set is exactly the model's, with nothing
+# absent to reason about.
+CHA2DS2_VASC_ALL_SUPPLIED = {
+    "age": 67,
+    "sex": "female",
+    "congestive_heart_failure": True,
+    "hypertension": True,
+    "diabetes": False,
+    "stroke_tia_thromboembolism": False,
+    "vascular_disease": True,
+}
+
+
+def ledger_entry(result: RiskResult, field: str) -> Variable:
+    """The ledger entry for `field`, or a failure listing the fields it has."""
+    for variable in result.variables:
+        if variable.field == field:
+            return variable
+    raise AssertionError(
+        f"'{result.calculator_id}' has no ledger entry for '{field}'. "
+        f"variables[] fields: {', '.join(v.field for v in result.variables)}"
+    )
+
+
+def test_the_ledger_lists_every_supplied_field_in_declaration_order():
+    """Completeness is structural, not a per-calculator promise (design §8).
+
+    `cha2ds2_vasc` is the witness: every field is required, so a call that supplies
+    all seven must produce seven entries in declaration order, each `supplied`, each
+    with `used_value` repeating `value` and no prose to explain (design §4.2 rule 1).
+    """
+    result = Cha2ds2VascCalculator().calculate(CHA2DS2_VASC_ALL_SUPPLIED)
+
+    assert [v.field for v in result.variables] == list(Cha2ds2VascInput.model_fields)
+    assert all(v.state == "supplied" for v in result.variables)
+    assert all(v.used_value == v.value for v in result.variables)
+    assert all(v.derivation is None for v in result.variables)
+
+
+def test_a_field_the_caller_omitted_is_defaulted_not_supplied():
+    """A model default is a decision the calculator made, so it is ledged (design §4.2)."""
+    entry = ledger_entry(LedgerCalculator().calculate({"age": 50}), "sex")
+
+    assert entry.state == "defaulted"
+    assert entry.value is None
+    assert entry.used_value == "male"
+    assert entry.derivation == "not supplied; the model default 'male' was used"
+
+
+def test_value_is_the_raw_input_and_used_value_is_the_validated_one():
+    """The ledger shows what the agent actually sent (design §4.2, decision E).
+
+    Case and enum coercion do not change meaning, so `"F"` stays `"F"` in `value`
+    and the normalisation gets no derivation prose.
+    """
+    result = Cha2ds2VascCalculator().calculate({**CHA2DS2_VASC_ALL_SUPPLIED, "sex": "F"})
+    entry = ledger_entry(result, "sex")
+
+    assert (entry.state, entry.value, entry.used_value) == ("supplied", "F", "female")
+    assert entry.derivation is None
+
+
+def test_an_explicit_null_for_an_optional_field_is_omitted_from_the_ledger():
+    """An explicit null reads as not supplied (design §4.2), and an unsupplied field
+    with no model default to name gets no entry at all (§6.2). The call must still
+    assemble: `{"age_diabetes_diagnosis": null}` is an already-tested call shape.
+    """
+    result = LedgerCalculator().calculate({"age": 50, "creatinine_umol_l": None})
+
+    assert "creatinine_umol_l" not in [v.field for v in result.variables]
+
+
+def test_no_ledger_entry_is_ever_state_not_supplied_yet():
+    """`not_supplied` has no path through the base until Task 9 adds
+    `Computation.considered_absent` (design §6.2): candidacy is a per-call
+    declaration the base cannot invent from the model alone.
+    """
+    states = {v.state for v in LedgerCalculator().calculate({"age": 50}).variables}
+
+    assert states == {"supplied", "defaulted"}
+
+
+def test_a_by_input_field_driving_several_measures_appears_once():
+    """The ledger is per input field, not per measure (design §4.2).
+
+    `age` resolves two `ByInput` ladders here and still gets exactly one entry, even
+    though the base records one `ladder_selected` assumption per measure.
+    """
+
+    class TwoLadderCalculator(DummyCalculator):
+        measures = (
+            measure_spec("risk_percent", bands=AGE_LADDER),
+            measure_spec(
+                "total_points",
+                unit="points",
+                horizon="not_time_indexed",
+                precision=0,
+                bands=AGE_LADDER,
+            ),
+        )
+        headline = "risk_percent"
+        computed_values = {"risk_percent": 4.5, "total_points": 2.0}
+
+    result = TwoLadderCalculator().calculate({"age": 50})
+
+    assert [v.field for v in result.variables] == list(DummyInput.model_fields)
+    assert ledger_entry(result, "age").state == "supplied"
+
+
+def test_the_ledger_carries_the_field_units_metadata_as_unit_and_used_unit():
+    """The scale the caller sent in is the point of the feature (design §1)."""
+    entry = ledger_entry(LedgerCalculator().calculate({"age": 50}), "age")
+
+    assert (entry.unit, entry.used_unit) == ("years", "years")
+
+
+def test_a_field_without_units_metadata_has_a_null_unit_in_the_ledger():
+    """A selector or boolean is not a quantity, so both unit slots stay null (§4.2)."""
+    entry = ledger_entry(LedgerCalculator().calculate({"age": 50}), "sex")
+
+    assert (entry.unit, entry.used_unit) == (None, None)
+
+
+def test_the_label_falls_back_to_the_field_name_until_titles_land():
+    """Task 3 gives every input field a pydantic `title`; until then `label` is the
+    field name, so the ledger never lacks its human string (§6.4).
+    """
+    entry = ledger_entry(LedgerCalculator().calculate({"age": 50}), "age")
+
+    assert entry.label == "age"
 
 
 # ---------------------------------------------------------------------------

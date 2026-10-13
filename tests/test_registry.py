@@ -203,6 +203,20 @@ def test_the_output_schema_is_the_shared_envelope_for_every_calculator(
     assert schemas == {json.dumps(RiskResult.model_json_schema(), sort_keys=True)}
 
 
+def test_the_advertised_output_schema_requires_the_ledger(registry: CalculatorRegistry):
+    """The discovery surface promises the ledger before a caller asks for it.
+
+    `variables` is required on the envelope (design §4.1), so it must sit in the
+    schema's `required` list — an agent choosing a calculator from `describe_one`
+    is told the same thing the call will deliver.
+    """
+    schema = registry.describe_one("score2").output_schema
+
+    assert "variables" in schema["properties"]
+    assert "variables" in schema["required"]
+    assert schema["properties"]["variables"]["minItems"] == 1
+
+
 def test_descriptions_carry_no_per_calculator_unit(registry: CalculatorRegistry):
     """`score_unit` is gone, and nothing replaced it at the calculator level.
 

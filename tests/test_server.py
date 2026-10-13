@@ -116,7 +116,7 @@ def test_calculate_passes_through_the_registry_result():
         "total_cholesterol": 5.0, "hdl_cholesterol": 1.2, "region": "moderate",
     })
     assert set(tool_result) == {
-        "calculator_id", "guideline", "headline", "scores", "audit",
+        "calculator_id", "guideline", "headline", "scores", "variables", "audit",
         "assumptions", "warnings",
     }
     headline = next(m for m in tool_result["scores"] if m["key"] == tool_result["headline"])

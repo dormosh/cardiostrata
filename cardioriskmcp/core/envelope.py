@@ -225,7 +225,10 @@ class RiskResult(BaseModel):
     """The whole envelope one calculator returns (design §4).
 
     `headline` names exactly one key in `scores[]`; array position carries no
-    meaning. `audit` is a calculator-specific typed payload, serialized with its
+    meaning. `variables` is the resolved-variable ledger: one entry per input field
+    this call read, required rather than opt-in, because the party deciding whether
+    to ask for it may be the one that extracted the values wrongly (design §4.1).
+    `audit` is a calculator-specific typed payload, serialized with its
     own fields (`SerializeAsAny`) rather than as an empty base model.
     """
 
@@ -235,6 +238,7 @@ class RiskResult(BaseModel):
     guideline: Guideline
     headline: str
     scores: list[Measure] = Field(min_length=1)
+    variables: list[Variable] = Field(min_length=1)
     audit: Annotated[BaseModel | None, SerializeAsAny()] = None
     assumptions: list[Assumption] = Field(default_factory=list)
     warnings: list[Warning] = Field(default_factory=list)

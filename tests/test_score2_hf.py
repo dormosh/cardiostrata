@@ -1053,7 +1053,7 @@ class TestEnvelopeShape:
     def test_dumped_keys_are_the_envelope(self, calculator):
         result = calculator.calculate({**EXCEL_PATIENT, "region": "low"})
         assert set(result.model_dump().keys()) == {
-            "calculator_id", "guideline", "headline", "scores",
+            "calculator_id", "guideline", "headline", "scores", "variables",
             "audit", "assumptions", "warnings",
         }
 
