@@ -252,6 +252,8 @@ All 334 input fields get a `title`. Mechanical, one line each. A contract test a
 
 Wording rule: the `title` is the quantity as the guideline names it, without the unit and without parenthetical thresholds — `"Total cholesterol"`, not `"Total cholesterol in mg/dL (200 is desirable)"`. The unit already lives in `unit`, and the threshold already lives in the `description`. A contract test checks presence, not style.
 
+**Exception for boolean fields whose name is a threshold.** A `units` declaration is forbidden on a non-quantity (spec §12), so for a field like `reveal2.mrap_gt_20` the unit lives nowhere else, and the threshold is the field's identity rather than a parenthetical. Such a field keeps the threshold in its title — `"Mean right atrial pressure greater than 20 mmHg"` — because `"Mean right atrial pressure"` would label a boolean as a measurement an agent should supply. The rule above is written for quantity fields.
+
 ## 7. Cost
 
 Measured from the code: 33 calculators, 334 input fields, mean 10.1 per calculator, maximum 26 (`pah_risk_3strata`), then 21 (`qrisk3`), 19 (`life_hf`), 18 (`euroscore_ii`, `life_preserved`).
