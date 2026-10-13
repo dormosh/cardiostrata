@@ -766,6 +766,31 @@ class TestCompositeGradeOverrideDisclosure:
         assert entry.used_value is None
         assert not [w for w in result.warnings if w.code == "guideline_gap"]
 
+    def test_concordant_override_does_not_claim_sub_criteria_disagreed(self, calculator):
+        """A concordant override must not report the mean it never took.
+
+        `rap_mmhg`=10 is `intermediate` and `cardiac_index_l_min_m2`=3.0 is `low`,
+        so the sub-criteria disagree and their mean is `intermediate`; the stated
+        `intermediate` agrees with it, so the `clinician_override` branch is
+        skipped. The row was graded by the override all the same, and the same
+        response leads both measurements `ignored` with a null `used_value` and
+        says the supplied haemodynamics measurements "were not read". A
+        `sub_criteria_disagreed` note claiming the row was "graded 'intermediate'
+        as the mean of sub-criteria" states a clinical fact the response denies,
+        and advises overriding with the grade already supplied.
+        """
+        result = calculator.calculate({
+            "who_functional_class": 3,
+            "six_minute_walk_distance_m": 300,
+            "rap_mmhg": 10,
+            "cardiac_index_l_min_m2": 3.0,
+            "haemodynamics_grade": "intermediate",
+        })
+        assert result.audit.variable_grades["haemodynamics"] == 2
+        assert ledger_entry(result, "rap_mmhg").state == "ignored"
+        assert ledger_entry(result, "cardiac_index_l_min_m2").state == "ignored"
+        assert not [w for w in result.warnings if w.code == "sub_criteria_disagreed"]
+
     def test_override_without_measurements_discloses_nothing(self, calculator):
         """A grade-only call has no discarded input to name.
 

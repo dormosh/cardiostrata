@@ -1200,7 +1200,19 @@ class PahRisk3StrataCalculator(BaseCalculator[PahRisk3StrataInput]):
                         ),
                     )
                 )
-            elif entry.sub_grades and len(set(entry.sub_grades.values())) > 1:
+            elif (
+                entry.sub_grades
+                and entry.supplied is None
+                and len(set(entry.sub_grades.values())) > 1
+            ):
+                # The mean only decided the row when no `*_grade` was supplied. On
+                # an overridden row the sub-criteria were graded for the
+                # disagreement check and then discarded, so a note saying the row
+                # was "graded ... as the mean of sub-criteria" asserts a clinical
+                # fact the same response contradicts: its measurements ledger
+                # `ignored` with a null `used_value`, and `predictor_ignored`
+                # says they were not read. The same gate the `guideline_gap` note
+                # carries below (design §5).
                 detail = ", ".join(f"{name}={value}" for name, value in entry.sub_grades.items())
                 warnings.append(
                     Warning(

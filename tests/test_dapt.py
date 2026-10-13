@@ -257,6 +257,24 @@ class TestCalculatorMetadata:
         assert not hasattr(DaptCalculator, "_get_risk_level")
         assert not hasattr(DaptCalculator, "_calculate_from_validated")
 
+    def test_chf_lvef_title_carries_its_threshold(self, calculator):
+        """A boolean whose name is a cut-off keeps the cut-off in its title.
+
+        `chf_lvef_lt_30` is a required boolean, so a `units` declaration is
+        forbidden on it and the `title` is the only clinician-facing name its
+        ledger row has. "Congestive heart failure with reduced ejection fraction"
+        labels a measurement and hides the 30%, so every response ledged the
+        finding without the threshold that defines it; spec §6.4's boolean
+        exception (Ruling 8) puts the threshold in the title, as the field's own
+        description words it.
+        """
+        title = DaptInput.model_fields["chf_lvef_lt_30"].title
+        assert title == "Congestive heart failure with LVEF less than 30%"
+        result = calculator.calculate(_base_input(age=55, chf_lvef_lt_30=True))
+        row = next(v for v in result.variables if v.field == "chf_lvef_lt_30")
+        assert row.label == title
+        assert row.value is True
+
 
 class TestPublishedBandLadder:
     """The declared ladder must reproduce the published rule: >=2 high, <2 low.

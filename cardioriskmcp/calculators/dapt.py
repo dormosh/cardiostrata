@@ -77,7 +77,7 @@ class DaptInput(CalculatorInput):
         ..., title="Stent diameter less than 3 mm", description="Stent diameter less than 3 mm"
     )
     chf_lvef_lt_30: bool = Field(
-        ..., title="Congestive heart failure with reduced ejection fraction", description="Congestive heart failure with LVEF < 30%"
+        ..., title="Congestive heart failure with LVEF less than 30%", description="Congestive heart failure with LVEF < 30%"
     )
     vein_graft_stent: bool = Field(
         ..., title="Stent placed in a vein graft", description="Stent placed in a vein graft"
