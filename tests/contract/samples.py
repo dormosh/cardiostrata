@@ -129,6 +129,23 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "st_segment_deviation": True,
             "outcome": "six_month_death",
         },
+        # The long form with both substitutes also supplied,
+        # `test_renal_failure_supplied_in_long_form_is_ledged_as_ignored`'s
+        # input: all five outcome models take the long-form branch, so
+        # `renal_failure` and `diuretic_usage` are discarded and one
+        # `predictor_ignored` warning names both under one shared reason.
+        {
+            "age": 65,
+            "heart_rate": 75,
+            "systolic_bp": 120,
+            "creatinine": 1.2,
+            "killip_class": 1,
+            "cardiac_arrest": False,
+            "elevated_cardiac_enzymes": True,
+            "st_segment_deviation": False,
+            "renal_failure": True,
+            "diuretic_usage": True,
+        },
     ],
     "prevent_cvd_base10y": [
         # The `_BASE_INPUT` patient every pre-migration test shared, with both
@@ -1283,6 +1300,16 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "age": 60, "sex": "male", "diabetes": True, "smoking": False,
             "sbp": 62, "total_cholesterol": 5.15, "hdl_cholesterol": 1.3,
             "hba1c": 20, "egfr": 10, "age_diabetes_diagnosis": 60, "region": "low",
+        },
+        # `test_age_at_diabetes_diagnosis_is_ignored_for_a_non_diabetic`'s input:
+        # a supplied age at diagnosis on a non-diabetic changes nothing (the
+        # diagnosis term is `diabetes * (agediab - 50) / 5`), so the field
+        # ledgers as `ignored` and one `predictor_ignored` warning names it —
+        # the shape `score2_hf` carries for its type 2 diabetes details.
+        {
+            "age": 60, "sex": "male", "diabetes": False, "smoking": False,
+            "sbp": 140, "total_cholesterol": 5.5, "hdl_cholesterol": 1.3,
+            "hba1c": 50, "egfr": 90, "age_diabetes_diagnosis": 40, "region": "low",
         },
     ],
     "pesi": [
