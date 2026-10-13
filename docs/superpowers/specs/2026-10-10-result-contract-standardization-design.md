@@ -407,14 +407,14 @@ Every row is a case the audit found where a number is currently altered without 
 |---|---|---|
 | `grace2` | `_calc_six_month_death` applies `× 80/91` (line 736) | `applied_factor` |
 | `grace2` | `if probability > 90: probability = 92` (lines 740-741) | `result_clamped`; see §19.1 |
-| `hcm_risk_scd` | `min(max_wall_thickness, _MAX_WALL_THICKNESS_CAP)` | `model_capped_value` |
+| `hcm_risk_scd` | `min(max_wall_thickness, _MAX_WALL_THICKNESS_CAP)` | ledger entry — `used_value: 35` with the cap named in `derivation`; `model_capped_value` retired (ADR-0006) |
 | `smart`, `qrisk3`, `framingham_hard_chd`, `score2_op`, `score2_diabetes` | `max(0, min(100, risk))` | `result_clamped` when the value reaches 95%, per §9.4 |
 | `smart2` | **no clamp** — verified against the module's full history | `saturation_risk` when the value reaches 95%, per §9.4 |
 | `grace2` | `max(0.0, risk_percent)` | `result_clamped` |
-| `prevent_cvd_base10y` | `chol_unit` defaults `mg/dl`; `outcome` defaults `total_cvd` | `unit_interpreted`, `defaulted_selector` |
+| `prevent_cvd_base10y` | `chol_unit` defaults `mg/dl`; `outcome` defaults `total_cvd` | `outcome` → `defaulted_selector`; `chol_unit` → a `defaulted` ledger row, and the cholesterol scale it selects is a `derivations` ledger row — `unit_interpreted` retired (ADR-0006) |
 | `geneva` | `version` defaults `original`, moving the band thresholds | `defaulted_selector` |
 | `life_hf`, `life_preserved`, `smart2`, `smart2_hf` | `years` defaults 2, 2, 10, 10 | `defaulted_selector` |
-| `score2_hf` | HbA1c and age-at-diagnosis imputed at cohort medians | `imputed_input` |
+| `score2_hf` | HbA1c and age-at-diagnosis imputed at cohort medians | a ledger entry per imputed field — `state: "imputed"`, cohort-median provenance in `derivation`; `imputed_input` retired (ADR-0006) |
 | `score2_hf` | risk >95% saturation; do-not-sum-with-SCORE2 | coded warnings (already prose) |
 | `pah_risk_3strata` | sub-criteria disagreement; clinician override; cardiac-index gap | coded warnings (already prose) |
 | `life_hf`, `life_preserved` | clamped lifetable intervals; censored life expectancy | coded warnings (already prose) |

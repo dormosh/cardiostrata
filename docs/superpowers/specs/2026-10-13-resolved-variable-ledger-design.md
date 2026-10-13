@@ -109,6 +109,15 @@ Rules:
 
 ### 4.3 Worked examples
 
+The `label` values below are what the shipped field `title`s render — the row's label is
+`field.title or field name`, so where this draft's illustrative labels and the code
+disagree, **the code's title is authoritative** and the examples are corrected to it.
+For SMART2-HF that is "C-reactive protein", not "High-sensitivity C-reactive protein":
+the model's published predictor is CRP in mg/L, the field description says "C-reactive
+protein in mg/L", and calling it high-sensitivity would assert an assay the input model
+never claims. (For `smart`, whose title follows its own description, the label is
+"hs-CRP" — that model does specify the high-sensitivity assay, in mg/dL.)
+
 `prevent_cvd_base10y`, called with `total_c: 220`, `hdl_c: 45`, no `chol_unit`:
 
 ```json
@@ -132,7 +141,7 @@ Rules:
 `smart2_hf`, hsCRP left out. The default *is* the model's centring value, so the term contributes exactly zero — a fact the retired `imputed_input` warning used to carry in prose and the ledger now carries here:
 
 ```json
-{ "field": "hscrp", "label": "High-sensitivity C-reactive protein",
+{ "field": "hscrp", "label": "C-reactive protein",
   "state": "defaulted",
   "value": null, "unit": "mg/L",
   "used_value": 2.0, "used_unit": "mg/L",
@@ -144,7 +153,7 @@ Rules:
 `pah_risk_3strata`, both peak VO₂ forms supplied:
 
 ```json
-{ "field": "peak_vo2_pct_predicted", "label": "Peak VO2, percent predicted",
+{ "field": "peak_vo2_pct_predicted", "label": "CPET peak VO2 percent predicted",
   "state": "ignored",
   "value": 60, "unit": "percent",
   "used_value": null, "used_unit": null,
@@ -154,7 +163,7 @@ Rules:
 `smart`, the failure this feature exists for. Nothing was converted, so nothing is derived — and that is the point. The scale is now on the screen:
 
 ```json
-{ "field": "hscrp", "label": "High-sensitivity C-reactive protein",
+{ "field": "hscrp", "label": "hs-CRP",
   "state": "supplied",
   "value": 3.0, "unit": "mg/dL",
   "used_value": 3.0, "used_unit": "mg/dL",
