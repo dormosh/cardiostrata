@@ -46,6 +46,7 @@ from cardioriskmcp.core.envelope import (
     RiskResult,
     Unit,
     Variable,
+    VariableState,
     Warning,
 )
 from cardioriskmcp.core.resolution import (
@@ -99,6 +100,46 @@ def _round_used_value(value: Any) -> Any:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return value
     return round(value, 3)
+
+
+class _Declared:
+    """Type of the sentinel meaning "this unit slot takes the field's declaration"."""
+
+
+_DECLARED_UNITS = _Declared()
+
+
+def _ledger_entry(
+    name: str,
+    field: FieldInfo,
+    *,
+    state: VariableState,
+    value: Any,
+    used_value: Any,
+    derivation: str | None,
+    unit: str | None = None,
+    used_unit: str | None | _Declared = _DECLARED_UNITS,
+) -> Variable:
+    """One `variables[]` row, built from the field's own declarations.
+
+    Every state the base emits constructs its row here, because what never varies
+    is the field's identity: `label` is its `title` and the scale it declares is
+    the scale both unit slots default to (design §6.1, §6.4). A state overrides a
+    unit slot only when it has a per-call fact to state — `Derivation.unit` for a
+    conversion conditional on a selector (§6.3), an explicit null for a value the
+    model never consumed (`ignored`, §5, and `not_supplied`, §6.2).
+    """
+    declared = _declared_units(field)
+    return Variable(
+        field=name,
+        label=field.title or name,
+        state=state,
+        value=value,
+        unit=declared if unit is None else unit,
+        used_value=used_value,
+        used_unit=declared if isinstance(used_unit, _Declared) else used_unit,
+        derivation=derivation,
+    )
 
 
 def _model_default(field: FieldInfo) -> Any:
@@ -193,24 +234,29 @@ class CalculatorDescription(BaseModel):
 
 
 class Derivation(BaseModel):
-    """What one call did to one input's scale (design §6.3).
+    """What one call did to one input's value (design §6.3).
 
     Carried in `Computation.derivations`, keyed by input field name. `used_value`
-    is the supplied quantity expressed in the scale the model's equations consume
-    it in — never an intermediate term of the equation (spec §2 N1) — and the base
-    rounds it to 3 decimal places when it is numeric and `derivation` explains the
-    conversion. A numeric value with null prose passes through untouched: §8.5 rule
-    5 allows null prose only where `used_value` equals the validated value.
-    `used_unit` is a member of `core/input_units.INPUT_UNITS`, never the output
-    `Unit` Literal.
+    is the number this call consumed in place of the supplied one: the quantity
+    expressed in the scale the model's equations consume it in — never an
+    intermediate term of the equation (spec §2 N1) — and equally the published cap
+    a model puts on a supplied value, which is how `hcm_risk_scd` ledges a wall
+    thickness above 35 mm. The base rounds `used_value` to 3 decimal places when it
+    is numeric and `derivation` explains the change. A numeric value with null
+    prose passes through untouched: §8.5 rule 5 allows null prose only where
+    `used_value` equals the validated value. `used_unit` is a member of
+    `core/input_units.INPUT_UNITS`, never the output `Unit` Literal.
 
     `unit` overrides the field's static `units` declaration for this entry, because
     a conversion is genuinely conditional on a selector (PREVENT divides
     cholesterol by 38.67 only when `chol_unit` is `mg/dl`) and the supply scale is
-    then a per-call fact no input model can state. A present `derivation` prose
-    always names the factor, so the clinician can redo the arithmetic; null prose
-    is legal only where the entry states a scale and there is no conversion to
-    explain (spec §8.5: a null derivation requires `used_unit == unit`).
+    then a per-call fact no input model can state. A clamp leaves `unit` unset: the
+    scale the caller sent and the scale the model consumed are the same one, and
+    only the number moved. A present `derivation` prose states the arithmetic a
+    clinician needs to redo the row — the factor for a conversion, the cap and what
+    it does to the risk for a clamp; null prose is legal only where the entry states
+    a scale and there is no conversion to explain (spec §8.5: a null derivation
+    requires `used_unit == unit`).
     """
 
     unit: str | None = None
@@ -482,17 +528,13 @@ class BaseCalculator(ABC, Generic[I]):
         variables: list[Variable] = []
 
         for name, field in type(validated).model_fields.items():
-            units = _declared_units(field)
-            label = field.title or name
-
             if name in ignored:
                 variables.append(
-                    Variable(
-                        field=name,
-                        label=label,
+                    _ledger_entry(
+                        name,
+                        field,
                         state="ignored",
                         value=raw[name],
-                        unit=units,
                         used_value=None,
                         used_unit=None,
                         derivation=ignored[name],
@@ -504,12 +546,12 @@ class BaseCalculator(ABC, Generic[I]):
                 supplied = derivations.get(name)
                 if supplied is not None:
                     variables.append(
-                        Variable(
-                            field=name,
-                            label=label,
+                        _ledger_entry(
+                            name,
+                            field,
                             state="supplied",
                             value=raw[name],
-                            unit=supplied.unit if supplied.unit is not None else units,
+                            unit=supplied.unit,
                             # §4.2 rounds a *converted* quantity, and the prose is
                             # what makes the rounded number reproducible. With no
                             # prose there is no stated conversion, so §8.5 rule 5
@@ -525,14 +567,12 @@ class BaseCalculator(ABC, Generic[I]):
                     )
                     continue
                 variables.append(
-                    Variable(
-                        field=name,
-                        label=label,
+                    _ledger_entry(
+                        name,
+                        field,
                         state="supplied",
                         value=raw[name],
-                        unit=units,
                         used_value=getattr(validated, name),
-                        used_unit=units,
                         derivation=None,
                     )
                 )
@@ -541,14 +581,12 @@ class BaseCalculator(ABC, Generic[I]):
             entry = imputed.get(name)
             if entry is not None:
                 variables.append(
-                    Variable(
-                        field=name,
-                        label=label,
+                    _ledger_entry(
+                        name,
+                        field,
                         state="imputed",
                         value=None,
-                        unit=units,
                         used_value=entry.value,
-                        used_unit=units,
                         derivation=entry.derivation,
                     )
                 )
@@ -559,21 +597,18 @@ class BaseCalculator(ABC, Generic[I]):
             if default is None or used is None:
                 continue
 
-            if name in defaulted_prose:
-                derivation = defaulted_prose[name]
-            else:
+            derivation = defaulted_prose.get(name)
+            if derivation is None:
                 derivation = (
                     f"not supplied; the model default {_default_text(default)} was used"
                 )
             variables.append(
-                Variable(
-                    field=name,
-                    label=label,
+                _ledger_entry(
+                    name,
+                    field,
                     state="defaulted",
                     value=None,
-                    unit=units,
                     used_value=used,
-                    used_unit=units,
                     derivation=derivation,
                 )
             )
