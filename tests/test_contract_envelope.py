@@ -14,6 +14,15 @@ input lives in that calculator's own test file, and what the harness can assert 
 every registered calculator is that each disclosure record is non-empty and drawn
 from a closed vocabulary.
 
+The resolved-variable ledger's invariants (spec §8) follow them as `test_15` to
+`test_22`, one test per spec item. They are the enforcement layer for §8's claim
+that the ledger's completeness is structural: `_build_variables` builds the list from
+the validated model, so a calculator cannot produce a hole, and these are the
+cross-calculator checks that keep that true as calculators are added. There is no
+`test_20`: spec §8.6, "every input field carries a `title`", is the assertion
+`test_every_input_field_carries_a_title` has made since Task 3, and duplicating it
+here would be two places to keep in step.
+
 Design §17.3's boundary tests are generated from the declarations: every
 `BandLadder` a calculator declares is walked rung by rung and probed at
 `at_least` and at the neighbouring points of that measure's own precision grid,
@@ -47,7 +56,7 @@ from typing import Any, NamedTuple
 import pytest
 
 import cardioriskmcp
-from cardioriskmcp.core.base import BaseCalculator
+from cardioriskmcp.core.base import BaseCalculator, Computation
 from cardioriskmcp.core.declaration import (
     BandLadder,
     ByInput,
@@ -69,6 +78,17 @@ _SENTINEL_BAND_STRINGS = ("Not available", "Not applicable")
 # Spelled here rather than imported from `core/base.py` so invariant 12 checks the
 # contract string, not the constant a refactor could rename.
 _STANDING_WARNING_CODE = "no_published_risk_categories"
+
+# The standing warning the base emits from `Computation.ignored_fields` (design §5),
+# spelled the same way for the same reason: invariant 22 checks the contract string.
+_IGNORED_WARNING_CODE = "predictor_ignored"
+
+# The three disclosure names the resolved-variable ledger replaces (spec §2, §8.7):
+# each fact now lives in the `variables[]` row for the input it is about. Spelled as
+# a set, in the style of `_SENTINEL_BAND_STRINGS`, because the claim is absence.
+_RETIRED_DISCLOSURE_NAMES = frozenset(
+    {"imputed_input", "unit_interpreted", "model_capped_value"}
+)
 
 # design §9.1: `AssumptionKind` is a closed Literal, so a calculator cannot invent
 # one; reading the members back keeps this check honest if the Literal grows.
@@ -145,6 +165,18 @@ class Case(NamedTuple):
         `scores[]` must be checked against.
         """
         return {spec.key: spec for spec in self.calculator.measures_for(self.validated)}
+
+    def computation(self) -> Computation:
+        """The per-call audit payload for this input, rebuilt as `_assemble` builds it.
+
+        The ledger invariants read the calculator's five override dicts —
+        `derivations`, `ignored_fields`, `imputed_fields`, `defaulted_prose`,
+        `considered_absent` — and `RiskResult` deliberately does not carry them: they
+        are `_build_variables`'s input, not part of the published envelope. So the
+        harness calls `_compute` on the already-validated model, which is exactly
+        what the assembly does.
+        """
+        return self.calculator._compute(self.validated)
 
 
 # `(id, index, sample)` triples, not assembled cases: the result is built inside the
@@ -529,6 +561,239 @@ def test_14_scores_cover_the_measures_this_call_emits(case: Case):
     emitted = [measure.key for measure in case.result.scores]
     assert set(emitted) == declared
     assert len(emitted) == len(declared)
+
+
+# ---------------------------------------------------------------------------
+# Spec §8 (Task 10): the resolved-variable ledger invariants, numbered 15-22.
+#
+# Spec §8's claim is that completeness is structural: `_build_variables` walks
+# `model_fields`, so a calculator cannot produce a hole. These are the
+# cross-calculator checks that keep it true as calculators are added, parametrized
+# over the same registry ids and samples as the fourteen above.
+#
+# The numbering follows spec §8's items 1-8 as `test_15`-`test_22`, and there is no
+# `test_20`: §8.6, "every input field carries a `title`", is the same assertion
+# `test_every_input_field_carries_a_title` above has made since Task 3 (Ruling 3).
+# The gap is intentional and maps to the spec item it stands under.
+# ---------------------------------------------------------------------------
+
+
+def test_15_every_supplied_field_is_ledged(case: Case):
+    """Spec §8.1, in the wording Ruling 6 amended it to.
+
+    Every field the caller put in the dict with a non-null value has a row. The
+    quantifier runs over the raw values, not over `model_fields_set` alone, because
+    an explicit `null` is not supplied (design §4.2) and is deliberately absent from
+    the ledger unless the calculator names the field a candidate (§6.2) — a check on
+    `model_fields_set` alone would demand rows for those omissions and fail.
+    """
+    ledged = {variable.field for variable in case.result.variables}
+    supplied = {
+        name
+        for name in case.validated.model_fields_set
+        if case.input_data.get(name) is not None
+    }
+    missing = sorted(supplied - ledged)
+    assert not missing, (
+        f"{case.calculator.name}: supplied field(s) with no ledger row: "
+        f"{', '.join(missing)}"
+    )
+
+
+def test_16_ledger_and_computation_keys_name_real_input_fields(case: Case):
+    """Spec §8.2: every name the ledger and the five overrides use is a model field.
+
+    The overrides are read by field name, so a key matching no field is a disclosure
+    that discloses nothing. Each has its own `ResultContractError` check in the base
+    (`_check_derivation_keys` and its four twins), and this is the corpus-wide
+    statement of the rule — including `variables[].field`, which no base check owns,
+    and which is the half that fails when a ledger row is built from a name the
+    model does not have.
+    """
+    fields = set(type(case.validated).model_fields)
+    computation = case.computation()
+    named = (
+        {variable.field for variable in case.result.variables}
+        | set(computation.derivations)
+        | set(computation.imputed_fields)
+        | set(computation.defaulted_prose)
+        | set(computation.considered_absent)
+        | {entry.field for entry in computation.ignored_fields}
+    )
+    unknown = sorted(named - fields)
+    assert not unknown, (
+        f"{case.calculator.name}: ledger or override name(s) that are not input "
+        f"field(s): {', '.join(unknown)}"
+    )
+
+
+def test_17_ledger_units_are_registered_or_null(case: Case):
+    """Spec §8.3: both unit slots speak the closed `INPUT_UNITS` vocabulary.
+
+    Load-bearing, not tidy. Task 4 opened a path where a calculator writes a
+    per-call `unit` on a `Derivation` for a field whose input model declares no
+    static `units` at all — PREVENT's cholesterol, whose scale `chol_unit` selects —
+    so none of the §12 schema checks above ever sees that string. This is the only
+    check that does, and it is the reason `Derivation.unit` is a contract surface
+    rather than a private detail.
+    """
+    for variable in case.result.variables:
+        for slot in ("unit", "used_unit"):
+            stated = getattr(variable, slot)
+            assert stated is None or stated in INPUT_UNITS, (
+                f"{case.calculator.name}.{variable.field}: {slot} '{stated}' is not "
+                f"in core/input_units.py; registered units are {sorted(INPUT_UNITS)}"
+            )
+
+
+def test_18_state_and_value_presence_agree(case: Case):
+    """Spec §8.4: the state word and the two value slots tell the same story.
+
+    `Variable` validates two of these rules itself (an `ignored` row requires a
+    non-null `value` and a null `used_value`; `not_supplied` requires a null
+    `value`), and those are the model's guard. What only a corpus-wide check can
+    say is that `supplied` never carries a null, that the three states naming an
+    absent input never echo a value into `value`, and that an `imputed` row — the
+    one state where the model chose the number — always has a `used_value` to show
+    for it.
+    """
+    for variable in case.result.variables:
+        where = f"{case.calculator.name}.{variable.field} ({variable.state})"
+        if variable.state in ("not_supplied", "imputed", "defaulted"):
+            assert variable.value is None, (
+                f"{where}: value {variable.value!r} claims the caller sent a value"
+            )
+        if variable.state == "supplied":
+            assert variable.value is not None, f"{where}: a supplied row has a null value"
+        if variable.state == "ignored":
+            assert variable.value is not None, (
+                f"{where}: the discarded number is the point, and it is null"
+            )
+            assert variable.used_value is None, (
+                f"{where}: a field the model discarded has used_value "
+                f"{variable.used_value!r}"
+            )
+        if variable.state == "imputed":
+            assert variable.used_value is not None, (
+                f"{where}: an imputed row states no value the model chose"
+            )
+
+
+def test_19_a_null_derivation_means_the_value_was_not_rescaled(case: Case):
+    """Spec §8.5: a row that explains nothing must be a row that changed nothing.
+
+    Three clauses, and all three are needed.
+
+    `state == "supplied"`: the other four states each record a decision the
+    calculator made, so their prose is never null (Ruling 5).
+
+    `used_value` equals the **validated** value of the field — compared as objects,
+    not against a JSON rendering, because a `StrEnum` member survives `model_dump()`
+    in python mode and a string comparison would pass for the wrong reason (the note
+    Task 2's review carried). Normalisation is allowed (`"F"` to `"female"`); a
+    changed number with no stated reason is not.
+
+    `used_unit == unit`: a `Derivation` may legitimately carry only a per-call scale
+    fact with null prose (Ruling 9 — PREVENT's mmol/L call states the scale and has
+    no conversion to explain), and that is exactly the legal case in which the two
+    slots must agree. A row naming two scales and explaining neither is the failure
+    `Derivation`'s docstring promises this check owns.
+    """
+    for variable in case.result.variables:
+        if variable.derivation is not None:
+            continue
+        where = f"{case.calculator.name}.{variable.field}"
+        assert variable.state == "supplied", (
+            f"{where}: state '{variable.state}' carries no derivation prose, so the "
+            "row states a decision with no reason (spec §8.5)"
+        )
+        assert variable.used_value == getattr(case.validated, variable.field), (
+            f"{where}: used_value {variable.used_value!r} is not the validated value "
+            f"{getattr(case.validated, variable.field)!r}, and the row states no "
+            "derivation to explain the difference"
+        )
+        assert variable.used_unit == variable.unit, (
+            f"{where}: unit {variable.unit!r} and used_unit {variable.used_unit!r} "
+            "name different scales with no derivation prose to state the conversion"
+        )
+
+
+def test_21_the_retired_disclosure_names_are_absent(case: Case):
+    """Spec §8.7: the three retired names are gone, in the style of invariant 10.
+
+    `imputed_input`, `unit_interpreted` and `model_capped_value` each described a
+    fact the ledger now states in the row for the input it is about. The vocabulary
+    half is the load-bearing one: `AssumptionKind` is a closed Literal and
+    `WARNING_CODES` is the registry invariant 11 reads, so re-adding a name there is
+    the only way a calculator can emit it. The record half is the tripwire that
+    fires the moment either vocabulary grows back, and the JSON sweep catches a
+    retired name reappearing in prose, which is how `unit_interpreted` used to
+    travel.
+    """
+    assert not _RETIRED_DISCLOSURE_NAMES & _ASSUMPTION_KINDS, (
+        f"retired name(s) in AssumptionKind: "
+        f"{sorted(_RETIRED_DISCLOSURE_NAMES & _ASSUMPTION_KINDS)}"
+    )
+    assert not _RETIRED_DISCLOSURE_NAMES & WARNING_CODES, (
+        f"retired name(s) in WARNING_CODES: "
+        f"{sorted(_RETIRED_DISCLOSURE_NAMES & WARNING_CODES)}"
+    )
+    for assumption in case.result.assumptions:
+        assert assumption.kind not in _RETIRED_DISCLOSURE_NAMES, (
+            f"{case.calculator.name}: assumption kind '{assumption.kind}' is retired"
+        )
+    for warning in case.result.warnings:
+        assert warning.code not in _RETIRED_DISCLOSURE_NAMES, (
+            f"{case.calculator.name}: warning code '{warning.code}' is retired"
+        )
+    dumped = case.result.model_dump_json()
+    for name in sorted(_RETIRED_DISCLOSURE_NAMES):
+        assert name not in dumped, f"{case.calculator.name}: '{name}' is in the result"
+
+
+def test_22_ignored_entries_and_predictor_ignored_warnings_agree(case: Case):
+    """Spec §8.8: the ledger's `ignored` rows and the warnings naming them are one list.
+
+    Both directions. Every `ignored` row is named by exactly one `predictor_ignored`
+    warning, and every such warning names only `ignored` rows. The second direction
+    has the live failure mode: the base builds both from `_ignored_reasons`, the
+    mapping filtered to fields with a raw value, so a calculator can name a whole
+    family of conditional predictors at once (`score2_hf` names both type 2 diabetes
+    details whenever either is supplied). Emit the warnings from the unfiltered
+    `computation.ignored_fields` instead and a warning names a field the ledger
+    marks `defaulted` — two disclosures about one input that disagree, which is what
+    §8.8 forbids.
+
+    The reason prose is stripped before the scan, as invariant 12 strips it, so a
+    reason that quotes a field in English ("the supplied age at diabetes
+    diagnosis") is not read as a naming of the field it is not.
+    """
+    fields = sorted(type(case.validated).model_fields)
+    ignored = {v.field for v in case.result.variables if v.state == "ignored"}
+    warnings = [w for w in case.result.warnings if w.code == _IGNORED_WARNING_CODE]
+    reasons = [entry.reason for entry in case.computation().ignored_fields]
+
+    for field in sorted(ignored):
+        naming = [w for w in warnings if _keys_named_in(w.message, [field])]
+        assert len(naming) == 1, (
+            f"{case.calculator.name}: {len(naming)} '{_IGNORED_WARNING_CODE}' "
+            f"warning(s) name the ignored row '{field}'"
+        )
+
+    for warning in warnings:
+        prose = warning.message
+        for reason in reasons:
+            prose = prose.replace(reason, " ")
+        named = _keys_named_in(prose, fields)
+        assert named, (
+            f"{case.calculator.name}: a '{_IGNORED_WARNING_CODE}' warning names no "
+            f"input field: {warning.message!r}"
+        )
+        strays = sorted(set(named) - ignored)
+        assert not strays, (
+            f"{case.calculator.name}: '{_IGNORED_WARNING_CODE}' names {strays}, which "
+            f"has no 'ignored' ledger row (ignored rows: {sorted(ignored)})"
+        )
 
 
 # ---------------------------------------------------------------------------
