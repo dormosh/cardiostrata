@@ -1493,6 +1493,93 @@ def test_a_defaulted_prose_key_naming_no_input_field_raises_naming_it():
 
 
 # ---------------------------------------------------------------------------
+# An override key must produce a row (spec §8, `_check_overrides_ledged`)
+#
+# The five per-field checks above ask only whether a key names a field of the input
+# model. These ask the stronger question, because an arm can decline a real field,
+# and an override that silently stopped applying reads as a clean ledger — which is
+# the case that makes the contract suite's completeness invariants worth running.
+# ---------------------------------------------------------------------------
+
+
+def test_a_defaulted_prose_key_that_produces_no_row_raises_naming_it():
+    """Prose about a default that was never reached explains nothing.
+
+    `creatinine_umol_l` has no model default, so an omitted one gets no row at all
+    (design §6.2) and the sentence has no ledger row to attach to. Before this check
+    the key vanished silently, and the calculator looked like a clean ledger with a
+    disclosure it had stopped making.
+    """
+
+    class ProseWithoutRowCalculator(LedgerCalculator):
+        def _compute(self, p: LedgerInput) -> Computation:
+            return Computation(
+                values=dict(self.computed_values),
+                defaulted_prose={
+                    "creatinine_umol_l": "not supplied; defaulted to the cohort median"
+                },
+            )
+
+    with pytest.raises(ResultContractError) as excinfo:
+        ProseWithoutRowCalculator().calculate({"age": 50})
+
+    assert "creatinine_umol_l" in str(excinfo.value)
+    assert "defaulted_prose" in str(excinfo.value)
+
+
+def test_a_derivation_key_for_a_field_the_caller_omitted_raises_naming_it():
+    """A derivation is consulted only inside the supplied arm, so on an omitted
+    field it is dropped (the finding Task 4's review carried forward).
+
+    PREVENT and HCM are safe today only because their derived fields are required.
+    The first calculator to cap or convert an optional field would lose the
+    disclosure with no signal, and its ledger would read as an untouched value.
+    """
+
+    class CapWithoutRowCalculator(LedgerCalculator):
+        def _compute(self, p: LedgerInput) -> Computation:
+            return Computation(
+                values=dict(self.computed_values),
+                derivations={
+                    "creatinine_umol_l": Derivation(
+                        used_value=133.0, used_unit="umol/L", derivation="capped at 133"
+                    )
+                },
+            )
+
+    with pytest.raises(ResultContractError) as excinfo:
+        CapWithoutRowCalculator().calculate({"age": 50})
+
+    assert "creatinine_umol_l" in str(excinfo.value)
+    assert "derivations" in str(excinfo.value)
+
+
+def test_an_ignored_name_with_no_raw_value_is_not_a_contract_error():
+    """`ignored_fields` is the deliberate exception to the produced-a-row rule.
+
+    `_ignored_reasons` drops a name with no raw value so a calculator can name a
+    whole family of conditional predictors at once — `score2_hf` names both type 2
+    diabetes details whenever either is supplied — and the dropped name keeps the row
+    its own state gives it. Raising here would break that pattern.
+    """
+
+    class FamilyCalculator(LedgerCalculator):
+        def _compute(self, p: LedgerInput) -> Computation:
+            return Computation(
+                values=dict(self.computed_values),
+                ignored_fields=[
+                    IgnoredField(field="creatinine_umol_l", reason="not read on this branch"),
+                    IgnoredField(field="hscrp_mg_l", reason="not read on this branch"),
+                ],
+            )
+
+    result = FamilyCalculator().calculate({"age": 50, "creatinine_umol_l": 88.4})
+
+    assert ledger_entry(result, "creatinine_umol_l").state == "ignored"
+    assert ledger_entry(result, "hscrp_mg_l").state == "defaulted"
+
+
+# ---------------------------------------------------------------------------
 # Task 6: the shared envelope assertions (design §17.1)
 # ---------------------------------------------------------------------------
 

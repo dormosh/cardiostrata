@@ -533,7 +533,19 @@ class BaseCalculator(ABC, Generic[I]):
         method runs, by `_check_derivation_keys`; an `ignored_fields`,
         `imputed_fields`, `defaulted_prose` or `considered_absent` name likewise, by
         `_check_ignored_fields`, `_check_imputed_fields`, `_check_defaulted_prose`
-        and `_check_considered_absent`.
+        and `_check_considered_absent`. Those checks ask only whether the key is a
+        real field; `_check_overrides_ledged` runs after the rows exist and asks the
+        stronger question, because an arm can decline a real field — a
+        `defaulted_prose` key on an omitted field with no default, or a `derivations`
+        key on a field the caller never sent — and prose that reaches no row is a
+        disclosure nobody can read.
+
+        An `ignored_fields` name is the one exception, and it is deliberate:
+        `_ignored_reasons` drops a name with no raw value, which is what lets a
+        calculator name a whole family of conditional predictors at once
+        (`score2_hf`'s two type 2 diabetes details) and what keeps spec §8's
+        invariant 8 true, that a `predictor_ignored` warning names only `ignored`
+        rows.
         """
         fields_set = validated.model_fields_set
         derivations = computation.derivations
@@ -645,7 +657,56 @@ class BaseCalculator(ABC, Generic[I]):
                 )
             )
 
+        self._check_overrides_ledged(computation, variables)
         return variables
+
+    def _check_overrides_ledged(
+        self, computation: Computation, variables: list[Variable]
+    ) -> None:
+        """Reject an override key that produced no ledger row (design §8).
+
+        The five `Computation` overrides are keyed by input field name, and the
+        per-field checks (`_check_derivation_keys` and its four twins) ask only
+        whether a key names a field of the model. That is not enough: an arm can
+        decline a real field. A `defaulted_prose` key on a field the caller omitted
+        and that has no default reaches no row, so the sentence explains nothing, and
+        a `derivations` key on a field the caller never sent is consulted only inside
+        the supplied arm and so vanishes — the drop Task 4's review carried forward,
+        unreachable today only because PREVENT and HCM derive required fields. Each
+        is a disclosure that discloses nothing, silently.
+
+        Checking it after the rows exist is what makes the contract suite's
+        completeness invariants (spec §8.1-§8.5) enforcement rather than observation:
+        with a silent drop, an override that stopped applying reads as a clean ledger.
+
+        `imputed_fields` and `considered_absent` are named for symmetry and are
+        tripwires: an imputation reaches a row for any real field (the imputed arm is
+        the fall-through for a field that is neither supplied nor ignored), and a
+        candidacy declaration appends its own row. `ignored_fields` is excluded, and
+        deliberately: `_ignored_reasons` drops a name with no raw value so a
+        calculator can name a whole family of conditional predictors at once
+        (`score2_hf`'s two type 2 diabetes details), and the dropped name keeps the
+        row its own state gives it.
+        """
+        ledged = {entry.field for entry in variables}
+        groups = (
+            ("derivations", set(computation.derivations)),
+            ("imputed_fields", set(computation.imputed_fields)),
+            ("defaulted_prose", set(computation.defaulted_prose)),
+            ("considered_absent", set(computation.considered_absent)),
+        )
+        problems = [
+            f"{label}: {', '.join(sorted(keys - ledged))}"
+            for label, keys in groups
+            if keys - ledged
+        ]
+        if problems:
+            raise ResultContractError(
+                f"{self.name}._compute returned an override for an input field the "
+                "ledger has no row for — " + "; ".join(problems) + ". A derivation, "
+                "imputation, default sentence or absent candidacy that reaches no "
+                "variables[] row is a disclosure nobody can see (design §8)"
+            )
 
     def measures_for(self, validated: I) -> tuple[MeasureSpec, ...]:
         """The measures this call emits; the default is the declared tuple.
