@@ -20,9 +20,11 @@ Two things this calculator is the corpus's case for:
   would mean "no ladder is published for this measure at all". Those two must not
   collapse, and `TestActionLadder` pins both ends.
 
-Design §9.3 also makes this the corpus's `model_capped_value` case: the 35 mm
+This is also the corpus's input-cap case (spec §2 decision C): the 35 mm
 wall-thickness cap is part of the published model, so it stays a clamp and is
-disclosed rather than rejected.
+ledged as a `Derivation` on `max_wall_thickness` — the cap is on an input, so
+`used_value` is the capped number and no `model_capped_value` Assumption sits
+beside it.
 """
 
 import math
@@ -36,7 +38,7 @@ from cardioriskmcp.calculators.hcm_risk_scd import (
     SCD_RISK_5Y,
     _MAX_WALL_THICKNESS_CAP,
 )
-from cardioriskmcp.core.envelope import RiskResult
+from cardioriskmcp.core.envelope import RiskResult, Variable
 from cardioriskmcp.core.resolution import resolve_band
 from tests.helpers.envelope import (
     assert_action,
@@ -111,13 +113,24 @@ LOW_RISK_PATIENT = _valid_data({
 })
 
 # The pre-migration `test_wall_thickness_cap_applied` 50 mm case: the cap bites, so
-# design §9.3's `model_capped_value` record is present.
+# the ledger's `max_wall_thickness` row carries `used_value` 35 and the prose.
 CAPPED_PATIENT = _valid_data({"max_wall_thickness": 50.0})
 
 
 @pytest.fixture
 def calculator():
     return HcmRiskScdCalculator()
+
+
+def ledger_entry(result: RiskResult, field: str) -> Variable:
+    """The ledger entry for `field`, or a failure listing the fields it has."""
+    for variable in result.variables:
+        if variable.field == field:
+            return variable
+    raise AssertionError(
+        f"'{result.calculator_id}' has no ledger entry for '{field}'. "
+        f"variables[] fields: {', '.join(v.field for v in result.variables)}"
+    )
 
 
 class TestInputModel:
@@ -366,24 +379,45 @@ class TestActionLadder:
 
 
 class TestWallThicknessCapDisclosure:
-    """Design §9.3: the cap is part of the published model, so it is disclosed."""
+    """Spec §2 C: the cap is on an input, so the ledger states it once.
+
+    The 35 mm cap is part of the published model, so it stays a clamp rather than
+    a validation error. `model_capped_value` is retired with it: the capped number
+    is the `used_value` of the `max_wall_thickness` row, and the derivation prose
+    carries the clinical reason. An Assumption beside that row would state one
+    fact twice.
+    """
 
     def test_the_module_cap_is_35_mm(self):
         """The test's manual recomputation and the module must cap at the same number."""
         assert _MAX_WALL_THICKNESS_CAP == 35
 
-    def test_a_thickness_above_the_cap_records_model_capped_value(self, calculator):
-        result = calculator.calculate(CAPPED_PATIENT)
-        records = [a for a in result.assumptions if a.kind == "model_capped_value"]
-        assert len(records) == 1
-        assert records[0].field == "max_wall_thickness"
-        assert records[0].value == float(_MAX_WALL_THICKNESS_CAP)
-        assert "50 mm" in records[0].reason
+    def test_max_wall_thickness_above_the_cap_is_ledged_at_the_capped_value(self, calculator):
+        result = calculator.calculate(_valid_data({"max_wall_thickness": 45.0}))
+        entry = ledger_entry(result, "max_wall_thickness")
 
-    def test_a_thickness_at_or_below_the_cap_records_nothing(self, calculator):
+        assert entry.state == "supplied"
+        assert entry.value == 45.0
+        assert entry.unit == "mm"
+        assert entry.used_value == 35.0
+        assert entry.used_unit == "mm"
+        assert "45 mm" in entry.derivation
+        assert "35 mm" in entry.derivation
+        assert "published HCM Risk-SCD model" in entry.derivation
+
+    def test_no_model_capped_value_assumption_is_emitted(self, calculator):
+        result = calculator.calculate(CAPPED_PATIENT)
+        assert not [a for a in result.assumptions if a.kind == "model_capped_value"]
+
+    def test_a_thickness_at_or_below_the_cap_is_ledged_unchanged(self, calculator):
         for thickness in (15.0, 35.0):
-            result = calculator.calculate(_valid_data({"max_wall_thickness": thickness}))
-            assert result.assumptions == []
+            entry = ledger_entry(
+                calculator.calculate(_valid_data({"max_wall_thickness": thickness})),
+                "max_wall_thickness",
+            )
+            assert entry.value == thickness
+            assert entry.used_value == thickness
+            assert entry.derivation is None
 
     def test_the_cap_does_not_change_the_reported_risk(self, calculator):
         """50 mm and 35 mm are the same patient to this model, and the value says so."""

@@ -362,7 +362,6 @@ def test_assumption_records_what_the_calculator_decided():
     "kind",
     [
         "defaulted_selector",
-        "model_capped_value",
         "result_clamped",
         "applied_factor",
         "ladder_selected",
@@ -382,6 +381,13 @@ def test_imputed_input_is_retired_from_the_assumption_kinds():
     """Spec §3: where an absent input's value came from is a ledger fact, so the
     kind is deleted outright — `state="imputed"` carries it (spec §4.2, §4.3)."""
     assert "imputed_input" not in AssumptionKind.__args__
+
+
+def test_model_capped_value_is_retired_from_the_assumption_kinds():
+    """Spec §2 decision C: a cap on an input is that row's `used_value` and
+    derivation prose, so the kind is deleted outright — an Assumption beside the
+    row would state one fact twice."""
+    assert "model_capped_value" not in AssumptionKind.__args__
 
 
 def test_undeclared_assumption_kind_is_rejected():
@@ -478,7 +484,6 @@ def test_not_supplied_state_requires_a_null_value():
 SEEDED_WARNING_CODES = {
     "no_published_risk_categories",
     "result_clamped",
-    "model_capped_value",
     "applied_factor",
     "defaulted_selector",
     "saturation_risk",
@@ -501,6 +506,12 @@ def test_imputed_input_is_retired_from_the_warning_codes():
     """Spec §3, decision D: the ledger states the imputed numbers, so the code that
     named them in prose goes with the kind — no alias, no deprecated member."""
     assert "imputed_input" not in WARNING_CODES
+
+
+def test_model_capped_value_is_retired_from_the_warning_codes():
+    """Spec §2 decision C: the code retired with the kind it named — an input cap
+    is a `Derivation` row, so the vocabulary drops the name outright."""
+    assert "model_capped_value" not in WARNING_CODES
 
 
 def test_warning_codes_is_a_frozenset_of_snake_case_codes():

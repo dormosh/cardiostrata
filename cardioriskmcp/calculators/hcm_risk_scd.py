@@ -37,9 +37,10 @@ from cardioriskmcp.core.base import (
     BaseCalculator,
     CalculatorInput,
     Computation,
+    Derivation,
 )
 from cardioriskmcp.core.declaration import Band, BandLadder, MeasureSpec
-from cardioriskmcp.core.envelope import Action, Assumption, Guideline
+from cardioriskmcp.core.envelope import Action, Guideline
 
 # Model coefficients from the published algorithm
 _HCM_RISK_SCD_COEFFICIENTS: Dict[str, float] = {
@@ -231,8 +232,8 @@ class HcmRiskScdCalculator(BaseCalculator[HcmRiskScdInput]):
         same `* 100`. What leaves is the `round(risk_percentage, 2)` and
         `_get_risk_level`, because the base rounds to this measure's declared 2 dp
         precision and bands the rounded value (design §10.1, §6.3.1). The cap is
-        the one §9.3 disclosure this model carries, and it is recorded only when
-        the cap actually bites.
+        the one disclosure this model carries, and it is ledged as a derivation on
+        `max_wall_thickness` only when it bites (design §6.3, spec §2 decision C).
         """
         # Cap max wall thickness at 35mm per the model specification
         mwt = min(validated_input.max_wall_thickness, _MAX_WALL_THICKNESS_CAP)
@@ -256,29 +257,30 @@ class HcmRiskScdCalculator(BaseCalculator[HcmRiskScdInput]):
 
         return Computation(
             values={"scd_risk_5y": risk_percentage},
-            assumptions=self._wall_thickness_cap_assumption(validated_input, mwt),
+            derivations=self._wall_thickness_cap_derivation(validated_input),
         )
 
     @staticmethod
-    def _wall_thickness_cap_assumption(
-        validated_input: HcmRiskScdInput, capped_thickness: float
-    ) -> list[Assumption]:
-        """Disclose the model's wall-thickness cap when it bites (design §9.3, §9.4).
+    def _wall_thickness_cap_derivation(
+        validated_input: HcmRiskScdInput,
+    ) -> dict[str, Derivation]:
+        """Ledger the model's wall-thickness cap when it bites (design §6.3, spec §2 C).
 
         The cap is part of the published model, so it stays a clamp rather than a
         validation error, but a caller whose input was reduced must be able to see
-        that the number came from 35 mm and not from their own value. `field` names
-        the input that was capped, not the measure, because the adjustment happens
-        before any risk is computed.
+        that the number came from 35 mm and not from their own value. The cap is on
+        an *input*, so the ledger's `used_value` is the capped number and the
+        derivation prose is the reason — a `model_capped_value` Assumption beside
+        that row would state one fact twice. `unit` stays unset: the supply scale
+        is the field's declared mm, only the quantity moved.
         """
         if validated_input.max_wall_thickness <= _MAX_WALL_THICKNESS_CAP:
-            return []
-        return [
-            Assumption(
-                kind="model_capped_value",
-                field="max_wall_thickness",
-                value=capped_thickness,
-                reason=(
+            return {}
+        return {
+            "max_wall_thickness": Derivation(
+                used_value=_MAX_WALL_THICKNESS_CAP,
+                used_unit="mm",
+                derivation=(
                     f"max_wall_thickness {validated_input.max_wall_thickness:g} mm "
                     f"was capped at {_MAX_WALL_THICKNESS_CAP} mm before the "
                     "prognostic index was computed, as the published HCM Risk-SCD "
@@ -286,4 +288,4 @@ class HcmRiskScdCalculator(BaseCalculator[HcmRiskScdInput]):
                     "reported risk."
                 ),
             )
-        ]
+        }

@@ -1108,7 +1108,8 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
             "nsvt": False, "unexplained_syncope": False,
         },
         # The 50 mm case of `test_wall_thickness_cap_applied`, so the contract suite
-        # sees design §9.3's `model_capped_value` record beside a value identical to
+        # sees the 35 mm cap ledged as a derivation on `max_wall_thickness`
+        # (design §6.3, spec §2 decision C) beside a value identical to
         # the same patient at 35 mm.
         {
             "age": 30, "max_wall_thickness": 50.0, "la_diameter": 40.0,

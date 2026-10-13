@@ -5,8 +5,9 @@ every emitted code is in this set. Codes are added here in the migration task th
 needs them, so the set grows as calculators are migrated; a code is removed only
 when the disclosure surface it names is retired outright (design §3's clean break —
 `unit_interpreted` left with the assumption kind the ledger replaced in spec §6.3,
-and `imputed_input` left with the kind and the warning the `state="imputed"` ledger
-row replaced in spec §3).
+`imputed_input` left with the kind and the warning the `state="imputed"` ledger row
+replaced in spec §3, and `model_capped_value` left with the kind an input-cap
+`Derivation` row replaced in spec §2 decision C).
 """
 
 WARNING_CODES: frozenset[str] = frozenset(
@@ -14,9 +15,10 @@ WARNING_CODES: frozenset[str] = frozenset(
         # Emitted by the base, once per distinct reason string, naming every measure
         # key whose band state is NoBandsPublished with that reason (design §6.6).
         "no_published_risk_categories",
-        # Arithmetic adjustments the caller must see (design §9.3, §9.4).
+        # Arithmetic adjustments the caller must see (design §9.3, §9.4). These are
+        # measure-level facts; an input-level cap is ledged as a `Derivation` row
+        # instead (spec §2 decision C).
         "result_clamped",
-        "model_capped_value",
         "applied_factor",
         "defaulted_selector",
         # A published threshold is exclusive, so an input sitting exactly on it
