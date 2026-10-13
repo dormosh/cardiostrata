@@ -207,30 +207,34 @@ class PreventCvdBase10yInput(CalculatorInput):
         ...,
         ge=30,
         le=79,
+        title="Patient age",
         description="Patient age in years (30-79)",
         json_schema_extra={"units": "years"},
     )
     sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
         ...,
+        title="Sex",
         description="Sex category (male or female). Accepts: male, female, m, f (case-insensitive)",
     )
     sbp: float = Field(
         ...,
         ge=90,
         le=180,
+        title="Systolic blood pressure",
         description="Systolic blood pressure in mmHg (90-180)",
         json_schema_extra={"units": "mmHg"},
     )
-    bp_tx: bool = Field(..., description="On blood pressure treatment")
-    total_c: float = Field(..., gt=0, description="Total cholesterol")
-    hdl_c: float = Field(..., gt=0, description="HDL cholesterol")
-    statin: bool = Field(..., description="On statin therapy")
-    dm: bool = Field(..., description="Has diabetes mellitus")
-    smoking: bool = Field(..., description="Currently smoking")
+    bp_tx: bool = Field(..., title="Blood pressure treatment", description="On blood pressure treatment")
+    total_c: float = Field(..., gt=0, title="Total cholesterol", description="Total cholesterol")
+    hdl_c: float = Field(..., gt=0, title="HDL cholesterol", description="HDL cholesterol")
+    statin: bool = Field(..., title="Statin therapy", description="On statin therapy")
+    dm: bool = Field(..., title="Diabetes mellitus", description="Has diabetes mellitus")
+    smoking: bool = Field(..., title="Current smoking", description="Currently smoking")
     egfr: float = Field(
         ...,
         ge=15,
         le=140,
+        title="eGFR",
         description="eGFR in mL/min/1.73m² (15-140)",
         json_schema_extra={"units": "mL/min/1.73 m2"},
     )
@@ -238,15 +242,18 @@ class PreventCvdBase10yInput(CalculatorInput):
         ...,
         ge=18.5,
         le=39.9,
+        title="Body mass index",
         description="BMI in kg/m² (18.5-39.9)",
         json_schema_extra={"units": "kg/m2"},
     )
     chol_unit: Annotated[Literal["mg/dl", "mmol/l"], BeforeValidator(_normalize_chol_unit)] = Field(
         default="mg/dl",
+        title="Cholesterol unit",
         description="Cholesterol unit: mg/dL or mmol/L",
     )
     outcome: Annotated[PreventOutcome, BeforeValidator(_normalize_outcome)] = Field(
         default=PreventOutcome.TOTAL_CVD,
+        title="Cardiovascular outcome",
         description=(
             "Cardiovascular outcome to predict.\n\n"
             "Allowed values:\n"

@@ -79,17 +79,19 @@ class SmartInput(CalculatorInput):
     disease risk for patients with established vascular disease.
     """
 
-    age: float = Field(..., ge=18, le=100, description="Patient age in years", json_schema_extra={"units": "years"})
+    age: float = Field(..., ge=18, le=100, title="Patient age", description="Patient age in years", json_schema_extra={"units": "years"})
     sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
         ...,
+        title="Sex",
         description="Sex category (male or female)",
     )
-    diabetes: bool = Field(..., description="Diabetes mellitus diagnosis")
-    current_smoking: bool = Field(..., description="Current smoking status")
+    diabetes: bool = Field(..., title="Diabetes mellitus", description="Diabetes mellitus diagnosis")
+    current_smoking: bool = Field(..., title="Current smoking", description="Current smoking status")
     systolic_bp: float = Field(
         ...,
         ge=50,
         le=300,
+        title="Systolic blood pressure",
         description="Systolic blood pressure in mmHg",
         json_schema_extra={"units": "mmHg"},
     )
@@ -97,6 +99,7 @@ class SmartInput(CalculatorInput):
         ...,
         ge=0.1,
         le=20.0,
+        title="Total cholesterol",
         description="Total cholesterol in mmol/L",
         json_schema_extra={"units": "mmol/L"},
     )
@@ -104,27 +107,30 @@ class SmartInput(CalculatorInput):
         ...,
         ge=0.1,
         le=10.0,
+        title="HDL cholesterol",
         description="HDL-cholesterol in mmol/L",
         json_schema_extra={"units": "mmol/L"},
     )
-    hscrp: float = Field(..., ge=0.01, le=50.0, description="hs-CRP in mg/dL", json_schema_extra={"units": "mg/dL"})
+    hscrp: float = Field(..., ge=0.01, le=50.0, title="hs-CRP", description="hs-CRP in mg/dL", json_schema_extra={"units": "mg/dL"})
     egfr: float = Field(
         ...,
         ge=10,
         le=150,
+        title="eGFR",
         description="eGFR (CKD-EPI) in mL/min/1.73m²",
         json_schema_extra={"units": "mL/min/1.73 m2"},
     )
     years_since_first_event: float = Field(
         ...,
         ge=0,
+        title="Years since first diagnosis of vascular disease",
         description="Years since first diagnosis of vascular disease",
         json_schema_extra={"units": "years"},
     )
-    cad: bool = Field(..., description="History of coronary artery disease")
-    cevd: bool = Field(..., description="History of cerebrovascular disease")
-    aaa: bool = Field(..., description="History of abdominal aortic aneurysm")
-    pad: bool = Field(..., description="History of peripheral arterial disease")
+    cad: bool = Field(..., title="Coronary artery disease", description="History of coronary artery disease")
+    cevd: bool = Field(..., title="Cerebrovascular disease", description="History of cerebrovascular disease")
+    aaa: bool = Field(..., title="Abdominal aortic aneurysm", description="History of abdominal aortic aneurysm")
+    pad: bool = Field(..., title="Peripheral arterial disease", description="History of peripheral arterial disease")
 
 
 # =========================================================

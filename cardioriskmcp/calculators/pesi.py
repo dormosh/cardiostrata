@@ -71,22 +71,24 @@ _PESI_COEFFS = {
 class PesiInput(CalculatorInput):
     """Input model for Pulmonary Embolism Severity Index (PESI) score calculator."""
 
-    age: int = Field(..., ge=18, le=120, description="Patient age in years", json_schema_extra={"units": "years"})
+    age: int = Field(..., ge=18, le=120, title="Patient age", description="Patient age in years", json_schema_extra={"units": "years"})
     sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
         ...,
+        title="Sex",
         description="Sex category (male or female). Accepts: male, female, m, f (case-insensitive)",
     )
-    cancer_history: bool = Field(..., description="Active malignant neoplasm (treated within 6 months or palliative)")
+    cancer_history: bool = Field(..., title="Active malignant neoplasm", description="Active malignant neoplasm (treated within 6 months or palliative)")
     heart_failure_history: bool = Field(
-        ..., description="History of heart failure (clinical or radiographic evidence)"
+        ..., title="History of heart failure", description="History of heart failure (clinical or radiographic evidence)"
     )
     chronic_lung_disease: bool = Field(
-        ..., description="History of chronic lung disease (e.g., COPD, cystic fibrosis)"
+        ..., title="History of chronic lung disease", description="History of chronic lung disease (e.g., COPD, cystic fibrosis)"
     )
     heart_rate: int = Field(
         ...,
         ge=30,
         le=300,
+        title="Heart rate",
         description="Heart rate in beats per minute",
         json_schema_extra={"units": "beats/min"},
     )
@@ -94,6 +96,7 @@ class PesiInput(CalculatorInput):
         ...,
         ge=50,
         le=300,
+        title="Systolic blood pressure",
         description="Systolic blood pressure in mmHg",
         json_schema_extra={"units": "mmHg"},
     )
@@ -101,6 +104,7 @@ class PesiInput(CalculatorInput):
         ...,
         ge=5,
         le=100,
+        title="Respiratory rate",
         description="Respiratory rate in breaths per minute",
         json_schema_extra={"units": "breaths/min"},
     )
@@ -108,12 +112,13 @@ class PesiInput(CalculatorInput):
         ...,
         ge=30.0,
         le=45.0,
+        title="Body temperature",
         description="Body temperature in degrees Celsius",
         json_schema_extra={"units": "degrees_celsius"},
     )
-    altered_mental_status: bool = Field(..., description="Altered mental status compared to baseline")
+    altered_mental_status: bool = Field(..., title="Altered mental status", description="Altered mental status compared to baseline")
     oxygen_saturation: float = Field(
-        ..., ge=50.0, le=100.0, description="Arterial oxygen saturation percentage",
+        ..., ge=50.0, le=100.0, title="Arterial oxygen saturation", description="Arterial oxygen saturation percentage",
         json_schema_extra={"units": "percent"},
     )
 

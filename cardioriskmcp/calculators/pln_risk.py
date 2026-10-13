@@ -75,6 +75,7 @@ class PlnRiskInput(CalculatorInput):
         ...,
         ge=10,
         le=90,
+        title="Left ventricular ejection fraction",
         description="Left ventricular ejection fraction in percentage (10-90%)",
         json_schema_extra={"units": "percent"},
     )
@@ -82,15 +83,18 @@ class PlnRiskInput(CalculatorInput):
         ...,
         ge=0,
         le=12,
+        title="Number of leads with T-wave inversions",
         description="Number of leads with T-wave inversions (anterior + inferior leads, 0-12)",
     )
     low_amplitude_qrs: bool = Field(
         ...,
+        title="Low amplitude QRS",
         description="Low amplitude QRS on ECG",
     )
     pvc_burden: float = Field(
         ...,
         gt=0,
+        title="24-hour PVC count",
         description="24-hour PVC count on ambulatory monitoring (must be >0)",
     )
 

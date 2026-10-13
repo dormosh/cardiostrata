@@ -144,6 +144,7 @@ class RcriInput(CalculatorInput):
 
     history_of_ischaemic_heart_disease: bool = Field(
         ...,
+        title="History of ischaemic heart disease",
         description=(
             "History of ischaemic heart disease: prior myocardial infarction, "
             "a positive exercise test, current chest pain considered due to "
@@ -154,6 +155,7 @@ class RcriInput(CalculatorInput):
 
     history_of_congestive_heart_failure: bool = Field(
         ...,
+        title="History of congestive heart failure",
         description=(
             "History of congestive heart failure: pulmonary oedema, bilateral "
             "rales or S3 gallop, paroxysmal nocturnal dyspnoea, or chest "
@@ -164,6 +166,7 @@ class RcriInput(CalculatorInput):
 
     history_of_cerebrovascular_disease: bool = Field(
         ...,
+        title="History of cerebrovascular disease",
         description=(
             "History of cerebrovascular disease: prior transient ischaemic "
             "attack or stroke. Scores 1 point."
@@ -172,6 +175,7 @@ class RcriInput(CalculatorInput):
 
     insulin_treated_diabetes: bool = Field(
         ...,
+        title="Insulin-treated diabetes",
         description=(
             "Diabetes treated with insulin pre-operatively. Insulin only - a "
             "patient on metformin or diet alone scores 0. Scores 1 point."
@@ -180,6 +184,7 @@ class RcriInput(CalculatorInput):
 
     serum_creatinine_mg_dl: Optional[float] = Field(
         None, gt=0, le=20,
+        title="Pre-operative serum creatinine",
         description=(
             "Pre-operative serum creatinine in mg/dL. Scores 1 point at "
             ">=2.0 mg/dL. Provide exactly one of serum_creatinine_mg_dl or "
@@ -190,6 +195,7 @@ class RcriInput(CalculatorInput):
 
     serum_creatinine_umol_l: Optional[float] = Field(
         None, gt=0, le=2000,
+        title="Pre-operative serum creatinine",
         description=(
             "Pre-operative serum creatinine in umol/L. Scores 1 point at "
             ">=176.8 umol/L (= 2.0 mg/dL). Provide exactly one of "
@@ -200,6 +206,7 @@ class RcriInput(CalculatorInput):
 
     surgery_category: Annotated[SurgeryCategory, BeforeValidator(_normalize_surgery_category)] = Field(
         ...,
+        title="Type of non-cardiac surgery",
         description=(
             "Type of non-cardiac surgery. 'intraperitoneal', 'intrathoracic' "
             "and 'suprainguinal_vascular' score 1 point; 'other' scores 0. "

@@ -126,18 +126,20 @@ class Smart2Input(CalculatorInput):
     All fields are required except for 'years' which defaults to 10 year prediction horizon.
     """
 
-    age: float = Field(..., ge=0, description="Patient age in years", json_schema_extra={"units": "years"})
+    age: float = Field(..., ge=0, title="Patient age", description="Patient age in years", json_schema_extra={"units": "years"})
     sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
         ...,
+        title="Sex",
         description="Sex category (male or female)",
     )
-    aspirin: bool = Field(..., description="Aspirin or equivalent use")
-    current_smoking: bool = Field(..., description="Current smoking status")
-    diabetes: bool = Field(..., description="Diabetes mellitus diagnosis")
+    aspirin: bool = Field(..., title="Aspirin or equivalent use", description="Aspirin or equivalent use")
+    current_smoking: bool = Field(..., title="Current smoking", description="Current smoking status")
+    diabetes: bool = Field(..., title="Diabetes mellitus", description="Diabetes mellitus diagnosis")
     systolic_bp: float = Field(
         ...,
         ge=50,
         le=300,
+        title="Systolic blood pressure",
         description="Systolic blood pressure in mmHg",
         json_schema_extra={"units": "mmHg"},
     )
@@ -145,6 +147,7 @@ class Smart2Input(CalculatorInput):
         ...,
         ge=0.1,
         le=20.0,
+        title="Non-HDL cholesterol",
         description="Non-HDL cholesterol in mmol/L",
         json_schema_extra={"units": "mmol/L"},
     )
@@ -152,23 +155,26 @@ class Smart2Input(CalculatorInput):
         ...,
         ge=10,
         le=150,
+        title="eGFR",
         description="eGFR (CKD-EPI) in mL/min/1.73m2",
         json_schema_extra={"units": "mL/min/1.73 m2"},
     )
-    hscrp: float = Field(..., ge=0.01, le=50.0, description="hsCRP in mg/L", json_schema_extra={"units": "mg/L"})
+    hscrp: float = Field(..., ge=0.01, le=50.0, title="hs-CRP", description="hsCRP in mg/L", json_schema_extra={"units": "mg/L"})
     years_since_ascvd: float = Field(
         ...,
         ge=0,
+        title="Years since first ASCVD diagnosis",
         description="Years since first ASCVD diagnosis",
         json_schema_extra={"units": "years"},
     )
-    cad: bool = Field(..., description="Coronary artery disease diagnosis")
-    cevd: bool = Field(..., description="Cerebrovascular disease diagnosis")
-    pad: bool = Field(..., description="Peripheral artery disease diagnosis")
-    aaa: bool = Field(..., description="Abdominal aortic aneurysm diagnosis")
+    cad: bool = Field(..., title="Coronary artery disease", description="Coronary artery disease diagnosis")
+    cevd: bool = Field(..., title="Cerebrovascular disease", description="Cerebrovascular disease diagnosis")
+    pad: bool = Field(..., title="Peripheral arterial disease", description="Peripheral artery disease diagnosis")
+    aaa: bool = Field(..., title="Abdominal aortic aneurysm", description="Abdominal aortic aneurysm diagnosis")
     years: int = Field(
         10,
         ge=1, le=10,
+        title="Prediction horizon",
         description=(
             "Which horizon is the headline measure. All ten yearly horizons "
             "(1-10 years) are returned on every call, so this selector chooses "
@@ -182,6 +188,7 @@ class Smart2Input(CalculatorInput):
         BeforeValidator(_normalize_region),
     ] = Field(
         ...,
+        title="Geographic region",
         description="Geographic region for recalibration",
         examples=["europe_low", "asia", "north_america"],
     )

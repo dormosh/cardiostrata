@@ -55,31 +55,34 @@ class Reveal2LiteInput(CalculatorInput):
 
     bnp_level: Optional[float] = Field(
         None, ge=0, le=5000,
+        title="BNP level",
         description="BNP level in pg/mL. Optional; mutually exclusive with nt_probnp_level",
         json_schema_extra={"units": "pg/mL"},
     )
     nt_probnp_level: Optional[float] = Field(
         None, ge=0, le=50000,
+        title="NT-proBNP level",
         description="NT-proBNP level in pg/mL. Optional; mutually exclusive with bnp_level",
         json_schema_extra={"units": "pg/mL"},
     )
     six_minute_walk_distance: int = Field(
-        ..., ge=0, le=1000, description="6-minute walk distance in meters",
+        ..., ge=0, le=1000, title="6-minute walk distance", description="6-minute walk distance in meters",
         json_schema_extra={"units": "metres"},
     )
     nyha_class: int = Field(
-        ..., ge=1, le=4, description="NYHA/WHO functional class (1-4)",
+        ..., ge=1, le=4, title="NYHA/WHO functional class", description="NYHA/WHO functional class (1-4)",
     )
     systolic_bp: int = Field(
-        ..., ge=50, le=250, description="Systolic blood pressure in mmHg",
+        ..., ge=50, le=250, title="Systolic blood pressure", description="Systolic blood pressure in mmHg",
         json_schema_extra={"units": "mmHg"},
     )
     heart_rate: int = Field(
-        ..., ge=30, le=200, description="Heart rate in beats per minute",
+        ..., ge=30, le=200, title="Heart rate", description="Heart rate in beats per minute",
         json_schema_extra={"units": "beats/min"},
     )
     renal_insufficiency: bool = Field(
         ...,
+        title="Renal insufficiency",
         description="eGFR < 60 mL/min/1.73m2 or clinical renal insufficiency",
     )
 

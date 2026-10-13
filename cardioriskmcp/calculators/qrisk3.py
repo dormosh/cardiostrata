@@ -300,24 +300,28 @@ class QRISK3Input(CalculatorInput):
         ...,
         ge=40,
         le=84,
+        title="Patient age",
         description="Patient age in years (40-84)",
         json_schema_extra={"units": "years"},
     )
     sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
         ...,
+        title="Sex",
         description="Sex category (male or female)",
     )
-    bmi: float = Field(..., ge=15, le=60, description="Body mass index (15-60)")
+    bmi: float = Field(..., ge=15, le=60, title="Body mass index", description="Body mass index (15-60)")
     cholesterol_hdl_ratio: float = Field(
         ...,
         ge=1.0,
         le=15.0,
+        title="Total cholesterol to HDL cholesterol ratio",
         description="Total cholesterol to HDL cholesterol ratio",
     )
     systolic_bp: float = Field(
         ...,
         ge=80,
         le=220,
+        title="Systolic blood pressure",
         description="Systolic blood pressure in mmHg (80-220)",
         json_schema_extra={"units": "mmHg"},
     )
@@ -325,12 +329,14 @@ class QRISK3Input(CalculatorInput):
         ...,
         ge=0,
         le=30,
+        title="Standardized systolic blood pressure",
         description="Standardized systolic blood pressure value (0-30)",
     )
     townsend_score: float = Field(
         ...,
         ge=-15,
         le=15,
+        title="Townsend deprivation index",
         description="Townsend deprivation index (-15 to 15)",
     )
     smoking_status: Annotated[
@@ -338,6 +344,7 @@ class QRISK3Input(CalculatorInput):
         BeforeValidator(_normalize_to_key),
     ] = Field(
         ...,
+        title="Smoking status",
         description="Smoking status: non_smoker, ex_smoker, light_smoker, moderate_smoker, heavy_smoker",
     )
     ethnicity: Annotated[
@@ -355,6 +362,7 @@ class QRISK3Input(CalculatorInput):
         BeforeValidator(_normalize_to_key),
     ] = Field(
         ...,
+        title="Ethnicity",
         description=(
             "Ethnicity category: white, indian, pakistani, bangladeshi, other_asian, "
             "black_caribbean, black_african, chinese, other"
@@ -362,18 +370,22 @@ class QRISK3Input(CalculatorInput):
     )
     atrial_fibrillation: bool = Field(
         ...,
+        title="Atrial fibrillation",
         description="Atrial fibrillation diagnosis",
     )
     atypical_antipsychotic: bool = Field(
         ...,
+        title="Atypical antipsychotic medication use",
         description="Atypical antipsychotic medication use",
     )
     corticosteroids: bool = Field(
         ...,
+        title="Corticosteroid medication use",
         description="Corticosteroid medication use",
     )
     chronic_kidney_disease: bool = Field(
         ...,
+        title="Chronic kidney disease",
         description="Chronic kidney disease diagnosis",
     )
     diabetes_status: Annotated[
@@ -381,34 +393,42 @@ class QRISK3Input(CalculatorInput):
         BeforeValidator(_normalize_to_key),
     ] = Field(
         "none",
+        title="Diabetes status",
         description="Diabetes status: none, type1, or type2",
     )
     erectile_dysfunction: bool = Field(
         ...,
+        title="Erectile dysfunction",
         description="Erectile dysfunction (males only)",
     )
     family_history_cvd: bool = Field(
         ...,
+        title="Family history of cardiovascular disease",
         description="Family history of cardiovascular disease",
     )
     migraine: bool = Field(
         ...,
+        title="Migraine",
         description="Migraine diagnosis (females only)",
     )
     rheumatoid_arthritis: bool = Field(
         ...,
+        title="Rheumatoid arthritis",
         description="Rheumatoid arthritis diagnosis",
     )
     severe_mental_illness: bool = Field(
         ...,
+        title="Severe mental illness",
         description="Severe mental illness (schizophrenia, bipolar, recurrent depression)",
     )
     systemic_lupus_erythematosus: bool = Field(
         ...,
+        title="Systemic lupus erythematosus",
         description="Systemic lupus erythematosus diagnosis",
     )
     treated_hypertension: bool = Field(
         ...,
+        title="Treated hypertension",
         description="Treated hypertension diagnosis",
     )
 

@@ -44,15 +44,16 @@ _SPESI_COEFFS = {
 class SpesiInput(CalculatorInput):
     """Input model for Simplified Pulmonary Embolism Severity Index (sPESI) score calculator."""
 
-    age: int = Field(..., ge=18, le=120, description="Patient age in years", json_schema_extra={"units": "years"})
-    cancer_history: bool = Field(..., description="Active malignant neoplasm (treated within 6 months or palliative)")
+    age: int = Field(..., ge=18, le=120, title="Patient age", description="Patient age in years", json_schema_extra={"units": "years"})
+    cancer_history: bool = Field(..., title="Active malignant neoplasm", description="Active malignant neoplasm (treated within 6 months or palliative)")
     chronic_cardiopulmonary_disease: bool = Field(
-        ..., description="History of chronic cardiopulmonary disease (heart failure or chronic lung disease)"
+        ..., title="History of chronic cardiopulmonary disease", description="History of chronic cardiopulmonary disease (heart failure or chronic lung disease)"
     )
     heart_rate: int = Field(
         ...,
         ge=30,
         le=300,
+        title="Heart rate",
         description="Heart rate in beats per minute",
         json_schema_extra={"units": "beats/min"},
     )
@@ -60,11 +61,12 @@ class SpesiInput(CalculatorInput):
         ...,
         ge=50,
         le=300,
+        title="Systolic blood pressure",
         description="Systolic blood pressure in mmHg",
         json_schema_extra={"units": "mmHg"},
     )
     oxygen_saturation: float = Field(
-        ..., ge=50.0, le=100.0, description="Arterial oxygen saturation percentage",
+        ..., ge=50.0, le=100.0, title="Arterial oxygen saturation", description="Arterial oxygen saturation percentage",
         json_schema_extra={"units": "percent"},
     )
 

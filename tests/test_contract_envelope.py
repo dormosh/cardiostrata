@@ -757,6 +757,21 @@ def test_no_input_model_names_the_field_gender(calc_id: str):
     assert "gender" not in _INPUT_PROPERTIES[calc_id]
 
 
+@pytest.mark.parametrize("calc_id", CALCULATOR_IDS)
+def test_every_input_field_carries_a_title(calc_id: str):
+    """The resolved-variable ledger's label falls back to the snake_case field
+    name when the input field has no pydantic `title` (spec §6.4), so an
+    untitled field makes the ledger read like code to an agent extracting
+    values from a ward note. Every input field carries one.
+    """
+    untitled = [
+        name
+        for name, field in calculator_for(calc_id).get_input_model().model_fields.items()
+        if not field.title
+    ]
+    assert not untitled, f"{calc_id}: input field(s) without a title: {', '.join(untitled)}"
+
+
 # ---------------------------------------------------------------------------
 # design §17.3: one boundary test per declared band edge
 # ---------------------------------------------------------------------------

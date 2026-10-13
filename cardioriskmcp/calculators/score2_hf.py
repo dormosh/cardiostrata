@@ -291,6 +291,7 @@ class Score2HfInput(CalculatorInput):
         ...,
         ge=MIN_AGE,
         le=MAX_AGE,
+        title="Patient age",
         description=(
             "Age in years (40-84, the range of the official SCORE2-HF "
             "calculator). The 30-year estimate is only available at ages "
@@ -300,12 +301,14 @@ class Score2HfInput(CalculatorInput):
     )
     sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
         ...,
+        title="Sex",
         description="Sex category (male or female); all coefficients are sex-specific.",
     )
     systolic_bp: float = Field(
         ...,
         ge=100,
         le=200,
+        title="Systolic blood pressure",
         description=(
             "Systolic blood pressure in mmHg (100-200). Enters as "
             "(sbp - 120)/20, interacted with age and with antihypertensive "
@@ -317,6 +320,7 @@ class Score2HfInput(CalculatorInput):
         ...,
         ge=15,
         le=65,
+        title="Body mass index",
         description=(
             "Body mass index in kg/m2 (15-65). Enters as (bmi - 25)/5 with a "
             "quadratic term whose sign differs by sex."
@@ -325,6 +329,7 @@ class Score2HfInput(CalculatorInput):
     )
     current_smoking: bool = Field(
         ...,
+        title="Current smoking",
         description=(
             "Current smoker. The model contrasts current smoking against "
             "everything else, so former and never smokers are both False."
@@ -332,6 +337,7 @@ class Score2HfInput(CalculatorInput):
     )
     antihypertensive_medication: bool = Field(
         ...,
+        title="Antihypertensive medication",
         description=(
             "Currently taking antihypertensive medication. This is medication "
             "use, NOT a diagnosis of hypertension: a patient with "
@@ -343,6 +349,7 @@ class Score2HfInput(CalculatorInput):
         ...,
         ge=MIN_EGFR,
         le=MAX_EGFR,
+        title="Estimated glomerular filtration rate",
         description=(
             "Estimated GFR in mL/min/1.73 m2, calculated with the CKD-EPI 2021 "
             "creatinine-based equation (race-free). Note that SCORE2-Diabetes "
@@ -354,6 +361,7 @@ class Score2HfInput(CalculatorInput):
     )
     diabetes: bool = Field(
         ...,
+        title="Type 2 diabetes mellitus",
         description=(
             "History of type 2 diabetes mellitus (self-report and/or "
             "biochemistry/treatment). The model has no representation of type "
@@ -364,6 +372,7 @@ class Score2HfInput(CalculatorInput):
         None,
         ge=20,
         le=MAX_AGE,
+        title="Age at type 2 diabetes diagnosis",
         description=(
             "Age at type 2 diabetes diagnosis in years (20 to current age). "
             "Used only when diabetes is True; when it is missing for a "
@@ -377,6 +386,7 @@ class Score2HfInput(CalculatorInput):
         None,
         ge=10,
         le=250,
+        title="HbA1c",
         description=(
             "Glycated haemoglobin in mmol/mol (IFCC units), range 10-250. "
             "Used only when diabetes is True; when it is missing for a "
@@ -391,6 +401,7 @@ class Score2HfInput(CalculatorInput):
         BeforeValidator(_normalize_region),
     ] = Field(
         ...,
+        title="European region cardiovascular risk category",
         description=(
             "European region cardiovascular risk category used for "
             "recalibration.\n\n"

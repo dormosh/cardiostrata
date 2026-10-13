@@ -73,65 +73,75 @@ class Reveal2Input(CalculatorInput):
         BeforeValidator(_normalize_who_subgroup),
     ] = Field(
         ...,
+        title="WHO Group 1 PAH subgroup",
         description=(
             "WHO Group 1 PAH subgroup. 'other' or 'ipah' = idiopathic/drug-toxin/CHD/HIV (0 pts), "
             "'ctd' = connective tissue disease (+1), 'familial' or 'heritable' (+2), "
             "'portopulmonary' (+3). Accepts values case-insensitively."
         ),
     )
-    age: int = Field(..., ge=18, le=120, description="Patient age in years", json_schema_extra={"units": "years"})
+    age: int = Field(..., ge=18, le=120, title="Patient age", description="Patient age in years", json_schema_extra={"units": "years"})
     sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
         ...,
+        title="Sex",
         description="Sex category (male or female). Accepts: male, female, m, f (case-insensitive)",
     )
     renal_insufficiency: bool = Field(
         ...,
+        title="Renal insufficiency",
         description="eGFR < 60 mL/min/1.73m2 or clinical renal insufficiency",
     )
     nyha_class: int = Field(
-        ..., ge=1, le=4, description="NYHA/WHO functional class (1-4)"
+        ..., ge=1, le=4, title="NYHA/WHO functional class", description="NYHA/WHO functional class (1-4)"
     )
     systolic_bp: int = Field(
-        ..., ge=50, le=250, description="Systolic blood pressure in mmHg",
+        ..., ge=50, le=250, title="Systolic blood pressure", description="Systolic blood pressure in mmHg",
         json_schema_extra={"units": "mmHg"},
     )
     heart_rate: int = Field(
-        ..., ge=30, le=200, description="Heart rate in beats per minute",
+        ..., ge=30, le=200, title="Heart rate", description="Heart rate in beats per minute",
         json_schema_extra={"units": "beats/min"},
     )
     hospitalization_in_6mo: bool = Field(
         ...,
+        title="All-cause hospitalization within the last 6 months",
         description="Any all-cause hospitalization within the last 6 months",
     )
     six_minute_walk_distance: int = Field(
-        ..., ge=0, le=1000, description="6-minute walk distance in meters",
+        ..., ge=0, le=1000, title="6-minute walk distance", description="6-minute walk distance in meters",
         json_schema_extra={"units": "metres"},
     )
     bnp_level: Optional[float] = Field(
         None, ge=0, le=5000,
+        title="BNP level",
         description="BNP level in pg/mL. Optional; mutually exclusive with nt_probnp_level",
         json_schema_extra={"units": "pg/mL"},
     )
     nt_probnp_level: Optional[float] = Field(
         None, ge=0, le=50000,
+        title="NT-proBNP level",
         description="NT-proBNP level in pg/mL. Optional; mutually exclusive with bnp_level",
         json_schema_extra={"units": "pg/mL"},
     )
     pericardial_effusion: bool = Field(
         ...,
+        title="Pericardial effusion",
         description="Presence of pericardial effusion on echocardiogram",
     )
     dlco_predicted: float = Field(
         ..., ge=0, le=100,
+        title="DLCO percent predicted",
         description="DLCO percent predicted on pulmonary function test",
         json_schema_extra={"units": "percent"},
     )
     mrap_gt_20: bool = Field(
         ...,
+        title="Mean right atrial pressure greater than 20 mmHg",
         description="Mean right atrial pressure > 20 mmHg on RHC within 1 year",
     )
     pvr_lt_5: bool = Field(
         ...,
+        title="Pulmonary vascular resistance less than 5 Wood units",
         description="Pulmonary vascular resistance < 5 Wood units on RHC",
     )
 

@@ -346,6 +346,7 @@ class Smart2HfInput(CalculatorInput):
         ...,
         ge=MIN_AGE,
         le=MAX_AGE,
+        title="Age at prediction",
         description=(
             "Age in completed years at the time of prediction. Eligible range "
             "40-90; a 10-year horizon requires age <= 80."
@@ -354,6 +355,7 @@ class Smart2HfInput(CalculatorInput):
     )
     sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
         ...,
+        title="Biological sex",
         description=(
             "Biological sex. Both linear predictors carry sex centering factors "
             "and, for men, a full set of sex-interaction terms."
@@ -363,33 +365,36 @@ class Smart2HfInput(CalculatorInput):
         ...,
         ge=0,
         le=50,
+        title="Years since first ASCVD diagnosis",
         description=(
             "Years since first ASCVD diagnosis (CAD, CeVD, PAD or AAA). "
             "Enters both models as sqrt(years) - sqrt(1)."
         ),
         json_schema_extra={"units": "years"},
     )
-    cad: bool = Field(..., description="Coronary artery disease present")
-    cevd: bool = Field(..., description="Cerebrovascular disease present")
-    pad: bool = Field(..., description="Peripheral artery disease present")
-    aaa: bool = Field(..., description="Abdominal aortic aneurysm present")
+    cad: bool = Field(..., title="Coronary artery disease", description="Coronary artery disease present")
+    cevd: bool = Field(..., title="Cerebrovascular disease", description="Cerebrovascular disease present")
+    pad: bool = Field(..., title="Peripheral arterial disease", description="Peripheral artery disease present")
+    aaa: bool = Field(..., title="Abdominal aortic aneurysm", description="Abdominal aortic aneurysm present")
     atrial_fibrillation: bool = Field(
         ...,
+        title="Atrial fibrillation",
         description=(
             "History of atrial fibrillation. Not part of SMART2; the strongest "
             "single HF-specific weight in this model (HR 2.37)."
         ),
     )
-    diabetes: bool = Field(..., description="Diabetes mellitus present")
-    current_smoking: bool = Field(..., description="Current smoker")
+    diabetes: bool = Field(..., title="Diabetes mellitus", description="Diabetes mellitus present")
+    current_smoking: bool = Field(..., title="Current smoker", description="Current smoker")
     systolic_bp: float = Field(
-        ..., ge=90, le=200, description="Systolic blood pressure in mmHg",
+        ..., ge=90, le=200, title="Systolic blood pressure", description="Systolic blood pressure in mmHg",
         json_schema_extra={"units": "mmHg"},
     )
     bmi: float = Field(
         ...,
         ge=15,
         le=60,
+        title="Body mass index",
         description=(
             "Body mass index in kg/m2. Not part of SMART2; added for HF "
             "prediction. Enters incident HF linearly and non-HF death as a "
@@ -401,6 +406,7 @@ class Smart2HfInput(CalculatorInput):
         CRP_DEFAULT_MG_L,
         ge=0.1,
         le=100,
+        title="C-reactive protein",
         description=(
             "C-reactive protein in mg/L. Optional: defaults to 2.0 mg/L, the "
             "model's centring value, when unmeasured (derivation-cohort median "
@@ -413,6 +419,7 @@ class Smart2HfInput(CalculatorInput):
         ...,
         ge=15,
         le=150,
+        title="Estimated glomerular filtration rate",
         description=(
             "Estimated GFR (CKD-EPI 2009) in mL/min/1.73 m2. Lower bound 15: "
             "2026 ESC/ERA CKD Table 4 states these scores are not for use in "
@@ -421,13 +428,14 @@ class Smart2HfInput(CalculatorInput):
         json_schema_extra={"units": "mL/min/1.73 m2"},
     )
     non_hdl_c: float = Field(
-        ..., ge=0.1, le=20, description="Non-HDL cholesterol in mmol/L",
+        ..., ge=0.1, le=20, title="Non-HDL cholesterol", description="Non-HDL cholesterol in mmol/L",
         json_schema_extra={"units": "mmol/L"},
     )
     region: Annotated[
         Smart2HfRegion, BeforeValidator(_normalize_region)
     ] = Field(
         ...,
+        title="European cardiovascular risk region",
         description=(
             "European cardiovascular risk region for regional recalibration. "
             "Low (e.g. UK, Norway, Denmark, Switzerland), moderate (e.g. "
@@ -441,6 +449,7 @@ class Smart2HfInput(CalculatorInput):
         10,
         ge=1,
         le=MAX_HORIZON_YEARS,
+        title="Prediction horizon",
         description="Prediction horizon in years. Default is 10 years.",
         json_schema_extra={"units": "years"},
     )

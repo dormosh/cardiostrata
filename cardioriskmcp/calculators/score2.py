@@ -104,18 +104,21 @@ class Score2Input(CalculatorInput):
         ...,
         ge=40,
         le=69,
+        title="Patient age",
         description="Patient age in years (40-69)",
         json_schema_extra={"units": "years"},
     )
     sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
         ...,
+        title="Sex",
         description="Sex category (male or female)",
     )
-    smoking: bool = Field(..., description="Current smoking status")
+    smoking: bool = Field(..., title="Current smoking", description="Current smoking status")
     sbp: float = Field(
         ...,
         ge=60,
         le=300,
+        title="Systolic blood pressure",
         description="Systolic blood pressure in mmHg (60–300)",
         json_schema_extra={"units": "mmHg"},
     )
@@ -123,6 +126,7 @@ class Score2Input(CalculatorInput):
         ...,
         ge=3.0,
         le=12.0,
+        title="Total cholesterol",
         description="Total cholesterol in mmol/L (3.0–12.0)",
         json_schema_extra={"units": "mmol/L"},
     )
@@ -130,6 +134,7 @@ class Score2Input(CalculatorInput):
         ...,
         ge=0.1,
         le=5.0,
+        title="HDL cholesterol",
         description="HDL cholesterol in mmol/L (0.1–5.0)",
         json_schema_extra={"units": "mmol/L"},
     )
@@ -138,6 +143,7 @@ class Score2Input(CalculatorInput):
         BeforeValidator(_normalize_region),
     ] = Field(
         ...,
+        title="European region cardiovascular risk category",
         description=(
             "European region cardiovascular risk category used for recalibration.\n\n"
             "Allowed values:\n"
