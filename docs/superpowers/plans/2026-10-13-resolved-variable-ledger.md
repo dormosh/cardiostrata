@@ -600,7 +600,8 @@ scratch and is not part of the repo. Each entry is what was decided, why, and wh
 costs if the decision is wrong. The spec
 (`docs/superpowers/specs/2026-10-13-resolved-variable-ledger-design.md`) stays the
 binding authority: where a ruling and the plan disagree, the spec decides, and where a
-ruling amended the spec, the amended text is what ships.
+ruling amended the spec, the amended text is what ships (one exception, named under
+Ruling 9: spec §6.3's `Derivation` block is pre-amendment and shows no `unit` field).
 
 **Ruling 1 — `RiskResult.variables` moves from Task 1 to Task 2.** (Pre-flight scan)
 
@@ -620,8 +621,8 @@ ruling amended the spec, the amended text is what ships.
 - Why: spec §6.2 says the default is no absent entries, and spec §7 relies on it for the
   token budget. Task 2 Step 4 as written echoed every unset optional field — the exact
   noise §6.2 forbids.
-- Cost if wrong: PAH-3strata responses carry ~20 rows of noise; contract invariant 15
-  becomes uninteresting.
+- Cost if wrong: PAH-3strata responses carry ~20 rows of noise; spec §6.2's no-absent-entries
+  default becomes uninteresting.
 
 **Ruling 3 — Task 10 drops `test_20`.** (Pre-flight scan)
 
@@ -657,23 +658,30 @@ ruling amended the spec, the amended text is what ships.
 - Why: the review found invariant 1 as written false for explicit-null fields — an
   explicit `null` for an optional field is a legitimate call shape and produces no row.
   The code's behaviour is the correct one, so the spec text was stale.
-- Cost if wrong: not recorded when the ruling was made. The load-bearing consequence is that
-  `test_15` pins the amended wording, so a reader of the pre-amendment text expects rows
-  that the shipped contract does not emit.
+- Cost if wrong: `test_15` pins the amended wording, so a reader of the pre-amendment spec
+  expects rows the shipped contract does not emit. Reopening it means deciding whether an
+  explicit `null` is a supplied value — and if it is, every ledger gains rows for fields the
+  caller deliberately blanked, and `score2_diabetes`'s tested call shape
+  `{"diabetes": false, "age_diabetes_diagnosis": null}` becomes a contract error.
 
 **Ruling 7 — Ruling 2's "the branch must exist" is a documented `continue`, not dead code.** (Task 2)
 
 - Decided: the `not_supplied` path is satisfied by a documented `continue` plus a pinning
   test, not a literal unreachable `elif`.
 - Why: a dead branch could not carry the non-null prose Ruling 5 demands.
-- Cost if wrong: not recorded when the ruling was made; the pinning test is what holds the behaviour.
+- Cost if wrong: a literal `not_supplied` branch with no producer is dead code the review
+  rubric calls a defect, and it would have to invent prose for a field with no value to name.
+  Reopening it costs one unreachable `elif` and one dishonest sentence.
 
 **Ruling 8 — a boolean whose name *is* the threshold keeps it in the title.** (Task 3)
 
 - Decided: `reveal2.mrap_gt_20` is titled with its threshold. Spec §6.4 amended.
 - Why: the "no unit, no thresholds" rule is written for quantity fields; a boolean can
   carry a `units` declaration nowhere, so the threshold is the name.
-- Cost if wrong: not recorded when the ruling was made.
+- Cost if wrong: `"Mean right atrial pressure"` labels a boolean as a measurement an agent
+  should supply, and the unit lives in no field of the response. Reopening it means a
+  corpus-wide unit ban on titles, which would fail these two lines and every boolean whose
+  name encodes a cut-off.
 
 **Ruling 9 — `Derivation` carries a per-call `unit` override.** (Task 4)
 
@@ -697,7 +705,10 @@ ruling amended the spec, the amended text is what ships.
   base emits it from the `Computation.ignored_fields` entry that produces the row.
 - Why: the same argument as `no_published_risk_categories` — one source in the base, so
   the warning and the ledger cannot drift.
-- Cost if wrong: not recorded when the ruling was made.
+- Cost if wrong: a calculator that emits its own `predictor_ignored` warning is the drift
+  this rule exists to prevent — two warnings naming one field, or a warning naming a field
+  the ledger does not. Reopening it means the base can no longer promise the pairing that
+  `test_22` asserts.
 
 **Ruling 11 — `Computation.imputed_fields` is `dict[str, ImputedField]`.** (Task 7)
 
@@ -739,7 +750,10 @@ ruling amended the spec, the amended text is what ships.
   the caller supplied). Carried to Task 10's key-validation invariant.
 - Why: the same argument as Ruling 11 — names alone force base-authored boilerplate, and
   boilerplate in a clinician-facing audit column is the disclosure emptied out.
-- Cost if wrong: not recorded when the ruling was made; the key checks are what make the shape safe.
+- Cost if wrong: prose the base invents for a value it knows nothing about — "not supplied"
+  with no cohort, no median, no clinical caveat — which is the disclosure emptied out while
+  looking complete. Reopening it means SCORE2-HF's diabetes guidance disappears from the
+  response entirely.
 
 **Ruling 14 — `pah_risk_4strata` has no partial-input design.** (Task 9)
 
@@ -747,7 +761,9 @@ ruling amended the spec, the amended text is what ships.
   The plan's "populate it in both PAH calculators" is superseded.
 - Why: two required fields plus an exactly-one biomarker pair, so the only absent field on
   every valid call is the unused twin, which spec decision H forbids echoing.
-- Cost if wrong: not recorded when the ruling was made.
+- Cost if wrong: three `not_supplied` rows on every four-strata call, one of them an absent
+  biomarker twin that reads as missing clinical data when the criterion was assessed through
+  its partner. Reopening it means contradicting spec decision H, not just adding noise.
 
 **Ruling 15 — absent-field candidacy is bounded near the 10 Table 16 variables.** (Task 9)
 
@@ -758,4 +774,6 @@ ruling amended the spec, the amended text is what ships.
   candidates.
 - Why: spec §6.2 states exactly this bound. The implementer's first rule would emit
   ~18–20 rows on a 3-variable call: the noise §6.2 forbids and §7 counts against the budget.
-- Cost if wrong: not recorded when the ruling was made; the bound is the token budget.
+- Cost if wrong: a 3-variable PAH call carries ~18-20 absent rows instead of ~7, tripling
+  the response for a patient whose record contains three numbers. Reopening it means
+  re-arguing spec §7's 3-4 KB budget for the largest calculator.
