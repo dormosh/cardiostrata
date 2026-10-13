@@ -13,6 +13,7 @@ from cardioriskmcp.core.envelope import (
     Guideline,
     Measure,
     RiskResult,
+    Variable,
     Warning,
 )
 from cardioriskmcp.core.warning_codes import WARNING_CODES
@@ -36,6 +37,22 @@ def make_measure(**overrides) -> Measure:
     )
     fields.update(overrides)
     return Measure(**fields)
+
+
+def _variable(**overrides) -> dict:
+    """A minimal valid ledger entry: a supplied scalar, nothing rescaled (design §4.2)."""
+    entry = dict(
+        field="age",
+        label="Age",
+        state="supplied",
+        value=67,
+        unit=None,
+        used_value=67,
+        used_unit=None,
+        derivation=None,
+    )
+    entry.update(overrides)
+    return entry
 
 
 def make_result(**overrides) -> RiskResult:
@@ -353,6 +370,71 @@ def test_ladder_selected_records_a_context_keyed_ladder_that_was_not_defaulted()
         reason="band ladder for 'cvd_risk_10y' selected by bucket 'under_50' of input field 'age'",
     )
     assert assumption.value == "under_50"
+
+
+# --------------------------------------------------------------------------
+# The resolved-variable ledger entry (design §4.2)
+# --------------------------------------------------------------------------
+
+def test_variable_accepts_a_supplied_quantity():
+    """The common case: nothing was rescaled, so `used_value` repeats `value`
+    and `derivation` is null (design §4.2 rule 1)."""
+    variable = Variable(**_variable(unit="years", used_unit="years"))
+
+    assert variable.model_dump() == {
+        "field": "age",
+        "label": "Age",
+        "state": "supplied",
+        "value": 67,
+        "unit": "years",
+        "used_value": 67,
+        "used_unit": "years",
+        "derivation": None,
+    }
+
+
+@pytest.mark.parametrize(
+    "state,overrides",
+    [
+        ("supplied", {}),
+        ("defaulted", {"value": None, "derivation": "not supplied; the model default was used"}),
+        (
+            "imputed",
+            {"value": None, "used_value": 68, "derivation": "not supplied; imputed at the cohort median"},
+        ),
+        ("not_supplied", {"value": None, "used_value": None}),
+        ("ignored", {"used_value": None, "derivation": "not used: another field satisfied the criterion"}),
+    ],
+)
+def test_declared_variable_states_are_accepted(state, overrides):
+    assert Variable(**_variable(state=state, **overrides)).state == state
+
+
+@pytest.mark.parametrize("state", ["invented_state", "Supplied", "not-supplied", ""])
+def test_variable_state_outside_the_closed_vocabulary_is_rejected(state):
+    with pytest.raises(ValidationError):
+        Variable(**_variable(state=state))
+
+
+def test_ignored_state_requires_a_non_null_value_and_null_used_value():
+    """design §5: the discarded number is the point, and the model used nothing."""
+    with pytest.raises(ValidationError):
+        Variable(**_variable(state="ignored", value=None, used_value=None, derivation="not used"))
+    with pytest.raises(ValidationError):
+        Variable(**_variable(state="ignored", used_value=67, derivation="not used"))
+
+    ignored = Variable(
+        **_variable(
+            state="ignored", value=60, used_value=None, derivation="not used: another field counted it"
+        )
+    )
+    assert (ignored.value, ignored.used_value, ignored.used_unit) == (60, None, None)
+
+
+def test_not_supplied_state_requires_a_null_value():
+    """design §6.2: an absent field has no raw value to echo."""
+    with pytest.raises(ValidationError):
+        Variable(**_variable(state="not_supplied", used_value=None))
 
 
 # --------------------------------------------------------------------------

@@ -1,9 +1,9 @@
 """The output contract shared by every calculator (design §4).
 
 A calculator returns one `RiskResult`: a flat `scores[]` array of self-describing
-`Measure`s plus the guideline source, the headline pointer, a typed audit payload
-and the disclosure lists. Nothing in this module computes anything; it only states
-what a result is allowed to look like.
+`Measure`s plus the guideline source, the headline pointer, a typed audit payload,
+the resolved-variable ledger and the disclosure lists. Nothing in this module
+computes anything; it only states what a result is allowed to look like.
 """
 
 import re
@@ -92,6 +92,55 @@ class Assumption(BaseModel):
     field: str
     value: Any
     reason: str
+
+
+# The ledger states what went into a score, not only what came out (design §4.2).
+# The vocabulary is closed for the same reason `AssumptionKind` is: a state word
+# that meant something different per calculator would break the uniformity the
+# ledger exists for.
+VariableState = Literal["supplied", "defaulted", "imputed", "not_supplied", "ignored"]
+
+
+class Variable(BaseModel):
+    """One input's record in the resolved-variable ledger (design §4.2).
+
+    `value` is the raw caller input, before meaning-preserving normalisation;
+    `used_value` is the same quantity expressed in the scale the model's equations
+    consume it in, so an unconverted field repeats `value`. `unit` and `used_unit`
+    are members of `core/input_units.INPUT_UNITS`, or null for a field that is not
+    a quantity — never the output `Unit` Literal above, because the two
+    vocabularies describe different things. Membership is the contract suite's
+    check, following the `Warning.code` precedent.
+    """
+
+    field: str
+    label: str
+    state: VariableState
+    value: Any
+    unit: str | None
+    used_value: Any
+    used_unit: str | None
+    derivation: str | None
+
+    @model_validator(mode="after")
+    def _check_state_and_values(self) -> "Variable":
+        if self.state == "ignored":
+            if self.value is None:
+                raise ValueError(
+                    "an ignored entry requires a non-null value: "
+                    "the discarded number is the point (design §5)"
+                )
+            if self.used_value is not None:
+                raise ValueError(
+                    f"an ignored entry requires a null used_value, got {self.used_value!r}: "
+                    "a field the model discarded contributed nothing (design §5)"
+                )
+        if self.state == "not_supplied" and self.value is not None:
+            raise ValueError(
+                f"a not_supplied entry requires a null value, got {self.value!r}: "
+                "the caller did not supply this field (design §6.2)"
+            )
+        return self
 
 
 class Warning(BaseModel):
