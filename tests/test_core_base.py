@@ -763,9 +763,14 @@ class LedgerInput(CalculatorInput):
     """The field shapes `_build_variables` must tell apart.
 
     `age` is required and supplied and declares a unit; `sex` is unset and has a
-    model default; `creatinine_umol_l` is handed an explicit null. Only the first
-    two get ledger entries: design §4.2 counts an explicit null as not supplied and
-    §6.2 makes "no absent entries" the default.
+    model default; `creatinine_umol_l` is handed an explicit null and has no default
+    of its own. Only `age` and `sex` get ledger entries in that call: design §4.2
+    counts an explicit null as not supplied and §6.2 makes "no absent entries" the
+    default.
+
+    `hscrp_mg_l` is the nullable-over-a-non-null-default shape: omitting it is a
+    genuine `defaulted` row, but sending an explicit null stores that null, so the
+    model default was not used and there is no value to name (§4.2, §8.5).
     """
 
     age: int = Field(
@@ -776,6 +781,11 @@ class LedgerInput(CalculatorInput):
         None,
         description="Serum creatinine in umol/L",
         json_schema_extra={"units": "umol/L"},
+    )
+    hscrp_mg_l: float | None = Field(
+        2.0,
+        description="High-sensitivity CRP",
+        json_schema_extra={"units": "mg/L"},
     )
 
 
@@ -856,6 +866,25 @@ def test_an_explicit_null_for_an_optional_field_is_omitted_from_the_ledger():
     result = LedgerCalculator().calculate({"age": 50, "creatinine_umol_l": None})
 
     assert "creatinine_umol_l" not in [v.field for v in result.variables]
+
+
+def test_an_explicit_null_over_a_non_null_default_is_omitted_not_defaulted():
+    """The `defaulted` arm may not claim a default was used when the caller's null won.
+
+    Omitting `hscrp_mg_l` is the honest `defaulted` row. Sending it as null stores
+    null, so the prose "the model default '2.0' was used" would be a lie in a
+    clinician-facing audit string, and an entry with no value to name is not
+    allowed (§4.2, §8.5). Such a field falls through to omission.
+    """
+    omitted = LedgerCalculator().calculate({"age": 50})
+    defaulted = ledger_entry(omitted, "hscrp_mg_l")
+    assert defaulted.state == "defaulted"
+    assert defaulted.used_value == 2.0
+    assert defaulted.derivation == "not supplied; the model default 2.0 was used"
+
+    nulled = LedgerCalculator().calculate({"age": 50, "hscrp_mg_l": None})
+
+    assert "hscrp_mg_l" not in [v.field for v in nulled.variables]
 
 
 def test_no_ledger_entry_is_ever_state_not_supplied_yet():

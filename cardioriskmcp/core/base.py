@@ -325,7 +325,10 @@ class BaseCalculator(ABC, Generic[I]):
         - `defaulted` — the caller did not supply it (or supplied an explicit null,
           which §4.2 counts as not supplied) and the model has a non-null default to
           fall back to. `value` is null and the derivation names that default: §8.5
-          allows a null derivation only for a supplied field.
+          allows a null derivation only for a supplied field. A nullable field with a
+          non-null default that was handed an explicit null keeps the null, so the
+          default was not used and there is no value to name: it falls through to
+          omission with the rest.
 
         Everything else gets no entry: a field the caller did not supply and that has
         no default to name is omitted, which is §6.2's "the default is: no absent
@@ -362,7 +365,8 @@ class BaseCalculator(ABC, Generic[I]):
                 continue
 
             default = _model_default(field)
-            if default is None:
+            used = getattr(validated, name)
+            if default is None or used is None:
                 continue
 
             variables.append(
@@ -372,7 +376,7 @@ class BaseCalculator(ABC, Generic[I]):
                     state="defaulted",
                     value=None,
                     unit=units,
-                    used_value=getattr(validated, name),
+                    used_value=used,
                     used_unit=units,
                     derivation=f"not supplied; the model default {_default_text(default)} was used",
                 )
