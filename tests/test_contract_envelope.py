@@ -90,6 +90,9 @@ _RETIRED_DISCLOSURE_NAMES = frozenset(
     {"imputed_input", "unit_interpreted", "model_capped_value"}
 )
 
+# The same three as a search pattern, for the code-scoped gate beside `test_21`.
+_RETIRED_DISCLOSURE_PATTERN = re.compile("|".join(sorted(_RETIRED_DISCLOSURE_NAMES)))
+
 # design §9.1: `AssumptionKind` is a closed Literal, so a calculator cannot invent
 # one; reading the members back keeps this check honest if the Literal grows.
 _ASSUMPTION_KINDS: frozenset[str] = frozenset(AssumptionKind.__args__)  # type: ignore[attr-defined]
@@ -575,6 +578,10 @@ def test_14_scores_cover_the_measures_this_call_emits(case: Case):
 # `test_20`: §8.6, "every input field carries a `title`", is the same assertion
 # `test_every_input_field_carries_a_title` above has made since Task 3 (Ruling 3).
 # The gap is intentional and maps to the spec item it stands under.
+#
+# One test here carries no number: the package-wide scan beside `test_21` that
+# keeps the retired names out of live code. It asserts no per-case property, so it
+# is named after the invariant 10 gate above it rather than after a spec item.
 # ---------------------------------------------------------------------------
 
 
@@ -749,6 +756,37 @@ def test_21_the_retired_disclosure_names_are_absent(case: Case):
     dumped = case.result.model_dump_json()
     for name in sorted(_RETIRED_DISCLOSURE_NAMES):
         assert name not in dumped, f"{case.calculator.name}: '{name}' is in the result"
+
+
+def test_no_live_code_in_the_package_names_the_retired_disclosure_names():
+    """Spec §8.7's code half, in the style of the invariant 10 gate above.
+
+    `test_21` is the runtime half: it reads the two vocabularies and every emitted
+    record. Its reach is the sampled calls, and `Warning.code` is a plain `str`, so a
+    retired name in live code on a path no sample takes — a warning assembled from a
+    local string, a constant in a module the samples never call — reaches no result
+    and trips nothing there. This is the static half of the same claim: every module
+    is parsed, its comments and docstrings blanked by `_live_code`, and the remaining
+    lines searched.
+
+    The gate is code-scoped for the reason invariant 10 states, and here the prose
+    it must not silence is specific: `core/envelope.py`'s §9.1 block, the
+    `core/warning_codes.py` header and the `hcm_risk_scd`, `score2_hf` and
+    `smart2_hf` docstrings name the retired kinds to record which ledger row
+    replaced each of them. A plain `grep -rn` over the package matches those
+    sentences and so fails on correct code; this check asks the prose for tense
+    instead of demanding it disappear.
+    """
+    package_dir = Path(cardioriskmcp.__file__).parent
+    offenders: list[str] = []
+    for path in sorted(package_dir.rglob("*.py")):
+        for number, line in enumerate(_live_code(path.read_text(encoding="utf-8")).splitlines(), 1):
+            match = _RETIRED_DISCLOSURE_PATTERN.search(line)
+            if match:
+                offenders.append(f"{path.relative_to(package_dir)}:{number}: '{match.group()}'")
+    assert not offenders, (
+        "a retired disclosure name is still present in live code: " + "; ".join(offenders)
+    )
 
 
 def test_22_ignored_entries_and_predictor_ignored_warnings_agree(case: Case):
