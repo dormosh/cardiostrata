@@ -89,6 +89,57 @@ floor at 5.0 is unconfirmed; `chk_055_02_e97522ca` prints "a LQTS risk score >3"
 nothing else, so the `intermediate` floor at 1.5 is unconfirmed. Both come from the
 score's own literature and are declared as they are.
 
+## The resolved-variable ledger (`variables[]`)
+
+Every `calculate` response carries `variables[]`: one entry per input the score was built
+on, stating what the tool received, in what unit, what the model used, and prose saying
+what happened in between. The LLM extracts the variables and the server computes
+deterministically; the ledger is what lets a clinician check the extraction before it
+becomes a decision — `hs-CRP — 3.0 mg/dL — supplied` is enough for a reader who knows the
+lab reported mg/L to stop. Design:
+`docs/superpowers/specs/2026-10-13-resolved-variable-ledger-design.md`; decisions and
+rulings: ADR-0006. The base class builds every row from the validated model, the raw
+input and at most five per-call declarations on `Computation`; no calculator writes a row.
+
+Each entry carries `field` (the input-model name), `label` (the field's `title`),
+`state`, `value` (the raw input as the caller sent it, before normalisation), `unit`,
+`used_value`, `used_unit` and `derivation` (prose; null when nothing happened).
+
+**The five states.**
+
+| state | meaning |
+|---|---|
+| `supplied` | The caller set the field and the model read it. |
+| `defaulted` | The field has a model default and the caller left it unset. |
+| `imputed` | The input was absent and the model chose the value from published cohort statistics — SCORE2-HF's HbA1c at the derivation-cohort median, with the clinical consequence stated in the row's prose. |
+| `not_supplied` | Absent, and the calculator declared it a candidate for this call: the model would have read it had it been present (`pah_risk_3strata`'s ungraded Table 16 variables). Absent fields the model would not have read are not echoed. |
+| `ignored` | Supplied, read by the model's input handling, and then discarded — SCORE2-HF's HbA1c when `diabetes` is false. The discarded number stays in `value`, `used_value` is null, and the same entry emits the `predictor_ignored` warning. |
+
+**What `used_value` means.** The supplied quantity expressed in the scale the model's
+equations use. Where nothing was rescaled it repeats `value` and `used_unit` repeats
+`unit`, with `derivation` null. It is never an intermediate term of the equation:
+centring, scaling, log transforms and squared terms are out of scope (spec N1). A changed
+number without prose is a contract violation (`test_19`), so a `used_value` that differs
+from `value` always arrives with a stated reason.
+
+**PREVENT's conversion.** The one unit-conversion row in the corpus. The PREVENT
+equations consume cholesterol in mmol/L and `chol_unit` says which scale the caller
+supplied: on `mg/dl` the row reads `value: 220, unit: "mg/dL"` →
+`used_value: 5.689, used_unit: "mmol/L"`, with prose naming the factor 38.67; on `mmol/l`
+the row states the scale and converts nothing. The supply scale is a per-call fact set by
+the selector, so it rides on the row, not on the field declaration (ADR-0006, Ruling 9).
+The equations then centre and scale the term — that part is not in the ledger, and the
+prose says so.
+
+**What `ignored` means.** The model read the value and discarded it on the branch that
+ran — not "not read". The distinction matters: SMART2-HF's `hscrp` defaults to 2.0 mg/L,
+which is the model's own centring value, so the CRP term contributes exactly zero; that
+row is `defaulted`, because the field was read and landed on nothing, not `ignored`.
+
+The ledger states what the score was built on, not what the ward note said. A value
+extracted in the wrong scale arrives here in the scale the model read it in — visible,
+not corrected; plausibility checking of supplied values is a separate feature (spec N3).
+
 ## SCORE2 / SCORE2-OP / SCORE2-Diabetes
 
 **Class I, Level B** in the 2021 ESC Guidelines on CVD prevention (`tbl_ehab484-T23`):
@@ -146,7 +197,7 @@ Primary source: SCORE2-HF Writing Group and ESC Cardiovascular Risk Collaboratio
 | Baseline survival | 0.9605 M / 0.9776 F | 0.9885 M / 0.9924 F |
 | Age range | 40–69 (SCORE2-OP ≥70) | 40–84 (the official calculator's own domain) |
 
-**One model, two input modes.** SCORE2-HF uses age at diabetes diagnosis and HbA1c only in people with type 2 diabetes, and those are the least available variables in the whole model — missing for **53%** and **49%** of diabetics in the derivation cohorts. The official Excel refuses to output anything when a diabetic patient's details are blank. `score2_hf` instead imputes them at the derivation-cohort medians (**HbA1c 51 mmol/mol men, 52 women; age at diagnosis 54 / 55**), records exactly what was assumed as an `imputed_input` entry in `assumptions`, and warns. Imputing at the model's centring values instead (HbA1c 31 mmol/mol — a *non-diabetic* level) would understate 10-year risk by 0.6–1.3 percentage points; for a long-duration, poorly controlled diabetic the gap can reach 7.8 points. There is no separate "lite" calculator: the Excel is the full model, and no simplified SCORE2-HF has been published (see `docs/plans/score2-hf-risk.md` §0).
+**One model, two input modes.** SCORE2-HF uses age at diabetes diagnosis and HbA1c only in people with type 2 diabetes, and those are the least available variables in the whole model — missing for **53%** and **49%** of diabetics in the derivation cohorts. The official Excel refuses to output anything when a diabetic patient's details are blank. `score2_hf` instead imputes them at the derivation-cohort medians (**HbA1c 51 mmol/mol men, 52 women; age at diagnosis 54 / 55**), records each one as an `imputed` row of the `variables[]` ledger — the number used, the cohort median it came from, and the advice to supply the real value (ADR-0006). Imputing at the model's centring values instead (HbA1c 31 mmol/mol — a *non-diabetic* level) would understate 10-year risk by 0.6–1.3 percentage points; for a long-duration, poorly controlled diabetic the gap can reach 7.8 points. There is no separate "lite" calculator: the Excel is the full model, and no simplified SCORE2-HF has been published (see `docs/plans/score2-hf-risk.md` §0).
 
 **Caveats to keep in mind**
 
@@ -444,7 +495,7 @@ Primary source: Reitsma TH et al. Prediction of incident heart failure in establ
 - **Do not sum it with `smart2`.** Explicitly warned against in the 2026 CKD Table 4 footnote; the calculator returns that warning on every result.
 - **Established ASCVD is a precondition.** The calculator rejects an input with none of `cad`/`cevd`/`pad`/`aaa`. Patients with prior HF (Stage C/D) are outside the model entirely and cannot be excluded from the inputs — they should be assessed with the established-HF scores instead.
 - **Age ceiling of 90.** Table S7 ends at the age-89 interval, so `age + years ≤ 90` is enforced: a 10-year horizon requires age ≤ 80, matching the paper ("only patients aged 80 years or younger have a 10-year predicted risk"). Above age 80 a warning notes that external validation of 10-year risk covered ≤80.
-- **CRP is optional and defaults to 2.0 mg/L.** That is the model's own centring value, so the term contributes nothing; the derivation-cohort medians were 2.1 mg/L (women) and 1.8 mg/L (men). The paper published no missing-biomarker rule for clinical use, so this is an inference — and unlike `smart2`, which requires hsCRP. A warning is returned whenever the default is used.
+- **CRP is optional and defaults to 2.0 mg/L.** That is the model's own centring value, so the term contributes nothing; the derivation-cohort medians were 2.1 mg/L (women) and 1.8 mg/L (men). The paper published no missing-biomarker rule for clinical use, so this is an inference — and unlike `smart2`, which requires hsCRP. When the default is used the `defaulted` ledger row states the centring value and that the CRP term contributes zero to the linear predictor (ADR-0006).
 - **eGFR ≥ 15 is enforced** (kidney failure excluded, per the CKD footnote); `smart2` allows eGFR down to 10 and that is deliberately not copied here.
 - **European regions only.** Recalibration outside Europe was not supported: validation outside Europe used REACH, with 2–3 years' follow-up and no continuous HF recording. `smart2`'s nine-region map does not transfer. The very-high-risk region reuses the high-risk factors, as the paper states.
 - **The women's moderate- and high-risk incident-HF factors are not monotonic** (0.457197 vs 0.531005), so a moderate-risk region yields a slightly higher predicted risk than a high-risk one for women. That is in the publication, not a transcription error — the high-risk region was recalibrated on ASCVD-Particles (n = 1456).
@@ -753,3 +804,5 @@ Historical US risk model. Not endorsed by ESC guidelines (superseded by SCORE2 f
 ## PREVENT CVD
 
 AHA/ACC risk calculator. Not endorsed by ESC guidelines. Task 29 searched all 42 episodes and records the near-miss so nobody re-derives it: `ehag100` `chk_024_01_5845df18` names "The American Heart Association (AHA) PREVENT-HF risk score", which is the AHA **heart failure** model, not the PREVENT base equations implemented here, and it carries no definition and no ASCVD cut-off. The 3 / 5 / 10% ladder comes from the AHA paper alone.
+
+Cholesterol is the one input whose scale the ledger converts: the equations consume total and HDL cholesterol in mmol/L, `chol_unit` says which scale the caller supplied, and on `mg/dl` each row states the division by 38.67 — see the ledger section above and ADR-0006 (Ruling 9).
