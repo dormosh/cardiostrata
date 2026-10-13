@@ -2,7 +2,7 @@
 
 **Date**: 2026-10-13
 **Status**: Accepted — records decisions already shipped across Tasks 1–10 of the ledger plan
-**Related**: ADR-0002 (prior art: its Context is why an input-side breakdown was always owed), ADR-0004 (the envelope this extends; its §9.3 disclosure invariant is amended here), ADR-0005 (the closed vocabularies; this adds `VariableState` and shrinks `AssumptionKind`); `docs/superpowers/specs/2026-10-13-resolved-variable-ledger-design.md` (binding spec), `docs/superpowers/plans/2026-10-13-resolved-variable-ledger.md` (task history and the ten rulings)
+**Related**: ADR-0002 (prior art: its Context is why an input-side breakdown was always owed), ADR-0004 (the envelope this extends; its §9.3 disclosure invariant is amended here), ADR-0005 (the closed vocabularies; this adds `VariableState` and shrinks `AssumptionKind`); `docs/superpowers/specs/2026-10-13-resolved-variable-ledger-design.md` (binding spec), `docs/superpowers/plans/2026-10-13-resolved-variable-ledger.md` (task history and the execution rulings, 1–15)
 **Amends**: ADR-0004's rule that every §9.3 disclosure-catalogue row produces an `Assumption` or a `Warning` — the rule is now "an `Assumption`, a `Warning`, **or a ledger entry**", and the catalogue's three provenance rows point here.
 
 ## Context
