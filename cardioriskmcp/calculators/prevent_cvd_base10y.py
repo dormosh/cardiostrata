@@ -522,9 +522,8 @@ class PreventCvdBase10yCalculator(BaseCalculator[PreventCvdBase10yInput]):
                 for name, value in (("total_c", p.total_c), ("hdl_c", p.hdl_c))
             }
         prose = (
-            "read as mg/dL, the default of the optional 'chol_unit' selector, and "
-            "divided by 38.67 to reach the mmol/L scale the PREVENT equations use; "
-            "the equations then centre and scale this term"
+            "read as mg/dL and divided by 38.67 to reach the mmol/L scale the "
+            "PREVENT equations use; the equations then centre and scale this term"
         )
         return {
             name: Derivation(

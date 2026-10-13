@@ -190,8 +190,11 @@ class Derivation(BaseModel):
     Carried in `Computation.derivations`, keyed by input field name. `used_value`
     is the supplied quantity expressed in the scale the model's equations consume
     it in — never an intermediate term of the equation (spec §2 N1) — and the base
-    rounds it to 3 decimal places when it is numeric. `used_unit` is a member of
-    `core/input_units.INPUT_UNITS`, never the output `Unit` Literal.
+    rounds it to 3 decimal places when it is numeric and `derivation` explains the
+    conversion. A numeric value with null prose passes through untouched: §8.5 rule
+    5 allows null prose only where `used_value` equals the validated value.
+    `used_unit` is a member of `core/input_units.INPUT_UNITS`, never the output
+    `Unit` Literal.
 
     `unit` overrides the field's static `units` declaration for this entry, because
     a conversion is genuinely conditional on a selector (PREVENT divides
@@ -403,7 +406,15 @@ class BaseCalculator(ABC, Generic[I]):
                             state="supplied",
                             value=raw[name],
                             unit=supplied.unit if supplied.unit is not None else units,
-                            used_value=_round_used_value(supplied.used_value),
+                            # §4.2 rounds a *converted* quantity, and the prose is
+                            # what makes the rounded number reproducible. With no
+                            # prose there is no stated conversion, so §8.5 rule 5
+                            # requires the value to pass through exactly.
+                            used_value=(
+                                supplied.used_value
+                                if supplied.derivation is None
+                                else _round_used_value(supplied.used_value)
+                            ),
                             used_unit=supplied.used_unit,
                             derivation=supplied.derivation,
                         )

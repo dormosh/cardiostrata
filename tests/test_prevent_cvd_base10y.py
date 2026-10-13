@@ -721,6 +721,28 @@ class TestDisclosure:
         assert entry.used_unit == "mmol/L"
         assert "38.67" in entry.derivation
 
+    def test_explicit_mg_dl_states_the_scale_without_claiming_a_default(self, calculator):
+        """The mg/dL prose is true on every mg/dL path (design §4.3).
+
+        The conversion branch keys on the selector's *value*, not on
+        `model_fields_set`, so an explicit `"chol_unit": "mg/dl"` takes the same
+        prose as an omitted one — and `_normalize_chol_unit` maps an unrecognised
+        string to `mg/dl` too. Prose naming the selector's default would report a
+        scale inferred on the caller's behalf for a scale they asked for by name.
+        """
+        result = calculator.calculate(
+            {**_BASE_INPUT, "total_c": 220, "chol_unit": "mg/dl"}
+        )
+        entry = ledger_entry(result, "total_c")
+
+        assert (entry.unit, entry.used_value, entry.used_unit) == (
+            "mg/dL",
+            5.689,
+            "mmol/L",
+        )
+        assert "38.67" in entry.derivation
+        assert "default" not in entry.derivation
+
     def test_total_c_is_ledged_unchanged_when_the_caller_states_mmol_l(self, calculator):
         result = calculator.calculate(
             {**_BASE_INPUT, "total_c": 5.7, "chol_unit": "mmol/l"}
@@ -733,6 +755,25 @@ class TestDisclosure:
         assert entry.used_value == 5.7
         assert entry.used_unit == "mmol/L"
         assert entry.derivation is None
+
+    def test_the_unconverted_mmol_l_row_is_not_rounded(self, calculator):
+        """A null `derivation` row repeats the validated value exactly (design §8.5
+        rule 5, §4.2).
+
+        The base rounds a derivation's `used_value` because §4.2 rounds *a converted
+        quantity* and its prose states the factor. The mmol/L branch converts nothing
+        and carries no prose, so rounding it would report `1.164` beside a validated
+        `1.1645` with no stated reason — the changed number without a reason that
+        §8.5 forbids. `total_c` is bounded only by `gt=0`, so 4 dp is a legal call.
+        """
+        result = calculator.calculate(
+            {**_BASE_INPUT, "total_c": 1.1645, "chol_unit": "mmol/l"}
+        )
+        entry = ledger_entry(result, "total_c")
+
+        assert entry.derivation is None
+        assert entry.value == 1.1645
+        assert entry.used_value == 1.1645
 
     def test_hdl_c_carries_its_own_conversion_entry(self, calculator):
         result = calculator.calculate({**_BASE_INPUT, "total_c": 220, "hdl_c": 45})
