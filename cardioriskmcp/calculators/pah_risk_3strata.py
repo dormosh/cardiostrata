@@ -406,6 +406,7 @@ class PahRisk3StrataInput(CalculatorInput):
     # 1. Clinical observations (no measurable form in Table 16)
     signs_of_right_hf_grade: Optional[GradeField] = Field(
         None,
+        title="Clinical signs of right heart failure",
         description=(
             "Clinical signs of right heart failure. Table 16 lists 'absent' for BOTH "
             "low and intermediate risk, and 'present' for high risk, so choose 'low' "
@@ -415,6 +416,7 @@ class PahRisk3StrataInput(CalculatorInput):
     )
     progression_of_symptoms_grade: Optional[GradeField] = Field(
         None,
+        title="Progression of symptoms",
         description=(
             "Progression of symptoms and clinical manifestations. "
             "low = no progression, intermediate = slow progression, high = rapid progression. "
@@ -423,6 +425,7 @@ class PahRisk3StrataInput(CalculatorInput):
     )
     syncope_grade: Optional[GradeField] = Field(
         None,
+        title="Syncope",
         description=(
             "Syncope. low = none, intermediate = occasional syncope during heavy exercise "
             "or occasional orthostatic syncope in a stable patient, "
@@ -434,6 +437,7 @@ class PahRisk3StrataInput(CalculatorInput):
     # 2. Functional / exercise variables
     who_functional_class: Optional[int] = Field(
         None, ge=1, le=4,
+        title="WHO functional class",
         description=(
             "WHO functional class as a number (1, 2, 3 or 4). "
             "Graded automatically: I or II = low, III = intermediate, IV = high."
@@ -441,6 +445,7 @@ class PahRisk3StrataInput(CalculatorInput):
     )
     who_functional_class_grade: Optional[GradeField] = Field(
         None,
+        title="WHO functional class grade override",
         description=(
             "Optional grade override for WHO-FC. Must agree with who_functional_class "
             "if both are given. Values: low, intermediate, high."
@@ -448,6 +453,7 @@ class PahRisk3StrataInput(CalculatorInput):
     )
     six_minute_walk_distance_m: Optional[int] = Field(
         None, ge=0, le=1000,
+        title="6-minute walk distance",
         description=(
             "6-minute walk distance in metres. Graded strictly by value: "
             ">440 m = low, 165-440 m = intermediate, <165 m = high. "
@@ -459,6 +465,7 @@ class PahRisk3StrataInput(CalculatorInput):
     # 3. Cardiopulmonary exercise testing (composite)
     peak_vo2_ml_kg_min: Optional[float] = Field(
         None, ge=1, le=50,
+        title="CPET peak VO2",
         description=(
             "CPET peak VO2 in mL/min/kg. Graded automatically: "
             ">15 = low, 11-15 = intermediate, <11 = high."
@@ -467,6 +474,7 @@ class PahRisk3StrataInput(CalculatorInput):
     )
     peak_vo2_pct_predicted: Optional[float] = Field(
         None, ge=5, le=150,
+        title="CPET peak VO2 percent predicted",
         description=(
             "CPET peak VO2 as percent predicted. Used only when peak_vo2_ml_kg_min is "
             "absent: Table 16 lists peak VO2 as one criterion written two ways. "
@@ -476,6 +484,7 @@ class PahRisk3StrataInput(CalculatorInput):
     )
     ve_vco2_slope: Optional[float] = Field(
         None, ge=5, le=100,
+        title="CPET VE/VCO2 slope",
         description=(
             "CPET VE/VCO2 slope. Graded automatically: "
             "<36 = low, 36-44 = intermediate, >44 = high."
@@ -483,6 +492,7 @@ class PahRisk3StrataInput(CalculatorInput):
     )
     cpet_grade: Optional[GradeField] = Field(
         None,
+        title="CPET grade override",
         description=(
             "Optional grade override for the whole CPET row when its sub-criteria "
             "disagree and clinical judgment decides. Values: low, intermediate, high."
@@ -492,6 +502,7 @@ class PahRisk3StrataInput(CalculatorInput):
     # 4. Biomarkers
     bnp_ng_l: Optional[float] = Field(
         None, ge=0, le=5000,
+        title="BNP",
         description=(
             "BNP in ng/L (numerically identical to pg/mL). Graded automatically: "
             "<50 = low, 50-800 = intermediate, >800 = high. "
@@ -501,6 +512,7 @@ class PahRisk3StrataInput(CalculatorInput):
     )
     nt_probnp_ng_l: Optional[float] = Field(
         None, ge=0, le=50000,
+        title="NT-proBNP",
         description=(
             "NT-proBNP in ng/L (numerically identical to pg/mL). Graded automatically: "
             "<300 = low, 300-1100 = intermediate, >1100 = high. "
@@ -510,6 +522,7 @@ class PahRisk3StrataInput(CalculatorInput):
     )
     biomarkers_grade: Optional[GradeField] = Field(
         None,
+        title="Biomarker grade override",
         description=(
             "Optional grade override for the biomarker row. Must agree with "
             "bnp_ng_l / nt_probnp_ng_l if both are given. Values: low, intermediate, high."
@@ -519,6 +532,7 @@ class PahRisk3StrataInput(CalculatorInput):
     # 5. Echocardiography (composite)
     echo_ra_area_cm2: Optional[float] = Field(
         None, ge=5, le=100,
+        title="Right atrial area",
         description=(
             "Right atrial area in cm2. Graded automatically: "
             "<18 = low, 18-26 = intermediate, >26 = high."
@@ -527,6 +541,7 @@ class PahRisk3StrataInput(CalculatorInput):
     )
     echo_tapse_over_spap_mm_mmhg: Optional[float] = Field(
         None, ge=0, le=5,
+        title="TAPSE/sPAP ratio",
         description=(
             "TAPSE/sPAP ratio in mm/mmHg. Graded automatically: "
             ">0.32 = low, 0.19-0.32 = intermediate, <0.19 = high."
@@ -535,6 +550,7 @@ class PahRisk3StrataInput(CalculatorInput):
     )
     echo_pericardial_effusion: Optional[Annotated[PericardialEffusion, BeforeValidator(_normalize_pericardial_effusion)]] = Field(
         None,
+        title="Pericardial effusion",
         description=(
             "Pericardial effusion on echocardiography. "
             "Values: none (low), minimal (intermediate), moderate_large (high). "
@@ -544,6 +560,7 @@ class PahRisk3StrataInput(CalculatorInput):
     )
     echocardiography_grade: Optional[GradeField] = Field(
         None,
+        title="Echocardiography grade override",
         description=(
             "Optional grade override for the whole echocardiography row when its "
             "sub-criteria disagree and clinical judgment decides. Values: low, intermediate, high."
@@ -553,6 +570,7 @@ class PahRisk3StrataInput(CalculatorInput):
     # 6. Cardiac MRI (composite)
     cmri_rvef_pct: Optional[float] = Field(
         None, ge=0, le=80,
+        title="cMRI right ventricular ejection fraction",
         description=(
             "cMRI right ventricular ejection fraction in %. Graded automatically: "
             ">54 = low, 37-54 = intermediate, <37 = high."
@@ -561,6 +579,7 @@ class PahRisk3StrataInput(CalculatorInput):
     )
     cmri_svi_ml_m2: Optional[float] = Field(
         None, ge=1, le=200,
+        title="cMRI stroke volume index",
         description=(
             "cMRI stroke volume index in mL/m2. Graded automatically: "
             ">40 = low, 26-40 = intermediate, <26 = high. "
@@ -570,6 +589,7 @@ class PahRisk3StrataInput(CalculatorInput):
     )
     cmri_rvesvi_ml_m2: Optional[float] = Field(
         None, ge=1, le=200,
+        title="cMRI right ventricular end-systolic volume index",
         description=(
             "cMRI right ventricular end-systolic volume index in mL/m2. "
             "Graded automatically: <42 = low, 42-54 = intermediate, >54 = high."
@@ -578,6 +598,7 @@ class PahRisk3StrataInput(CalculatorInput):
     )
     cmri_grade: Optional[GradeField] = Field(
         None,
+        title="cMRI grade override",
         description=(
             "Optional grade override for the whole cMRI row when its sub-criteria "
             "disagree and clinical judgment decides. Values: low, intermediate, high."
@@ -587,6 +608,7 @@ class PahRisk3StrataInput(CalculatorInput):
     # 7. Haemodynamics (composite, right heart catheterization)
     rap_mmhg: Optional[float] = Field(
         None, ge=0, le=60,
+        title="Right atrial pressure",
         description=(
             "Right atrial pressure in mmHg. Graded automatically: "
             "<8 = low, 8-14 = intermediate, >14 = high."
@@ -595,6 +617,7 @@ class PahRisk3StrataInput(CalculatorInput):
     )
     cardiac_index_l_min_m2: Optional[float] = Field(
         None, ge=0.5, le=10,
+        title="Cardiac index",
         description=(
             "Cardiac index in L/min/m2. Graded automatically: "
             ">=2.5 = low, 2.0-2.4 = intermediate, <2.0 = high."
@@ -603,6 +626,7 @@ class PahRisk3StrataInput(CalculatorInput):
     )
     cath_svi_ml_m2: Optional[float] = Field(
         None, ge=1, le=200,
+        title="Catheter stroke volume index",
         description=(
             "Catheter stroke volume index in mL/m2. Graded automatically: "
             ">38 = low, 31-38 = intermediate, <31 = high. "
@@ -612,6 +636,7 @@ class PahRisk3StrataInput(CalculatorInput):
     )
     svo2_pct: Optional[float] = Field(
         None, ge=20, le=100,
+        title="Mixed venous oxygen saturation",
         description=(
             "Mixed venous oxygen saturation in %. Graded automatically: "
             ">65 = low, 60-65 = intermediate, <60 = high."
@@ -620,6 +645,7 @@ class PahRisk3StrataInput(CalculatorInput):
     )
     haemodynamics_grade: Optional[GradeField] = Field(
         None,
+        title="Haemodynamics grade override",
         description=(
             "Optional grade override for the whole haemodynamics row when its "
             "sub-criteria disagree and clinical judgment decides. Values: low, intermediate, high."

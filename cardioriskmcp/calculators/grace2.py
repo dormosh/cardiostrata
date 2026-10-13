@@ -932,21 +932,23 @@ class Grace2Input(CalculatorInput):
         ...,
         ge=18,
         le=120,
+        title="Patient age",
         description="Patient age in years (18-120)",
         json_schema_extra={"units": "years"},
     )
     heart_rate: float = Field(
-        ..., ge=20, le=300, description="Heart rate (pulse) in beats per minute (20-300)",
+        ..., ge=20, le=300, title="Heart rate", description="Heart rate (pulse) in beats per minute (20-300)",
         json_schema_extra={"units": "beats/min"},
     )
     systolic_bp: float = Field(
-        ..., ge=50, le=300, description="Systolic blood pressure in mmHg (50-300)",
+        ..., ge=50, le=300, title="Systolic blood pressure", description="Systolic blood pressure in mmHg (50-300)",
         json_schema_extra={"units": "mmHg"},
     )
     creatinine: Optional[float] = Field(
         None,
         ge=0.1,
         le=20.0,
+        title="Serum creatinine",
         description=(
             "Serum creatinine in mg/dL (0.1-20.0). "
             "If not provided, renal_failure must be used instead."
@@ -957,6 +959,7 @@ class Grace2Input(CalculatorInput):
         None,
         ge=1,
         le=4,
+        title="Killip class",
         description=(
             "Killip class (1-4): "
             "1=no signs of heart failure, "
@@ -968,18 +971,22 @@ class Grace2Input(CalculatorInput):
     )
     cardiac_arrest: bool = Field(
         ...,
+        title="Cardiac arrest at admission",
         description="Cardiac arrest at admission (requires resuscitation)",
     )
     elevated_cardiac_enzymes: bool = Field(
         ...,
+        title="Elevated cardiac enzymes",
         description="Elevated cardiac enzymes (troponin) on admission",
     )
     st_segment_deviation: bool = Field(
         ...,
+        title="ST-segment deviation",
         description="ST-segment deviation on admission ECG",
     )
     renal_failure: Optional[bool] = Field(
         None,
+        title="Renal failure",
         description=(
             "Renal failure (used only when creatinine is not provided). "
             "Set to True if patient has known renal failure."
@@ -987,6 +994,7 @@ class Grace2Input(CalculatorInput):
     )
     diuretic_usage: Optional[bool] = Field(
         None,
+        title="Diuretic usage",
         description=(
             "Diuretic usage (used only when killip_class is not provided). "
             "Set to True if patient is on diuretic therapy."
@@ -994,6 +1002,7 @@ class Grace2Input(CalculatorInput):
     )
     outcome: Annotated[Grace2Outcome, BeforeValidator(_normalize_outcome)] = Field(
         Grace2Outcome.ONE_YEAR_DEATH,
+        title="Outcome",
         description=(
             "Outcome whose risk becomes the headline measure. One of: "
             "in_hospital_death, six_month_death, one_year_death, "

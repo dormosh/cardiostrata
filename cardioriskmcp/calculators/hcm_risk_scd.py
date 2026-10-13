@@ -70,34 +70,40 @@ class HcmRiskScdInput(CalculatorInput):
         ...,
         ge=16,
         le=115,
+        title="Age at evaluation",
         description="Age at evaluation in years (16-115)",
         json_schema_extra={"units": "years"},
     )
     max_wall_thickness: float = Field(
         ...,
         gt=0,
+        title="Maximum wall thickness",
         description="Maximum wall thickness in mm",
         json_schema_extra={"units": "mm"},
     )
-    la_diameter: float = Field(..., gt=0, description="Left atrial diameter in mm", json_schema_extra={"units": "mm"})
+    la_diameter: float = Field(..., gt=0, title="Left atrial diameter", description="Left atrial diameter in mm", json_schema_extra={"units": "mm"})
     max_lvot_gradient: float = Field(
         ...,
         ge=0,
+        title="Maximal LVOT gradient",
         description="Maximal LVOT gradient in mmHg",
         json_schema_extra={"units": "mmHg"},
     )
     family_history_scd: bool = Field(
         ...,
+        title="Family history of sudden cardiac death",
         description="Family history of SCD: >1 first-degree relative <40 years with SCD, "
                     "or SCD in any relative with confirmed HCM at any age"
     )
     nsvt: bool = Field(
         ...,
+        title="Non-sustained ventricular tachycardia",
         description="Non-sustained ventricular tachycardia: ≥3 consecutive ventricular beats "
                     "at ≥120 bpm and <30s on Holter monitoring"
     )
     unexplained_syncope: bool = Field(
         ...,
+        title="Unexplained syncope",
         description="History of unexplained syncope at or prior to evaluation"
     )
 

@@ -185,6 +185,7 @@ class LqtsDiagnosticScoreInput(CalculatorInput):
 
     sex: Annotated[str, BeforeValidator(normalize_sex)] = Field(
         ...,
+        title="Sex",
         description=(
             "Sex (male or female; accepts m/f, case-insensitive). Required "
             "because the 450-459 ms QTc row applies to males only. Accepts: "
@@ -194,6 +195,7 @@ class LqtsDiagnosticScoreInput(CalculatorInput):
 
     qtc_ms: float = Field(
         ..., ge=200, le=800,
+        title="Resting QTc",
         description=(
             "Resting QTc in milliseconds, Bazett-corrected. >=480 scores 3.5; "
             "460-479 scores 2.0; 450-459 scores 1.0 in males only; below 450 "
@@ -204,6 +206,7 @@ class LqtsDiagnosticScoreInput(CalculatorInput):
 
     qtc_ge_480_in_fourth_minute_of_recovery: bool = Field(
         ...,
+        title="QTc in the fourth minute of recovery",
         description=(
             "QTc >=480 ms during the 4th minute of recovery from an exercise "
             "stress test. Additive to the resting QTc row - it is a different "
@@ -212,23 +215,24 @@ class LqtsDiagnosticScoreInput(CalculatorInput):
     )
 
     torsade_de_pointes: bool = Field(
-        ..., description="Polymorphic ventricular tachycardia consistent with torsade de pointes. Scores 2.0."
+        ..., title="Torsade de pointes", description="Polymorphic ventricular tachycardia consistent with torsade de pointes. Scores 2.0."
     )
 
     t_wave_alternans: bool = Field(
-        ..., description="T wave alternans (beat-to-beat variation in T wave morphology or amplitude). Scores 1.0."
+        ..., title="T wave alternans", description="T wave alternans (beat-to-beat variation in T wave morphology or amplitude). Scores 1.0."
     )
 
     notched_t_wave_in_three_leads: bool = Field(
-        ..., description="Notched T wave in three leads. Scores 1.0."
+        ..., title="Notched T wave in three leads", description="Notched T wave in three leads. Scores 1.0."
     )
 
     low_heart_rate_for_age: bool = Field(
-        ..., description="Low heart rate for age. Scores 0.5."
+        ..., title="Low heart rate for age", description="Low heart rate for age. Scores 0.5."
     )
 
     syncope: Annotated[SyncopeCategory, BeforeValidator(_normalize_syncope)] = Field(
         ...,
+        title="Syncope history",
         description=(
             "Syncope history: 'none' (0), 'with_stress' (2.0) or "
             "'without_stress' (1.0). The two syncope states are alternatives "
@@ -237,11 +241,12 @@ class LqtsDiagnosticScoreInput(CalculatorInput):
     )
 
     family_member_with_definite_lqts: bool = Field(
-        ..., description="Family member(s) with definite long QT syndrome. Scores 1.0."
+        ..., title="Family member with definite long QT syndrome", description="Family member(s) with definite long QT syndrome. Scores 1.0."
     )
 
     unexplained_scd_first_degree_under_30: bool = Field(
         ...,
+        title="Unexplained sudden cardiac death in a first-degree relative",
         description=(
             "Unexplained sudden cardiac death at age <30 years in a "
             "first-degree relative. Scores 0.5."
@@ -250,6 +255,7 @@ class LqtsDiagnosticScoreInput(CalculatorInput):
 
     pathogenic_mutation: bool = Field(
         ...,
+        title="Pathogenic mutation in a long QT syndrome gene",
         description=(
             "Pathogenic mutation in a gene associated with long QT syndrome. "
             "Scores 3.5 - the criterion the 2022 ESC guideline added to the "

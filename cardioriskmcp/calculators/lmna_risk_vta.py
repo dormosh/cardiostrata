@@ -113,10 +113,12 @@ class LmnaRiskVtaInput(CalculatorInput):
 
     sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
         ...,
+        title="Sex",
         description="Genetic sex: 'male' or 'female'. Accepts: male, female, m, f (case-insensitive)",
     )
     non_missense_mutation: bool = Field(
         ...,
+        title="Non-missense LMNA mutation",
         description=(
             "Non-missense LMNA mutation: insertions, deletions, truncating "
             "mutations, or mutations affecting splicing"
@@ -127,6 +129,7 @@ class LmnaRiskVtaInput(CalculatorInput):
         BeforeValidator(_normalize_av_block),
     ] = Field(
         ...,
+        title="Atrioventricular block severity",
         description=(
             "Atrioventricular block severity: 'absent', '1st_degree' "
             "(>=0.20s PR interval), or 'high_degree' (type II 2nd or 3rd degree)"
@@ -134,6 +137,7 @@ class LmnaRiskVtaInput(CalculatorInput):
     )
     nsvt: bool = Field(
         ...,
+        title="Non-sustained ventricular tachycardia",
         description=(
             "Non-sustained ventricular tachycardia: >=3 consecutive ventricular "
             "complexes at >=120 bpm on 24h Holter monitoring"
@@ -143,6 +147,7 @@ class LmnaRiskVtaInput(CalculatorInput):
         ...,
         ge=0,
         le=100,
+        title="Left ventricular ejection fraction",
         description="Left ventricular ejection fraction in percent (0-100)",
         json_schema_extra={"units": "percent"},
     )

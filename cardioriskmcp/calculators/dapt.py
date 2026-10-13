@@ -57,30 +57,30 @@ _FEATURE_COEFFS: Dict[str, int] = {
 class DaptInput(CalculatorInput):
     """Input model for DAPT Score calculator."""
 
-    age: int = Field(..., ge=18, le=120, description="Patient age in years", json_schema_extra={"units": "years"})
+    age: int = Field(..., ge=18, le=120, title="Patient age", description="Patient age in years", json_schema_extra={"units": "years"})
     current_smoker: bool = Field(
-        ..., description="Current smoker (yes/no)"
+        ..., title="Current smoker", description="Current smoker (yes/no)"
     )
     diabetes: bool = Field(
-        ..., description="History of diabetes mellitus"
+        ..., title="Diabetes mellitus", description="History of diabetes mellitus"
     )
     mi_presentation: bool = Field(
-        ..., description="Myocardial infarction as the presenting syndrome"
+        ..., title="Myocardial infarction as the presenting syndrome", description="Myocardial infarction as the presenting syndrome"
     )
     prior_pci_or_mi: bool = Field(
-        ..., description="History of prior PCI or myocardial infarction"
+        ..., title="Prior PCI or myocardial infarction", description="History of prior PCI or myocardial infarction"
     )
     paclitaxel_eluting_stent: bool = Field(
-        ..., description="Paclitaxel-eluting stent used"
+        ..., title="Paclitaxel-eluting stent", description="Paclitaxel-eluting stent used"
     )
     stent_diameter_lt_3mm: bool = Field(
-        ..., description="Stent diameter less than 3 mm"
+        ..., title="Stent diameter", description="Stent diameter less than 3 mm"
     )
     chf_lvef_lt_30: bool = Field(
-        ..., description="Congestive heart failure with LVEF < 30%"
+        ..., title="Congestive heart failure with reduced ejection fraction", description="Congestive heart failure with LVEF < 30%"
     )
     vein_graft_stent: bool = Field(
-        ..., description="Stent placed in a vein graft"
+        ..., title="Stent placed in a vein graft", description="Stent placed in a vein graft"
     )
 
 

@@ -593,6 +593,7 @@ class LifePreservedInput(CalculatorInput):
         ...,
         ge=MIN_AGE,
         le=MAX_AGE - 1,
+        title="Age at prediction",
         description=(
             "Age in completed years at the time of prediction. Eligible range "
             "40-89; the lifetable runs to age 90, so an 89-year-old still has "
@@ -602,6 +603,7 @@ class LifePreservedInput(CalculatorInput):
     )
     sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
         ...,
+        title="Biological sex",
         description=(
             "Biological sex. LIFE-Preserved is two entirely separate "
             "sex-specific models, not one model with sex interactions: sex "
@@ -612,6 +614,7 @@ class LifePreservedInput(CalculatorInput):
         ...,
         ge=1,
         le=80,
+        title="Left ventricular ejection fraction",
         description=(
             "Left ventricular ejection fraction in percent. Eligibility guard: "
             "LIFE-Preserved was derived in patients with LVEF >= 50% (HFpEF). "
@@ -621,6 +624,7 @@ class LifePreservedInput(CalculatorInput):
     )
     previously_reduced_lvef: bool = Field(
         False,
+        title="Previously reduced left ventricular ejection fraction",
         description=(
             "Any previously documented LVEF < 50% ('improved HF'). Such "
             "patients were excluded from the derivation cohort, so True is "
@@ -629,6 +633,7 @@ class LifePreservedInput(CalculatorInput):
     )
     diabetes: bool = Field(
         ...,
+        title="Diabetes mellitus",
         description=(
             "Diabetes mellitus. On the primary outcome it carries an "
             "age interaction evaluated at each interval's age, so its hazard "
@@ -636,12 +641,13 @@ class LifePreservedInput(CalculatorInput):
         ),
     )
     current_smoking: bool = Field(
-        ..., description="Current smoker (vs never or former smoker)"
+        ..., title="Current smoker", description="Current smoker (vs never or former smoker)"
     )
     hf_hospitalization: Annotated[
         HfHospitalizationStatus, BeforeValidator(_normalize_hf_hospitalization)
     ] = Field(
         ...,
+        title="Heart failure hospitalization",
         description=(
             "History of hospitalization for heart failure: 'never', 'prior' "
             "(at any time, but not within the past 6 months) or 'recent' "
@@ -652,20 +658,22 @@ class LifePreservedInput(CalculatorInput):
         examples=["never", "prior", "recent"],
     )
     copd: bool = Field(
-        ..., description="Chronic obstructive pulmonary disease present"
+        ..., title="Chronic obstructive pulmonary disease", description="Chronic obstructive pulmonary disease present"
     )
     atrial_fibrillation: bool = Field(
         ...,
+        title="Atrial fibrillation",
         description=(
             "Atrial fibrillation present. The one additional predictor the "
             "expert panel added to the core model, on C-statistic gain."
         ),
     )
     ischemic_heart_disease: bool = Field(
-        ..., description="Ischaemic heart disease present"
+        ..., title="Ischaemic heart disease", description="Ischaemic heart disease present"
     )
     nyha_class: Annotated[NyhaClass, BeforeValidator(_normalize_nyha)] = Field(
         ...,
+        title="NYHA functional class",
         description=(
             "NYHA functional class. The model uses the single contrast III/IV "
             "vs I/II, so all four classes are accepted and graded accordingly."
@@ -676,6 +684,7 @@ class LifePreservedInput(CalculatorInput):
         ...,
         ge=20,
         le=35000,
+        title="NT-proBNP",
         description=(
             "NT-proBNP in pg/mL. Enters both models as ln(NT-proBNP) - "
             "ln(1250). Derivation medians were 2120 pg/mL (women) and 1755 "
@@ -687,6 +696,7 @@ class LifePreservedInput(CalculatorInput):
         ...,
         ge=15,
         le=60,
+        title="Body mass index",
         description=(
             "Body mass index in kg/m2. Enters both models as a cubic "
             "polynomial centred at 25 (BMI - 25, BMI^2 - 25^2, BMI^3 - 25^3)."
@@ -697,6 +707,7 @@ class LifePreservedInput(CalculatorInput):
         ...,
         ge=30,
         le=200,
+        title="Heart rate",
         description=(
             "Heart rate in b.p.m. Enters both models as a squared term "
             "centred at 80 (heart rate - 80, heart rate^2 - 80^2)."
@@ -707,6 +718,7 @@ class LifePreservedInput(CalculatorInput):
         ...,
         ge=3,
         le=12,
+        title="Haemoglobin",
         description=(
             "Haemoglobin in mmol/L (NOT g/dL) - the model's unit, centred at "
             "8 with a squared term. Convert g/dL to mmol/L by multiplying by "
@@ -719,6 +731,7 @@ class LifePreservedInput(CalculatorInput):
         ...,
         ge=15,
         le=150,
+        title="Estimated glomerular filtration rate",
         description=(
             "Estimated GFR (CKD-EPI 2009) in mL/min/1.73 m2, squared and "
             "centred at 65. Lower bound 15: the 2026 ESC/ERA CKD Table 4 "
@@ -731,6 +744,7 @@ class LifePreservedInput(CalculatorInput):
         list[LifePreservedTherapy], BeforeValidator(_normalize_therapies)
     ] = Field(
         default_factory=list,
+        title="Risk-modifying therapies",
         description=(
             "Risk-modifying therapies to model as on-treatment risk. Each "
             "adds ln(its Table S5 hazard ratio) to the HF hospitalization or "
@@ -745,6 +759,7 @@ class LifePreservedInput(CalculatorInput):
         2,
         ge=1,
         le=MAX_HORIZON_YEARS,
+        title="Prediction horizon",
         description=(
             "Prediction horizon in whole years (1-10). Default 2: the paper's "
             "primary validation horizon, and the longest horizon available at "

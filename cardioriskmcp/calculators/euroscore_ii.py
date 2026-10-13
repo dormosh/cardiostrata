@@ -126,13 +126,15 @@ class EuroscoreIIInput(CalculatorInput):
 
     """
 
-    age: float = Field(..., ge=0, description="Patient age in years", json_schema_extra={"units": "years"})
+    age: float = Field(..., ge=0, title="Patient age", description="Patient age in years", json_schema_extra={"units": "years"})
     sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
         ...,
+        title="Sex",
         description="Sex category (male or female). Accepts: male, female, m, f (case-insensitive)",
     )
     nyha_class: int = Field(
         ..., ge=1, le=4,
+        title="NYHA class",
         description=(
             "NYHA classification for dyspnoea: "
             "1 (no symptoms on moderate exertion), "
@@ -143,14 +145,17 @@ class EuroscoreIIInput(CalculatorInput):
     )
     ccs_class_4: bool = Field(
         ...,
+        title="CCS class 4 angina",
         description="CCS class 4 angina (inability to perform any activity without angina or angina at rest)",
     )
     iddm: bool = Field(
         ...,
+        title="Insulin-dependent diabetes mellitus",
         description="Insulin-dependent diabetes mellitus",
     )
     extracardiac_arteriopathy: bool = Field(
         ...,
+        title="Extracardiac arteriopathy",
         description=(
             "One or more of: claudication; carotid occlusion or >50% stenosis "
             "(NASCE criteria); amputation for arterial disease; "
@@ -159,22 +164,27 @@ class EuroscoreIIInput(CalculatorInput):
     )
     poor_mobility: bool = Field(
         ...,
+        title="Severe impairment of mobility",
         description="Severe impairment of mobility secondary to musculoskeletal or neurological dysfunction",
     )
     previous_cardiac_surgery: bool = Field(
         ...,
+        title="Previous cardiac surgery",
         description="One or more previous major cardiac operation involving opening the pericardium",
     )
     chronic_lung_disease: bool = Field(
         ...,
+        title="Chronic pulmonary disease",
         description="Chronic pulmonary disease",
     )
     active_endocarditis: bool = Field(
         ...,
+        title="Active endocarditis",
         description="Patients still on antibiotic treatment for endocarditis at the time of surgery",
     )
     critical_preoperative_state: bool = Field(
         ...,
+        title="Critical preoperative state",
         description=(
             "Any of the following occurring preoperatively in the same hospital admission: "
             "VT/VF or aborted sudden death; cardiac massage; ventilation before arrival in OR; "
@@ -187,6 +197,7 @@ class EuroscoreIIInput(CalculatorInput):
         BeforeValidator(_normalize_string),
     ] = Field(
         "cc_gt_85",
+        title="Renal function",
         description=(
             "Renal function assessed by creatinine clearance (Cockcroft-Gault): "
             "cc_gt_85 (CC >85 ml/min, normal), "
@@ -200,6 +211,7 @@ class EuroscoreIIInput(CalculatorInput):
         BeforeValidator(_normalize_string),
     ] = Field(
         "good",
+        title="Left ventricular function",
         description=(
             "Left ventricular function: "
             "good (LVEF >=51%), moderate (LVEF 31-50%), "
@@ -208,6 +220,7 @@ class EuroscoreIIInput(CalculatorInput):
     )
     recent_mi: bool = Field(
         ...,
+        title="Recent myocardial infarction",
         description="Myocardial infarction within 90 days before operation",
     )
     pulmonary_hypertension: Annotated[
@@ -215,6 +228,7 @@ class EuroscoreIIInput(CalculatorInput):
         BeforeValidator(_normalize_string),
     ] = Field(
         "none",
+        title="Pulmonary artery systolic pressure",
         description=(
             "Pulmonary artery systolic pressure: "
             "none (<31 mmHg), moderate (31-54 mmHg), severe (>=55 mmHg)"
@@ -225,6 +239,7 @@ class EuroscoreIIInput(CalculatorInput):
         BeforeValidator(_normalize_string),
     ] = Field(
         "elective",
+        title="Urgency of procedure",
         description=(
             "Urgency of procedure: "
             "elective (routine admission), "
@@ -238,6 +253,7 @@ class EuroscoreIIInput(CalculatorInput):
         BeforeValidator(_normalize_string),
     ] = Field(
         "isolated_non_cabg",
+        title="Weight of procedure",
         description=(
             "Extent of intervention relative to isolated CABG baseline: "
             "isolated_non_cabg (single non-CABG major procedure), "
@@ -247,6 +263,7 @@ class EuroscoreIIInput(CalculatorInput):
     )
     surgery_on_thoracic_aorta: bool = Field(
         ...,
+        title="Surgery on the thoracic aorta",
         description="Surgery on the thoracic aorta",
     )
 

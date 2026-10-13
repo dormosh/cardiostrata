@@ -126,6 +126,7 @@ class KhoranaInput(CalculatorInput):
 
     cancer_type: Annotated[CancerType, BeforeValidator(_normalize_cancer_type)] = Field(
         ...,
+        title="Primary cancer type",
         description=(
             "Primary cancer type. "
             "Stomach and pancreas score 2 points. "
@@ -137,6 +138,7 @@ class KhoranaInput(CalculatorInput):
     platelet_count_x10e9_per_l: float = Field(
         ...,
         ge=0,
+        title="Pre-chemotherapy platelet count",
         description="Pre-chemotherapy platelet count in ×10^9/L (≥ 350 scores 1 point).",
         json_schema_extra={"units": "x10^9/L"},
     )
@@ -144,6 +146,7 @@ class KhoranaInput(CalculatorInput):
     hemoglobin_g_dl: float = Field(
         ...,
         ge=0,
+        title="Hemoglobin level",
         description="Hemoglobin level in g/dL (< 10 scores 1 point).",
         json_schema_extra={"units": "g/dL"},
     )
@@ -151,6 +154,7 @@ class KhoranaInput(CalculatorInput):
     leukocyte_count_x10e9_per_l: float = Field(
         ...,
         ge=0,
+        title="Pre-chemotherapy leukocyte count",
         description="Pre-chemotherapy leukocyte (WBC) count in ×10^9/L (> 11 scores 1 point).",
         json_schema_extra={"units": "x10^9/L"},
     )
@@ -158,12 +162,14 @@ class KhoranaInput(CalculatorInput):
     bmi_kg_m2: float = Field(
         ...,
         ge=0,
+        title="Body mass index",
         description="Body mass index in kg/m² (≥ 35 scores 1 point).",
         json_schema_extra={"units": "kg/m2"},
     )
 
     receiving_erythropoiesis_stimulating_agent: bool = Field(
         ...,
+        title="Receiving erythropoiesis-stimulating agent",
         description=(
             "True if patient is receiving erythropoiesis-stimulating agents "
             "(e.g. epoetin alfa, darbepoetin alfa). Scores 1 point."

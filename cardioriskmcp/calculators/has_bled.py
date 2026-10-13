@@ -59,38 +59,47 @@ class HasBledInput(CalculatorInput):
 
     hypertension: bool = Field(
         ...,
+        title="Hypertension",
         description="History of hypertension (systolic BP >160 mmHg or treated hypertension)",
     )
     abnormal_renal_function: bool = Field(
         ...,
+        title="Abnormal renal function",
         description="Abnormal renal function (dialysis, transplant, or creatinine >200 µmol/L)",
     )
     abnormal_liver_function: bool = Field(
         ...,
+        title="Abnormal liver function",
         description="Abnormal liver function (cirrhosis or bilirubin >2× normal with transaminases >3× normal)",
     )
     stroke: bool = Field(
         ...,
+        title="Stroke",
         description="History of stroke",
     )
     bleeding_history: bool = Field(
         ...,
+        title="Prior major bleeding",
         description="Prior major bleeding",
     )
     labile_inr: bool = Field(
         ...,
+        title="Labile INR",
         description="Unstable or high INR (time in therapeutic range <60%)",
     )
     elderly: bool = Field(
         ...,
+        title="Elderly",
         description="Elderly (age >65 years)",
     )
     drug_usage: bool = Field(
         ...,
+        title="Antiplatelet agent or NSAID use",
         description="Concurrent use of antiplatelet agents or NSAIDs",
     )
     alcohol_usage: bool = Field(
         ...,
+        title="Alcohol abuse",
         description="Alcohol abuse (≥8 drinks per week)",
     )
 

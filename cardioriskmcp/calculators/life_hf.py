@@ -926,6 +926,7 @@ class LifeHfInput(CalculatorInput):
         ...,
         ge=MIN_AGE,
         le=MAX_AGE_INPUT,
+        title="Age at prediction",
         description=(
             "Age in completed years at the time of prediction. Eligible range "
             "40-94; the lifetable runs to age 95, so an 86-year-old still has "
@@ -935,6 +936,7 @@ class LifeHfInput(CalculatorInput):
     )
     sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
         ...,
+        title="Biological sex",
         description=(
             "Biological sex. LIFE-HF is one model with a sex term, not two "
             "sex-specific models as in LIFE-Preserved."
@@ -944,6 +946,7 @@ class LifeHfInput(CalculatorInput):
         ...,
         ge=5,
         le=75,
+        title="Left ventricular ejection fraction",
         description=(
             "Left ventricular ejection fraction in percent. Eligibility guard: "
             "LIFE-HF was derived in patients with LVEF <= 40% (PARADIGM-HF "
@@ -955,6 +958,7 @@ class LifeHfInput(CalculatorInput):
     )
     nyha_class: Annotated[NyhaClass, BeforeValidator(_normalize_nyha)] = Field(
         ...,
+        title="NYHA functional class",
         description=(
             "NYHA functional class. The model uses the single contrast III/IV "
             "vs I/II, so all four classes are accepted and graded accordingly."
@@ -963,15 +967,17 @@ class LifeHfInput(CalculatorInput):
     )
     prior_hf_hospitalization: bool = Field(
         ...,
+        title="Prior heart failure hospitalization",
         description=(
             "Hospitalized for heart failure at any time before the prediction "
             "moment. Unlike LIFE-Preserved there is no separate recent/"
             "first-year term in LIFE-HF."
         ),
     )
-    diabetes: bool = Field(..., description="Diabetes mellitus present")
+    diabetes: bool = Field(..., title="Diabetes mellitus", description="Diabetes mellitus present")
     extracardiac_vascular_disease: bool = Field(
         ...,
+        title="Extracardiac vascular disease",
         description=(
             "Extracardiac vascular disease: prior stroke or peripheral artery "
             "disease, as the paper defines it."
@@ -981,6 +987,7 @@ class LifeHfInput(CalculatorInput):
         ...,
         ge=60,
         le=250,
+        title="Systolic blood pressure",
         description=(
             "Systolic blood pressure in mmHg, centred at 130 in all three "
             "functions."
@@ -991,6 +998,7 @@ class LifeHfInput(CalculatorInput):
         ...,
         ge=20,
         le=70000,
+        title="NT-proBNP",
         description=(
             "NT-proBNP in pg/mL. Enters the two cardiovascular functions as "
             "ln(NT-proBNP) - ln(2500) and the non-CV mortality function as a "
@@ -1002,6 +1010,7 @@ class LifeHfInput(CalculatorInput):
         ...,
         ge=5,
         le=150,
+        title="Estimated glomerular filtration rate",
         description=(
             "Estimated glomerular filtration rate in mL/min/1.73 m2, centred "
             "at 70, with an additional squared term in both cardiovascular "
@@ -1012,6 +1021,7 @@ class LifeHfInput(CalculatorInput):
     )
     region: Annotated[Region, BeforeValidator(_normalize_region)] = Field(
         ...,
+        title="Geographic region",
         description=(
             "Geographic region. Required: the published algorithms are already "
             "recalibrated to regional baseline risk by subtracting ln(E/O) from "
@@ -1024,6 +1034,7 @@ class LifeHfInput(CalculatorInput):
     # bare call returns the same numbers as the paper's published examples.
     raas_therapy: Annotated[RaasTherapy, BeforeValidator(_normalize_raas)] = Field(
         RaasTherapy.ACEI_OR_ARB,
+        title="RAAS-directed therapy",
         description=(
             "RAAS-directed therapy the patient is on: 'none', 'acei_or_arb' "
             "(the default, and the state the model's baseline hazard assumes) "
@@ -1034,6 +1045,7 @@ class LifeHfInput(CalculatorInput):
     )
     beta_blocker: bool = Field(
         True,
+        title="Beta-blocker therapy",
         description=(
             "Beta-blocker the patient is on. True is the model's assumed "
             "background; False raises predicted risk by the beta-blocker "
@@ -1044,6 +1056,7 @@ class LifeHfInput(CalculatorInput):
         list[AddOnTherapy], BeforeValidator(_normalize_add_ons)
     ] = Field(
         default_factory=list,
+        title="Add-on therapies",
         description=(
             "Additional therapies the patient is ALREADY on: mra, "
             "sglt2_inhibitor, digoxin, ivabradine, vericiguat. Their Table S7 "
@@ -1058,6 +1071,7 @@ class LifeHfInput(CalculatorInput):
         RaasTherapy | None, BeforeValidator(_normalize_raas)
     ] = Field(
         None,
+        title="Proposed RAAS therapy",
         description=(
             "RAAS therapy to model as newly started or switched. Leave unset "
             "for no proposed-regimen comparison."
@@ -1065,12 +1079,13 @@ class LifeHfInput(CalculatorInput):
         examples=["arni", None],
     )
     proposed_beta_blocker: bool | None = Field(
-        None, description="Beta-blocker in the proposed regimen, if different."
+        None, title="Proposed beta-blocker", description="Beta-blocker in the proposed regimen, if different."
     )
     proposed_add_on_therapies: Annotated[
         list[AddOnTherapy] | None, BeforeValidator(_normalize_add_ons)
     ] = Field(
         None,
+        title="Proposed add-on therapies",
         description=(
             "Add-on therapies in the proposed regimen. Replaces, rather than "
             "extends, add_on_therapies when set."
@@ -1082,6 +1097,7 @@ class LifeHfInput(CalculatorInput):
         2,
         ge=1,
         le=MAX_HORIZON_YEARS,
+        title="Prediction horizon",
         description=(
             "Horizon in years for the headline measure and for the measures "
             "keyed on the selected horizon. LIFE-HF publishes "
@@ -1091,6 +1107,7 @@ class LifeHfInput(CalculatorInput):
     )
     trial_context: bool = Field(
         False,
+        title="Trial context",
         description=(
             "Set True to drop the SwedeHF real-world recalibration terms that "
             "Table S14 labels 'add when making real-world (i.e. outside-of-"

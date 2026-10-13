@@ -262,6 +262,7 @@ class PahRisk4StrataInput(CalculatorInput):
 
     who_functional_class: int = Field(
         ..., ge=1, le=4,
+        title="WHO functional class",
         description=(
             "WHO functional class as a number (1, 2, 3 or 4). Required. "
             "Graded by Table 18: I or II = 1 point, III = 3 points, IV = 4 points. "
@@ -270,6 +271,7 @@ class PahRisk4StrataInput(CalculatorInput):
     )
     six_minute_walk_distance_m: int = Field(
         ..., ge=0, le=1000,
+        title="6-minute walk distance",
         description=(
             "6-minute walk distance in metres. Required. Graded by Table 18: "
             ">440 m = 1, 320-440 m = 2, 165-319 m = 3, <165 m = 4 points."
@@ -278,6 +280,7 @@ class PahRisk4StrataInput(CalculatorInput):
     )
     bnp_ng_l: Optional[float] = Field(
         None, ge=0, le=5000,
+        title="BNP",
         description=(
             "BNP in ng/L (numerically identical to pg/mL). Graded by Table 18: "
             "<50 = 1, 50-199 = 2, 200-800 = 3, >800 ng/L = 4 points. "
@@ -287,6 +290,7 @@ class PahRisk4StrataInput(CalculatorInput):
     )
     nt_probnp_ng_l: Optional[float] = Field(
         None, ge=0, le=50000,
+        title="NT-proBNP",
         description=(
             "NT-proBNP in ng/L (numerically identical to pg/mL). Graded by Table 18: "
             "<300 = 1, 300-649 = 2, 650-1100 = 3, >1100 ng/L = 4 points. "

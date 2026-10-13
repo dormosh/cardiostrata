@@ -45,24 +45,30 @@ class Cha2ds2VascInput(CalculatorInput):
 
     """
 
-    age: int = Field(..., ge=18, le=120, description="Patient age in years", json_schema_extra={"units": "years"})
+    age: int = Field(..., ge=18, le=120, title="Patient age", description="Patient age in years", json_schema_extra={"units": "years"})
     sex: Annotated[Literal["male", "female"], BeforeValidator(normalize_sex)] = Field(
         ...,
+        title="Sex",
         description="Sex category (male or female). Accepts: male, female, m, f (case-insensitive)",
     )
     congestive_heart_failure: bool = Field(...,
+        title="Congestive heart failure",
         description="History of congestive heart failure or left ventricular dysfunction",
     )
     hypertension: bool = Field(...,
+        title="Hypertension",
         description="History of hypertension (systolic BP >160 mmHg or treated hypertension)",
     )
     diabetes: bool = Field(...,
+        title="Diabetes mellitus",
         description="History of diabetes mellitus",
     )
     stroke_tia_thromboembolism: bool = Field(...,
+        title="Stroke, TIA, or thromboembolism",
         description="History of stroke, TIA, or thromboembolism",
     )
     vascular_disease: bool = Field(...,
+        title="Vascular disease",
         description="History of prior myocardial infarction, peripheral artery disease, or aortic plaque",
     )
 

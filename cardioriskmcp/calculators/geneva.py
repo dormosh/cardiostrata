@@ -239,6 +239,7 @@ class GenevaInput(CalculatorInput):
 
     version: Annotated[GenevaVersion, BeforeValidator(_normalize_version)] = Field(
         GenevaVersion.ORIGINAL,
+        title="Point scale version",
         description=(
             "Which Table 5 point scale to use: 'original' (default) or "
             "'simplified'. Both grade the same nine items. The result always "
@@ -249,12 +250,14 @@ class GenevaInput(CalculatorInput):
 
     age: int = Field(
         ..., ge=18, le=120,
+        title="Patient age",
         description="Patient age in years. Scores 1 point when strictly >65 (age 65 scores 0).",
         json_schema_extra={"units": "years"},
     )
 
     heart_rate: int = Field(
         ..., ge=20, le=250,
+        title="Heart rate",
         description=(
             "Heart rate in beats per minute. 75-94 scores 3 (original) / 1 "
             "(simplified); >=95 scores 5 / 2; below 75 scores 0."
@@ -264,11 +267,13 @@ class GenevaInput(CalculatorInput):
 
     previous_pe_or_dvt: bool = Field(
         ...,
+        title="Previous pulmonary embolism or deep vein thrombosis",
         description="Previous objectively diagnosed pulmonary embolism or deep vein thrombosis.",
     )
 
     surgery_or_fracture_within_past_month: bool = Field(
         ...,
+        title="Surgery or bone fracture within the past month",
         description=(
             "Surgery or bone fracture within the past month. General or "
             "regional anaesthesia counts; the primary sources specify a "
@@ -277,11 +282,12 @@ class GenevaInput(CalculatorInput):
     )
 
     haemoptysis: bool = Field(
-        ..., description="Haemoptysis (coughing up blood)."
+        ..., title="Haemoptysis", description="Haemoptysis (coughing up blood)."
     )
 
     active_cancer: bool = Field(
         ...,
+        title="Active cancer",
         description=(
             "Active cancer, i.e. currently under treatment or treated within "
             "the last year."
@@ -289,11 +295,12 @@ class GenevaInput(CalculatorInput):
     )
 
     unilateral_lower_limb_pain: bool = Field(
-        ..., description="Unilateral lower-limb pain."
+        ..., title="Unilateral lower-limb pain", description="Unilateral lower-limb pain."
     )
 
     pain_on_deep_venous_palpation: bool = Field(
         ...,
+        title="Pain on lower-limb deep venous palpation",
         description=(
             "Pain on lower-limb deep venous palpation at clinical examination. "
             "Table 5 awards its item only when this AND unilateral lower-limb "
@@ -303,6 +310,7 @@ class GenevaInput(CalculatorInput):
 
     unilateral_lower_limb_oedema: bool = Field(
         ...,
+        title="Unilateral lower-limb oedema",
         description=(
             "Unilateral lower-limb oedema at clinical examination. See "
             "pain_on_deep_venous_palpation - the item is a conjunction."

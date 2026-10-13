@@ -61,15 +61,16 @@ class DukeTreadmillInput(CalculatorInput):
     """Input model for Duke Treadmill Score calculator."""
 
     exercise_time: float = Field(
-        ..., ge=0, description="Exercise time on treadmill in minutes",
+        ..., ge=0, title="Exercise time on treadmill", description="Exercise time on treadmill in minutes",
         json_schema_extra={"units": "minutes"},
     )
     max_st_depression: float = Field(
-        ..., ge=0, description="Maximum ST-segment depression during exercise in mm",
+        ..., ge=0, title="Maximum ST-segment depression during exercise", description="Maximum ST-segment depression during exercise in mm",
         json_schema_extra={"units": "mm"},
     )
     angina_index: Annotated[Literal[0, 1, 2], BeforeValidator(_normalize_angina_index)] = Field(
         ...,
+        title="Angina index",
         description="Angina index: 0 = None, 1 = Non-limiting, 2 = Limiting",
     )
 
