@@ -547,6 +547,28 @@ class TestEnvelopeShape:
         assert get_measure(result, POINTS_KEY).value == 2.0
         assert get_measure(result, MACE_KEY).value == 10.1
 
+    def test_the_creatinine_twin_the_call_did_not_use_is_not_ledged(self, calculator):
+        """Design §6.2, decision H: the renal criterion was assessed through
+        `serum_creatinine_umol_l`, so `serum_creatinine_mg_dl` is absent from the
+        ledger entirely.
+
+        `rcri` declares no `considered_absent` candidates. Every RCRI criterion is a
+        required field, so there is no absent input the score averages over, and an
+        echoed unit twin would read as missing clinical data that is not missing.
+        """
+        result = calculator.calculate(
+            make_input(
+                {"serum_creatinine_mg_dl": None, "serum_creatinine_umol_l": 150.0}
+            )
+        )
+        fields = [v.field for v in result.variables]
+
+        assert "serum_creatinine_mg_dl" not in fields
+        assert [
+            v.state for v in result.variables if v.field == "serum_creatinine_umol_l"
+        ] == ["supplied"]
+        assert "not_supplied" not in {v.state for v in result.variables}
+
     def test_no_assumptions_are_recorded(self, calculator):
         """Every input is required, nothing is defaulted or imputed, and no
         context-keyed ladder exists, so there is nothing to record (design §9.3)."""

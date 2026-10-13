@@ -891,13 +891,143 @@ def test_an_explicit_null_over_a_non_null_default_is_omitted_not_defaulted():
 
 
 def test_no_ledger_entry_is_ever_state_not_supplied_yet():
-    """`not_supplied` has no path through the base until Task 9 adds
-    `Computation.considered_absent` (design §6.2): candidacy is a per-call
-    declaration the base cannot invent from the model alone.
+    """`not_supplied` is reachable only through `Computation.considered_absent`
+    (design §6.2): candidacy is a per-call declaration the base cannot invent from
+    the model alone, so a calculator that names nothing emits no absent rows.
     """
     states = {v.state for v in LedgerCalculator().calculate({"age": 50}).variables}
 
     assert states == {"supplied", "defaulted"}
+
+
+# ---------------------------------------------------------------------------
+# Calculator-declared absent candidates (design §6.2, decision H)
+# ---------------------------------------------------------------------------
+
+
+class AbsentCalculator(LedgerCalculator):
+    """The dummy that declares the absent fields this call would have read.
+
+    `considered_absent` is keyed by field name and carries the prose, exactly as
+    `defaulted_prose` does: what the model did without the field is calculator
+    knowledge, and a base-generated sentence would be the disclosure the ledger
+    exists to prevent (Ruling 13).
+    """
+
+    def _compute(self, p: LedgerInput) -> Computation:
+        return Computation(
+            values=dict(self.computed_values),
+            considered_absent={
+                "creatinine_umol_l": (
+                    "not supplied; the model read no renal term, so the score is "
+                    "the sum of the fields this call received"
+                )
+            },
+        )
+
+
+def test_a_declared_absent_field_is_ledged_as_not_supplied_with_the_calculators_prose():
+    """Design §6.2, Ruling 5: the absent row states no value and explains the absence.
+
+    `value`, `used_value` and `used_unit` are null — the caller sent nothing and the
+    model consumed nothing — while `unit` stays the field's declared scale, because
+    the scale a caller *would* have sent in is a fact the input model owns.
+    """
+    result = AbsentCalculator().calculate({"age": 50})
+    entry = ledger_entry(result, "creatinine_umol_l")
+
+    assert entry.state == "not_supplied"
+    assert (entry.value, entry.used_value, entry.used_unit) == (None, None, None)
+    assert entry.unit == "umol/L"
+    assert entry.derivation == (
+        "not supplied; the model read no renal term, so the score is the sum of "
+        "the fields this call received"
+    )
+
+
+def test_the_declared_absent_rows_come_after_the_declaration_order_rows():
+    """The absent rows are appended, never interleaved (design §6.2).
+
+    The supplied rows keep the model's declaration order, so a caller can read the
+    ledger in the order the input model documents; the echo of what did not arrive
+    goes at the end, where it cannot break that order.
+    """
+    result = AbsentCalculator().calculate({"age": 50, "creatinine_umol_l": None})
+
+    assert [v.field for v in result.variables] == [
+        "age",
+        "sex",
+        "hscrp_mg_l",
+        "creatinine_umol_l",
+    ]
+    assert [v.state for v in result.variables][-1] == "not_supplied"
+
+
+def test_an_explicit_null_the_calculator_declares_a_candidate_is_ledged_not_supplied():
+    """Design §4.2 counts an explicit null as not supplied, and §8.1 makes it
+    absent *unless* the calculator declares the field a candidate. The declaration
+    is what turns the omission into a row.
+    """
+    result = AbsentCalculator().calculate({"age": 50, "creatinine_umol_l": None})
+
+    assert ledger_entry(result, "creatinine_umol_l").state == "not_supplied"
+
+
+def test_a_declared_absent_field_that_already_has_a_row_keeps_that_row():
+    """A field is ledged once. `defaulted` says the model fell back to a default,
+    which is strictly more informative than `not_supplied`, so the candidate
+    declaration adds no second row for it.
+    """
+    class DefaultedAbsentCalculator(AbsentCalculator):
+        def _compute(self, p: LedgerInput) -> Computation:
+            computation = super()._compute(p)
+            computation.considered_absent["hscrp_mg_l"] = "a declared candidate"
+            return computation
+
+    result = DefaultedAbsentCalculator().calculate({"age": 50})
+
+    assert [v.field for v in result.variables].count("hscrp_mg_l") == 1
+    assert ledger_entry(result, "hscrp_mg_l").state == "defaulted"
+
+
+def test_a_considered_absent_name_naming_no_input_field_raises_naming_it():
+    """The `considered_absent` twin of `_check_derivation_keys`: a name matching no
+    input field is a disclosure that discloses nothing, so it is a calculator
+    defect named at the mistake (design §6.2, §6.3).
+    """
+
+    class TypoAbsentCalculator(LedgerCalculator):
+        def _compute(self, p: LedgerInput) -> Computation:
+            return Computation(
+                values=dict(self.computed_values),
+                considered_absent={"creatnin_umol_l": "a typo"},
+            )
+
+    with pytest.raises(ResultContractError) as excinfo:
+        TypoAbsentCalculator().calculate({"age": 50})
+
+    assert "creatnin_umol_l" in str(excinfo.value)
+
+
+def test_a_considered_absent_name_the_caller_supplied_raises_naming_it():
+    """A field cannot be both supplied and absent.
+
+    The row a supplied field gets carries the caller's own number; a second row
+    saying the caller sent nothing would put two contradictions in one ledger, so
+    the base rejects the declaration rather than choosing between them.
+    """
+
+    class ContradictingCalculator(LedgerCalculator):
+        def _compute(self, p: LedgerInput) -> Computation:
+            return Computation(
+                values=dict(self.computed_values),
+                considered_absent={"creatinine_umol_l": "claims the caller sent nothing"},
+            )
+
+    with pytest.raises(ResultContractError) as excinfo:
+        ContradictingCalculator().calculate({"age": 50, "creatinine_umol_l": 88.4})
+
+    assert "creatinine_umol_l" in str(excinfo.value)
 
 
 def test_a_by_input_field_driving_several_measures_appears_once():

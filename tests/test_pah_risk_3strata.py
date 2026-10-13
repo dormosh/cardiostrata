@@ -780,6 +780,214 @@ class TestCompositeGradeOverrideDisclosure:
         assert not [w for w in result.warnings if w.code == "predictor_ignored"]
 
 
+# ── Absent-variable candidacy (design §6.2, decision H) ──────────────────────
+
+
+class TestAbsentVariableCandidacy:
+    """The three-strata model averages the variables it got, so the absent ones are
+    part of what grounds the number (design §6.2).
+
+    Candidacy is bounded at the 10 Table 16 variables, not the 26 input fields: an
+    ungraded row contributes its representation, a graded composite row contributes
+    its absent sub-criteria, and a field whose criterion an alternative already
+    assessed contributes nothing (decision H). The calculator authors the prose,
+    because which row was graded and from what is calculator knowledge (Ruling 13).
+    """
+
+    MINIMUM = {
+        "who_functional_class": 3,
+        "six_minute_walk_distance_m": 380,
+        "bnp_ng_l": 600.0,
+    }
+
+    # The 7 Table 16 variables the minimum call does not grade, each represented by
+    # the field the model would have read had the call received it.
+    UNGRADED_REPRESENTATIVES = (
+        "signs_of_right_hf_grade",
+        "progression_of_symptoms_grade",
+        "syncope_grade",
+        "peak_vo2_ml_kg_min",
+        "echo_ra_area_cm2",
+        "cmri_rvef_pct",
+        "rap_mmhg",
+    )
+
+    @pytest.fixture
+    def calculator(self):
+        return PahRisk3StrataCalculator()
+
+    def absent_fields(self, result: RiskResult) -> list[str]:
+        """The ledged fields in `not_supplied` state, in ledger order."""
+        return [v.field for v in result.variables if v.state == "not_supplied"]
+
+    def test_the_table_16_variables_the_call_omitted_are_ledged_as_not_supplied(
+        self, calculator
+    ):
+        """A 3-variable call ledges the other 7 variables, with nothing to echo but
+        the absence and its reason: `value`, `used_value` and `used_unit` are null
+        (design §4.2, §6.2).
+        """
+        result = calculator.calculate(self.MINIMUM)
+
+        assert set(self.absent_fields(result)) == set(self.UNGRADED_REPRESENTATIVES)
+        for field in self.UNGRADED_REPRESENTATIVES:
+            entry = ledger_entry(result, field)
+            assert entry.state == "not_supplied"
+            assert (entry.value, entry.used_value, entry.used_unit) == (None, None, None)
+            assert entry.derivation is not None
+
+    def test_the_absent_rows_are_appended_after_the_graded_variables(self, calculator):
+        """Design §6.2: the absent rows never interleave the declaration-order rows,
+        so the graded part of the ledger still reads in the input model's order.
+        """
+        result = calculator.calculate(self.MINIMUM)
+        states = [v.state for v in result.variables]
+
+        assert states == ["supplied"] * 3 + ["not_supplied"] * 7
+
+    def test_the_derivation_names_the_variables_this_call_graded(self, calculator):
+        """Ruling 5: the prose says what the model did without the field, which for
+        this model is the mean over the rows it actually graded — so those rows are
+        named, and the caller can see the denominator the score rests on.
+        """
+        result = calculator.calculate(self.MINIMUM)
+        entry = ledger_entry(result, "syncope_grade")
+
+        assert entry.derivation == (
+            "not supplied; the model averaged the 3 Table 16 variables this call "
+            "graded (who_functional_class, six_minute_walk_distance, biomarkers), "
+            "so syncope contributed nothing"
+        )
+
+    def test_the_candidacy_stays_at_the_variables_and_not_the_input_fields(
+        self, calculator
+    ):
+        """Design §7 counts the token cost, and §6.2 forbids echoing every absent
+    field: 26 input fields across 10 variables must not become 23 absent rows on a
+    3-variable call.
+        """
+        result = calculator.calculate(self.MINIMUM)
+
+        assert len(result.variables) <= 11
+        assert len(self.absent_fields(result)) == 7
+
+    def test_grade_override_fields_are_not_candidates_when_the_row_was_not_graded(
+        self, calculator
+    ):
+        """A `*_grade` field is a clinician's judgment, not a measurement.
+
+        On a row the call did not grade, the informative absence is the measurement
+        the model would have graded; echoing the override as well would state the
+        same missing variable twice.
+        """
+        result = calculator.calculate(self.MINIMUM)
+        fields = [v.field for v in result.variables]
+
+        for override in (
+            "cpet_grade",
+            "echocardiography_grade",
+            "cmri_grade",
+            "haemodynamics_grade",
+            "biomarkers_grade",
+            "who_functional_class_grade",
+        ):
+            assert override not in fields
+
+    def test_a_graded_composite_row_ledges_its_absent_sub_criteria(self, calculator):
+        """Design §6.2: the sub-criteria of a row the call *did* grade are candidates,
+        because the caller can see the row was graded on less than the published set.
+        """
+        result = calculator.calculate({
+            "who_functional_class": 3,
+            "six_minute_walk_distance_m": 300,
+            "echo_ra_area_cm2": 22.0,
+        })
+
+        assert result.audit.variable_grades["echocardiography"] == 2
+        for field in ("echo_tapse_over_spap_mm_mmhg", "echo_pericardial_effusion"):
+            entry = ledger_entry(result, field)
+            assert entry.state == "not_supplied"
+            assert entry.derivation == (
+                "not supplied; the echocardiography row was graded from "
+                "echo_ra_area_cm2 alone, so this sub-criterion did not enter the "
+                "row's mean"
+            )
+
+    def test_the_biomarker_twin_the_call_did_not_use_is_not_a_candidate(
+        self, calculator
+    ):
+        """Decision H inside PAH: BNP and NT-proBNP are one criterion written two
+        ways, so a call that supplied BNP assessed the biomarker row and the absent
+        twin is not missing clinical data.
+        """
+        result = calculator.calculate(self.MINIMUM)
+
+        assert "nt_probnp_ng_l" not in [v.field for v in result.variables]
+
+    def test_the_peak_vo2_twin_the_call_did_not_use_is_not_a_candidate(
+        self, calculator
+    ):
+        """The same rule on the CPET row: Table 16 counts peak VO2 once, so the
+        percent-predicted form is not a candidate when the absolute value graded it.
+        """
+        result = calculator.calculate({
+            "who_functional_class": 3,
+            "six_minute_walk_distance_m": 300,
+            "peak_vo2_ml_kg_min": 12.0,
+            "ve_vco2_slope": 40.0,
+        })
+
+        assert "peak_vo2_pct_predicted" not in [v.field for v in result.variables]
+        assert "ve_vco2_slope" not in self.absent_fields(result)
+
+    def test_a_row_graded_by_a_grade_override_ledges_no_measurements(self, calculator):
+        """An override assessed the row, so its absent measurements are not
+        candidates: they would have been read for the disagreement check and then
+        discarded, which is the `ignored` story for a supplied value, not an
+        absence.
+        """
+        result = calculator.calculate({
+            "who_functional_class": 3,
+            "six_minute_walk_distance_m": 300,
+            "echocardiography_grade": "high",
+        })
+
+        fields = [v.field for v in result.variables]
+        for field in (
+            "echo_ra_area_cm2",
+            "echo_tapse_over_spap_mm_mmhg",
+            "echo_pericardial_effusion",
+        ):
+            assert field not in fields
+
+    def test_a_call_grading_every_variable_has_no_absent_rows(self, calculator):
+        """The candidacy declaration is per call: with all 10 variables graded, the
+        ledger carries no `not_supplied` row at all.
+        """
+        result = calculator.calculate({
+            "signs_of_right_hf_grade": "intermediate",
+            "progression_of_symptoms_grade": "intermediate",
+            "syncope_grade": "low",
+            "who_functional_class": 3,
+            "six_minute_walk_distance_m": 300,
+            "peak_vo2_ml_kg_min": 12.0,
+            "ve_vco2_slope": 40.0,
+            "bnp_ng_l": 600.0,
+            "echo_ra_area_cm2": 22.0,
+            "echo_tapse_over_spap_mm_mmhg": 0.25,
+            "echo_pericardial_effusion": "none",
+            "cmri_rvef_pct": 45.0,
+            "cmri_svi_ml_m2": 33.0,
+            "cmri_rvesvi_ml_m2": 48.0,
+            "rap_mmhg": 10.0,
+            "cardiac_index_l_min_m2": 2.2,
+            "cath_svi_ml_m2": 34.0,
+            "svo2_pct": 63.0,
+        })
+
+        assert self.absent_fields(result) == []
+
+
 # ── Aggregation and band tests ───────────────────────────────────────────────
 
 class TestAggregationAndBands:

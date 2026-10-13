@@ -890,6 +890,121 @@ _COMPOSITE_OVERRIDES: tuple[tuple[str, str, tuple[str, ...], str], ...] = (
 )
 
 
+# ── Absent-variable candidacy (design §6.2, decision H) ─────────────────────
+
+# The three-strata model averages the Table 16 variables it got, so which variables
+# were missing is part of what grounds the number and the ledger echoes them. The
+# bound is the 10 variables, not the 26 input fields: each row names the field that
+# represents it when the call did not grade it — the `*_grade` field where that is
+# the row's only supply path, otherwise its primary measurement, in the order Table
+# 16 prints them — and, when the call did grade it, the measurement fields whose
+# absence the row's mean hid.
+_ROW_REPRESENTATIVES: dict[str, str] = {
+    "signs_of_right_hf": "signs_of_right_hf_grade",
+    "progression_of_symptoms": "progression_of_symptoms_grade",
+    "syncope": "syncope_grade",
+    "who_functional_class": "who_functional_class",
+    "six_minute_walk_distance": "six_minute_walk_distance_m",
+    "cpet": "peak_vo2_ml_kg_min",
+    "biomarkers": "bnp_ng_l",
+    "echocardiography": "echo_ra_area_cm2",
+    "cmri": "cmri_rvef_pct",
+    "haemodynamics": "rap_mmhg",
+}
+
+# The composite rows, whose published grade is a mean over several sub-criteria.
+# The strict rows are absent here: WHO-FC and 6MWD are one criterion each, so a
+# graded one has no sub-criterion left to miss.
+_ROW_SUB_CRITERIA: dict[str, tuple[str, ...]] = {
+    "cpet": ("peak_vo2_ml_kg_min", "peak_vo2_pct_predicted", "ve_vco2_slope"),
+    "biomarkers": ("bnp_ng_l", "nt_probnp_ng_l"),
+    "echocardiography": (
+        "echo_ra_area_cm2",
+        "echo_tapse_over_spap_mm_mmhg",
+        "echo_pericardial_effusion",
+    ),
+    "cmri": ("cmri_rvef_pct", "cmri_svi_ml_m2", "cmri_rvesvi_ml_m2"),
+    "haemodynamics": (
+        "rap_mmhg",
+        "cardiac_index_l_min_m2",
+        "cath_svi_ml_m2",
+        "svo2_pct",
+    ),
+}
+
+# Table 16 writes two of its criteria in two forms each: peak VO2 as mL/min/kg or
+# as percent predicted, and the biomarker as BNP or NT-proBNP. Supplying one form
+# assesses the criterion, so the other form is not a candidate — the ruling that
+# keeps RCRI's unused creatinine twin out of the ledger (design decision H), applied
+# inside a row.
+_CRITERION_TWIN: dict[str, str] = {
+    "peak_vo2_ml_kg_min": "peak_vo2_pct_predicted",
+    "peak_vo2_pct_predicted": "peak_vo2_ml_kg_min",
+    "bnp_ng_l": "nt_probnp_ng_l",
+    "nt_probnp_ng_l": "bnp_ng_l",
+}
+
+
+def _considered_absent(
+    validated_input: PahRisk3StrataInput,
+    graded: dict[str, int],
+) -> dict[str, str]:
+    """The absent fields this call would have read, each with the prose saying what it did without it.
+
+    Candidacy is per call, which is why it is computed here from the resolved
+    grades and not declared on the input model (design §6.2):
+
+    - a row the call did not grade contributes its representative field, naming the
+      rows the call *did* grade — the denominator the published mean hides;
+    - a row the call graded from its measurements contributes its absent
+      sub-criteria, because the row's mean was taken over less than the published
+      set;
+    - a row graded by its `*_grade` override contributes nothing, because the
+      override assessed the row outright and an absent measurement would only have
+      been read for the disagreement check and discarded;
+    - a field whose criterion an alternative form already assessed contributes
+      nothing, for the reason decision H gives for RCRI's creatinine twin.
+
+    The prose is calculator-authored because the base cannot know which row was
+    graded from what; Ruling 13 is the record type that carries it.
+    """
+    supplied = {
+        name
+        for name in type(validated_input).model_fields
+        if name in validated_input.model_fields_set
+        and getattr(validated_input, name) is not None
+    }
+    graded_rows = [key for key in VARIABLE_KEYS if key in graded]
+    absent: dict[str, str] = {}
+
+    for row in VARIABLE_KEYS:
+        if row not in graded:
+            representative = _ROW_REPRESENTATIVES[row]
+            if representative not in supplied:
+                absent[representative] = (
+                    f"not supplied; the model averaged the {len(graded_rows)} Table 16 "
+                    f"variables this call graded ({', '.join(graded_rows)}), so "
+                    f"{row} contributed nothing"
+                )
+            continue
+
+        read = [f for f in _ROW_SUB_CRITERIA.get(row, ()) if f in supplied]
+        if not read:
+            continue
+        for field in _ROW_SUB_CRITERIA.get(row, ()):
+            if field in supplied:
+                continue
+            twin = _CRITERION_TWIN.get(field)
+            if twin is not None and twin in supplied:
+                continue
+            absent[field] = (
+                f"not supplied; the {row} row was graded from {', '.join(read)} "
+                "alone, so this sub-criterion did not enter the row's mean"
+            )
+
+    return absent
+
+
 # ── Audit payload ────────────────────────────────────────────────────────────
 
 class PahRisk3StrataAudit(BaseModel):
@@ -1161,6 +1276,7 @@ class PahRisk3StrataCalculator(BaseCalculator[PahRisk3StrataInput]):
             ),
             warnings=warnings,
             ignored_fields=ignored_fields,
+            considered_absent=_considered_absent(validated_input, grades),
         )
 
     @staticmethod

@@ -9,8 +9,8 @@ declared ladder (choosing a `ByInput` ladder from the validated input), selects 
 actions the value has crossed, generates the interpretation sentence, emits the
 design §6.6 standing warning that a `NoBandsPublished` declaration obliges, builds
 the resolved-variable ledger from the validated model, the raw input dict and the
-calculator's per-call `derivations`, `ignored_fields`, `imputed_fields` and
-`defaulted_prose` (design §6.1, §6.3, §5; spec §3, §4.2),
+calculator's per-call `derivations`, `ignored_fields`, `imputed_fields`,
+`defaulted_prose` and `considered_absent` (design §6.1, §6.3, §5; spec §3, §4.2, §6.2),
 points `headline` at exactly one measure and validates the envelope.
 
 There is no path by which a subclass returns a result model, and no `_get_risk_level`
@@ -325,7 +325,10 @@ class Computation(BaseModel):
     `imputed_fields` names the absent inputs the model chose a value for, and
     `defaulted_prose` replaces the generated default sentence on a `defaulted` row
     the calculator has something more specific to say about — `_build_variables`
-    reads both (spec §3, §4.2, §4.3).
+    reads both (spec §3, §4.2, §4.3). `considered_absent` names the absent inputs
+    this call *would have read*, keyed by field name and carrying the prose saying
+    what the model did without them: `_build_variables` ledges each one as
+    `not_supplied`, the only path that state has (spec §6.2, Ruling 13).
     """
 
     values: dict[str, float | None]
@@ -336,6 +339,7 @@ class Computation(BaseModel):
     ignored_fields: list[IgnoredField] = Field(default_factory=list)
     imputed_fields: dict[str, ImputedField] = Field(default_factory=dict)
     defaulted_prose: dict[str, str] = Field(default_factory=dict)
+    considered_absent: dict[str, str] = Field(default_factory=dict)
 
 
 class BaseCalculator(ABC, Generic[I]):
@@ -428,6 +432,7 @@ class BaseCalculator(ABC, Generic[I]):
         self._check_ignored_fields(computation)
         self._check_imputed_fields(computation)
         self._check_defaulted_prose(computation)
+        self._check_considered_absent(computation, validated, raw)
 
         scores: list[Measure] = []
         ladder_assumptions: list[Assumption] = []
@@ -473,7 +478,7 @@ class BaseCalculator(ABC, Generic[I]):
         `json_schema_extra={"units": ...}` declaration, and the raw dict for `value`
         (§6.1).
 
-        Four of the five states are reachable from here today:
+        All five states are reachable from here:
 
         - `supplied` — the caller set the field to something non-null. `value` is the
           raw input, `used_value` the validated one, and `derivation` is null because
@@ -511,23 +516,34 @@ class BaseCalculator(ABC, Generic[I]):
         no default to name is omitted, which is §6.2's "the default is: no absent
         entries" and what keeps a 26-field model from echoing 20 rows of noise.
 
-        `not_supplied` is the state that omitted case would otherwise take, and it has
-        no path through this method yet: §6.2 makes it conditional on the calculator
-        declaring the field a candidate for this call, which arrives with
-        `Computation.considered_absent` in Task 9. A `derivations` key naming no field
-        of the model is rejected before this method runs, by
-        `_check_derivation_keys`; an `ignored_fields`, `imputed_fields` or
-        `defaulted_prose` name likewise, by `_check_ignored_fields`,
-        `_check_imputed_fields` and `_check_defaulted_prose`.
+        - `not_supplied` — that omitted case, reached only when the calculator names
+          the field in `computation.considered_absent` for this call (§6.2).
+          `value`, `used_value` and `used_unit` are null, because the caller sent
+          nothing and the model consumed nothing, while `unit` stays the field's
+          declared scale: the scale a caller *would* have sent in is a fact the input
+          model owns. `derivation` is the calculator's prose saying what it did
+          without the field — which is why candidacy is a dict carrying prose and not
+          a list of names (Ruling 13). These rows are appended after the
+          declaration-order rows, so the echo of what did not arrive cannot interleave
+          the record of what did, and a field that already has a row keeps it:
+          `defaulted` and `imputed` each state a value the model used, which is
+          strictly more than `not_supplied` can say.
+
+        A `derivations` key naming no field of the model is rejected before this
+        method runs, by `_check_derivation_keys`; an `ignored_fields`,
+        `imputed_fields`, `defaulted_prose` or `considered_absent` name likewise, by
+        `_check_ignored_fields`, `_check_imputed_fields`, `_check_defaulted_prose`
+        and `_check_considered_absent`.
         """
         fields_set = validated.model_fields_set
         derivations = computation.derivations
         ignored = self._ignored_reasons(computation, raw)
         imputed = computation.imputed_fields
         defaulted_prose = computation.defaulted_prose
+        model_fields = type(validated).model_fields
         variables: list[Variable] = []
 
-        for name, field in type(validated).model_fields.items():
+        for name, field in model_fields.items():
             if name in ignored:
                 variables.append(
                     _ledger_entry(
@@ -610,6 +626,22 @@ class BaseCalculator(ABC, Generic[I]):
                     value=None,
                     used_value=used,
                     derivation=derivation,
+                )
+            )
+
+        ledged = {entry.field for entry in variables}
+        for name, prose in computation.considered_absent.items():
+            if name in ledged:
+                continue
+            variables.append(
+                _ledger_entry(
+                    name,
+                    model_fields[name],
+                    state="not_supplied",
+                    value=None,
+                    used_value=None,
+                    used_unit=None,
+                    derivation=prose,
                 )
             )
 
@@ -734,6 +766,40 @@ class BaseCalculator(ABC, Generic[I]):
             raise ResultContractError(
                 f"{self.name}._compute returned defaulted_prose for undeclared input "
                 f"field(s): {', '.join(unknown)}"
+            )
+
+    def _check_considered_absent(
+        self, computation: Computation, validated: I, raw: Dict[str, Any]
+    ) -> None:
+        """Assert every `considered_absent` name is an absent field of the model (§6.2).
+
+        Two defects, each named. A key matching no input field is a candidacy
+        declaration that declares nothing, the same failure
+        `_check_derivation_keys` rejects for a `derivations` key. A key the caller
+        did supply is the worse one: a field cannot be both supplied and absent, and
+        the ledger would carry the caller's number in one row and state that it never
+        arrived in the next. "Supplied" is the ledger's own test — in
+        `model_fields_set` with a non-null raw value — so an explicit null stays
+        absent and eligible, as §4.2 requires.
+        """
+        unknown = sorted(
+            set(computation.considered_absent) - set(self.get_input_model().model_fields)
+        )
+        if unknown:
+            raise ResultContractError(
+                f"{self.name}._compute returned considered_absent for undeclared input "
+                f"field(s): {', '.join(unknown)}"
+            )
+        supplied = sorted(
+            name
+            for name in computation.considered_absent
+            if name in validated.model_fields_set and raw.get(name) is not None
+        )
+        if supplied:
+            raise ResultContractError(
+                f"{self.name}._compute returned considered_absent for input field(s) "
+                f"the caller supplied: {', '.join(supplied)} — a field cannot be both "
+                "supplied and absent (design §6.2)"
             )
 
     def _check_warning_ownership(self, computation: Computation) -> None:

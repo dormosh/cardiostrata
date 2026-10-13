@@ -774,6 +774,27 @@ class TestEnvelopeShape:
     def calculator(self):
         return PahRisk4StrataCalculator()
 
+    def test_the_unused_biomarker_twin_is_not_ledged_and_nothing_else_is_absent(
+        self, calculator
+    ):
+        """Design §6.2, decision H, pinned on the model with nothing to echo.
+
+        All three Table 18 variables are required and `check_exactly_one_biomarker`
+        takes exactly one of the pair, so on every valid call the only absent field
+        is the twin the model did not use — the same shape as RCRI's creatinine
+        pair, and excluded by the same ruling. `pah_risk_4strata` therefore declares
+        no `considered_absent` candidates and its ledger carries no `not_supplied`
+        row: there is no partial-input design in this model to disclose.
+        """
+        result = calculator.calculate(self.PUBLISHED)
+
+        assert [v.field for v in result.variables] == [
+            "who_functional_class",
+            "six_minute_walk_distance_m",
+            "nt_probnp_ng_l",
+        ]
+        assert {v.state for v in result.variables} == {"supplied"}
+
     def test_result_is_a_risk_result(self, calculator):
         result = calculator.calculate(self.PUBLISHED)
         assert isinstance(result, RiskResult)
