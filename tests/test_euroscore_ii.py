@@ -361,17 +361,30 @@ class TestMeasureDeclaration:
         assert len(calculator.measures) == 1
         assert calculator.headline == KEY
 
-    def test_the_high_rung_declares_the_published_action(self):
-        """Task 29's action pass. `tbl_ehaf194-T4` prints the action against the
-        upper threshold: "TAVI is recommended in older patients (>=75 years), or in
-        those who are high risk (STS-PROM/EuroSCORE II >8%) or unsuitable for
-        surgery" (Class I, Level A) — high surgical risk alone qualifies. The
-        mirror row, "SAVR is recommended in younger patients who are low risk for
-        surgery (<75 years and STS-PROM/EuroSCORE II <4%)" (Class I, Level B), is a
-        ceiling and has no `at_least` form (design §7)."""
-        assert [(a.at_least, a.action, a.source) for a in IN_HOSPITAL_MORTALITY_PCT.actions] == [
-            (8.01, "TAVI is recommended", "tbl_ehaf194-T4")
-        ]
+    def test_no_action_is_declared_on_the_high_rung(self):
+        """The `>8% -> TAVI` action is withdrawn text, so it is not declared.
+
+        `tbl_ehaf194-T4` is the 2025 guideline's *"Revised recommendations"* change
+        table. The sentence this action used to quote — "TAVI is recommended in
+        older patients (>=75 years), or in those who are high risk (STS-PROM/
+        EuroSCORE II >8%) or unsuitable for surgery" (Class I, Level A) — sits in
+        that table's **2021** column. The 2025 column replaces it with "TAVI is
+        recommended in patients >=70 years of age with tricuspid AV stenosis, if the
+        anatomy is suitable" (Class I, Level A): age, valve morphology and anatomy,
+        and no surgical-risk percentage anywhere. A payload that fires "TAVI is
+        recommended" at 8.01% is asserting a recommendation the current guideline
+        removed, so the rung keeps its band and loses its action.
+
+        The mirror row, "SAVR is recommended in patients <70 years of age, if the
+        surgical risk is low" (Class I, Level B, with footnote ᴅ defining low risk
+        as STS-PROM *and* EuroSCORE II <4%), is a ceiling and still has no
+        `at_least` form (design §7).
+
+        The declaration states no `actions` at all rather than an empty list:
+        `cardioriskmcp/core/base.py` keeps `null` meaning "this measure declares
+        none", and an empty list would claim a ladder with nothing crossed.
+        """
+        assert IN_HOSPITAL_MORTALITY_PCT.actions is None
 
     def test_the_measure_cannot_return_null(self, calculator):
         """The declaration states no `null_reason`, and the call proves it.
@@ -442,6 +455,16 @@ class TestEnvelopeShape:
         """Design §18 decision 12: the per-item coefficient breakdown is a separate
         enhancement, so this calculator ships no audit payload."""
         assert calculator.calculate(ON_HIGH_FLOOR).audit is None
+
+    def test_a_high_rung_result_carries_no_action(self, calculator):
+        """8.01% is still `high` on the ladder, and still emits no action.
+
+        The band is a description of the number; the action was a clinical claim
+        about what to do with the patient, and only the second one was withdrawn.
+        """
+        measure = get_measure(calculator.calculate(ON_HIGH_FLOOR), KEY)
+        assert measure.band == "high"
+        assert measure.actions is None
 
     def test_no_sentinel_band_string_survives(self, calculator):
         dumped = calculator.calculate(ON_HIGH_FLOOR).model_dump_json()

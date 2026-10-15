@@ -37,7 +37,7 @@ from cardioriskmcp.core.base import (
     normalize_sex,
 )
 from cardioriskmcp.core.declaration import Band, BandLadder, MeasureSpec
-from cardioriskmcp.core.envelope import Action, Guideline, Warning
+from cardioriskmcp.core.envelope import Guideline, Warning
 
 
 # =========================================================
@@ -291,21 +291,24 @@ IN_HOSPITAL_MORTALITY_PCT = MeasureSpec(
             Band(slug="high", at_least=8.01),
         ]
     ),
-    # Task 29 action pass. `tbl_ehaf194-T4` prints the action against the upper
-    # threshold verbatim: "TAVI is recommended in older patients (>=75 years), or
-    # in those who are high risk (STS-PROM/EuroSCORE II >8%) or unsuitable for
-    # surgery" (Class I, Level A) - high surgical risk alone qualifies, so the
-    # threshold carries the action. The mirror-image row "SAVR is recommended in
-    # younger patients who are low risk for surgery (<75 years and STS-PROM/
-    # EuroSCORE II <4%)" (Class I, Level B) is a ceiling on this measure and the
-    # escalation-only ladder (design §7) has no ceiling form.
-    actions=[
-        Action(
-            at_least=8.01,
-            action="TAVI is recommended",
-            source="tbl_ehaf194-T4",
-        ),
-    ],
+    # No action is declared on this rung. The one candidate — "TAVI is recommended
+    # in older patients (>=75 years), or in those who are high risk (STS-PROM/
+    # EuroSCORE II >8%) or unsuitable for surgery" (Class I, Level A) — is quoted
+    # from the **2021 column** of `tbl_ehaf194-T4`, the 2025 guideline's "Revised
+    # recommendations" change table. The 2025 column replaces it with "TAVI is
+    # recommended in patients >=70 years of age with tricuspid AV stenosis, if the
+    # anatomy is suitable": age, valve morphology and anatomy, and no surgical-risk
+    # percentage at all. Firing a clinical action off a recommendation the current
+    # guideline withdrew is why this rung keeps its band and loses its action.
+    # The mirror row, "SAVR is recommended in patients <70 years of age, if the
+    # surgical risk is low" (Class I, Level B; footnote ᴅ defines low surgical risk
+    # as STS-PROM *and* EuroSCORE II <4%), is a ceiling, and the escalation-only
+    # ladder (design §7) has no ceiling form.
+    #
+    # `actions` is left unset rather than set to `[]`: base.py keeps `null` meaning
+    # "this measure declares no action ladder", and an empty list would claim a
+    # ladder whose thresholds this value happened not to cross.
+    actions=None,
 )
 
 
