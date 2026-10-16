@@ -550,10 +550,10 @@ Two things that example shows and the old three-field response could not. `estim
 | `cha2ds2_va` | Arrhythmia | Stroke risk in AF (sex-neutral) | ESC AF 2024 | Class I, Level C |
 | `cha2ds2_vasc` | Arrhythmia | Stroke risk in AF (with sex) | ESC AF 2020 | Class I, Level A |
 | `has_bled` | Arrhythmia | Bleeding risk in AF on OAC | ESC AF 2020/2024 | Class I (2020) / III (2024) |
-| `grace2` | Acute Cardiovascular Care | ACS risk stratification | ESC ACS 2023 | Class I, Level A |
+| `grace2` | Acute Cardiovascular Care | ACS risk stratification | ESC ACS 2023 | no class for the score; IIa, Level A at GRACE >140 |
 | `dapt` | Acute Cardiovascular Care | DAPT benefit vs risk post-ACS | ESC DAPT focused update 2017 / ACS 2023 | Class IIb, Level A (2017); referenced (2023) |
 | `precise_dapt` | Acute Cardiovascular Care | Bleeding risk on DAPT post-PCI | ESC DAPT focused update 2017 / ACS 2023 | Class IIb, Level A (2017); referenced (2023) |
-| `euroscore_ii` | Acute Cardiovascular Care | Perioperative mortality (cardiac surgery) | ESC VHD 2021 / 2025 | Class I, Level B (low-risk SAVR) |
+| `euroscore_ii` | Acute Cardiovascular Care | Perioperative mortality (cardiac surgery) | ESC VHD 2025 | no class for the score; <4% defines low surgical risk (ILT4 fn ᴅ) |
 | `rcri` | Perioperative Risk | 30-day MI / cardiac arrest / death after non-cardiac surgery | ESC Non-cardiac Surgery 2022 (Table 6) | Class I, Level B (pre-operative risk assessment) |
 | `pesi` | Acute Cardiovascular Care | Risk stratification in acute PE | ESC PE 2019 | Class IIa, Level B |
 | `spesi` | Acute Cardiovascular Care | Simplified PE risk stratification | ESC PE 2019 | Class IIa, Level B |
@@ -566,7 +566,7 @@ Two things that example shows and the old three-field response could not. `estim
 | `lmna_risk_vta` | Inherited Cardiomyopathies | VTA risk in LMNA carriers | ESC Cardiomyopathies 2023 | Class IIa, Level C |
 | `pln_risk` | Inherited Cardiomyopathies | Sustained VA risk in PLN p.Arg14del | ESC Cardiomyopathies 2023 | Class IIa, Level C |
 | `lqts_diagnostic_score` | Inherited Arrhythmias | Diagnostic probability of long QT syndrome (not a risk score) | ESC VA/SCD 2022 (Table 10) | Diagnostic criterion (no class assigned) |
-| `duke_treadmill` | Exercise Testing | High adverse-event risk from exercise ECG | ESC CCS 2024 | Class I, Level B |
+| `duke_treadmill` | Exercise Testing | High adverse-event risk from exercise ECG | ESC CCS 2024 | Class I, Level B (−10 floor only; +5 is external) |
 | `khorana` | Cancer-Associated Thrombosis | VTE risk in cancer on chemotherapy | ASCO/ISTH; ESC Cardio-Oncology 2022 (mentioned) | — |
 
 For detailed guideline references and clinical notes per calculator, see [docs/calculators.md](docs/calculators.md).
