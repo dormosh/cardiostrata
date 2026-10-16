@@ -77,13 +77,15 @@ _MORTALITY_NULL_REASON = (
 
 
 def published_stratum(total: int, n: int) -> str:
-    """Table 16's bands as the guideline states them, on the exact mean.
+    """The SPAHR-adapted bands, applied to the exact mean.
 
     The oracle the declaration is checked against, using the module's exact
     integer comparison so no float rounding can hide a boundary. It is written
-    from the published prose (1.0 to <1.5 / 1.5 to <2.5 / 2.5 to 3.0), not
+    from the SPAHR-adapted prose (1.0 to <1.5 / 1.5 to <2.5 / 2.5 to 3.0), not
     imported from the calculator: the deleted `_risk_level_from_mean` used to hold
-    this in the module, and design §6.2 keeps band logic out of it.
+    this in the module, and design §6.2 keeps band logic out of it. Table 16 itself
+    prints no composite floors — see
+    `TestMeasureDeclarations::test_the_composite_ladder_is_attributed_to_spahr`.
     """
     if _mean_lt(total, n, 3, 2):
         return "low"
@@ -1518,13 +1520,30 @@ class TestMeasureDeclarations:
         guideline = calculator.guideline
         assert guideline.episode == "ehac237"
         assert guideline.definition == "tbl_ehac237-T16"
-        assert guideline.bands == "tbl_ehac237-T16"
+        assert guideline.bands.startswith("tbl_ehac237-T16")
         # Task 29: T16 prints the three strata and their estimated 1-year mortality
         # columns, so it is both the definition and the bands node. No recommendation
         # table assigns a class to the score itself; the node that attaches clinical
         # actions to these strata is the treatment algorithm `fig_ehac237-f9`.
         assert guideline.recommendation.startswith("fig_ehac237-f9")
         assert "no recommendation class assigned to the score itself" in guideline.recommendation
+
+    def test_the_composite_ladder_is_attributed_to_spahr(self, calculator):
+        """Table 16 prints strata and mortality ranges, not composite floors.
+
+        `tbl_ehac237-T16` has no points row, no derivation footnote and no 1.5 / 2.5
+        cut-offs: its headers are Low <5%, Intermediate 5-20%, High >20% over
+        qualitative per-variable cells, and ESC never scores the table. The
+        mean-of-grades construction and its band floors are the Swedish PAH Registry
+        (SPAHR) adaptation, so the bands citation must name both sources. By
+        contrast `tbl_ehac237-T18` (four strata) does publish points and the
+        divide-and-round rule, which is why `pah_risk_4strata` can cite its table
+        alone.
+        """
+        bands = calculator.guideline.bands
+        assert "SPAHR" in bands
+        assert "1.5" in bands and "2.5" in bands
+        assert "mortality" in bands.lower()
 
 
 class TestEnvelopeShape:

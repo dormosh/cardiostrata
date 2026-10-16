@@ -1042,12 +1042,18 @@ class PahRisk3StrataAudit(BaseModel):
 
 # ── Measure declarations (design §6, §10.2) ──────────────────────────────────
 
-# Table 16's bands are 1.0 to <1.5 / 1.5 to <2.5 / 2.5 to 3.0, so `intermediate`
-# starts at 1.5 and `high` at 2.5 - both reachable values on this measure's 2 dp
-# grid, which is the grid the ladder is stated on (design §6.3). The deleted
-# `_risk_level_from_mean` compared the exact fraction while the reported score was
-# its 2 dp rounding; the two provably agree for every reachable mean of 3-10
-# integer grades, so banding the reported value moves nothing.
+# The composite floors 1.5 and 2.5 are NOT printed by Table 16. `tbl_ehac237-T16`
+# gives the three strata, their estimated 1-year mortality columns (Low <5%,
+# Intermediate 5-20%, High >20%) and qualitative per-variable cells; it has no
+# points row, no derivation footnote and no composite score, and ESC never scores
+# it. The mean-of-grades construction and its 1.0-to-<1.5 / 1.5-to-<2.5 /
+# 2.5-to-3.0 bands are the Swedish PAH Registry (SPAHR) adaptation, as the class
+# docstring and `description` already say. `intermediate` therefore starts at 1.5
+# and `high` at 2.5 - both reachable values on this measure's 2 dp grid, which is
+# the grid the ladder is stated on (design §6.3). The deleted `_risk_level_from_mean`
+# compared the exact fraction while the reported score was its 2 dp rounding; the two
+# provably agree for every reachable mean of 3-10 integer grades, so banding the
+# reported value moves nothing.
 MEAN_STRATUM_GRADE = MeasureSpec(
     key="mean_stratum_grade",
     label="Mean grade of the graded Table 16 variables",
@@ -1069,7 +1075,9 @@ MEAN_STRATUM_GRADE = MeasureSpec(
     # (Class I); High -> Initial ERA + PDE5i and i.v./s.c. PCA (Class IIa)". Only
     # the high rung is expressible as an `at_least` floor; the "low or
     # intermediate" row is a range, and the escalation-only ladder (design §7) has
-    # no range form.
+    # no range form. Note that Figure 9 conditions the Class IIa branch on the
+    # High *stratum*, not on a mean of 2.5: the threshold is a derived proxy for
+    # that stratum under the SPAHR scoring, not a published cut-off.
     actions=[
         Action(
             at_least=2.5,
@@ -1115,17 +1123,24 @@ class PahRisk3StrataCalculator(BaseCalculator[PahRisk3StrataInput]):
     Swedish PAH Registry (SPAHR).
     """
 
-    # Task 29 confirmed the two citations and added the recommendation node.
-    # `tbl_ehac237-T16` ("Comprehensive risk assessment in pulmonary arterial
-    # hypertension (three-strata model)") prints the strata and their estimated
-    # 1-year mortality columns (low <5%, intermediate 5-20%, high >20%), so it is
-    # both the definition node and the bands node. No recommendation table assigns
-    # a class to the score itself; the node that attaches clinical actions to these
-    # strata is the treatment algorithm `fig_ehac237-f9`.
+    # Task 29 confirmed the two citations and added the recommendation node. The
+    # 2026-10-15 verification pass split the bands citation: `tbl_ehac237-T16`
+    # ("Comprehensive risk assessment in pulmonary arterial hypertension
+    # (three-strata model)") prints the strata and their estimated 1-year mortality
+    # columns (low <5%, intermediate 5-20%, high >20%), but it prints no composite
+    # score and no 1.5 / 2.5 floors - those, and the mean-of-grades method, are the
+    # SPAHR adaptation. No recommendation table assigns a class to the score itself;
+    # the node that attaches clinical actions to these strata is the treatment
+    # algorithm `fig_ehac237-f9`.
     guideline = Guideline(
         episode="ehac237",
         definition="tbl_ehac237-T16",
-        bands="tbl_ehac237-T16",
+        bands=(
+            "tbl_ehac237-T16 (strata and their estimated 1-year mortality "
+            "columns: low <5%, intermediate 5-20%, high >20%); the composite "
+            "mean-of-grades ladder and its 1.5 / 2.5 floors are the SPAHR "
+            "adaptation, not Table 16"
+        ),
         recommendation=(
             "fig_ehac237-f9 (Class I initial ERA + PDE5i for low or intermediate "
             "risk; Class IIa adds i.v./s.c. prostacyclin analogue at high risk; no "
