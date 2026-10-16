@@ -129,13 +129,18 @@ class DukeTreadmillCalculator(BaseCalculator[DukeTreadmillInput]):
     """Duke Treadmill Score for diagnosing and prognosing suspected CAD based on treadmill exercise test."""
 
     # Task 29 confirmed the node: `tbl_ehae177-ILT14` ("Recommendations for
-    # definition of high risk of adverse events") both prints the -10 cut-off and
-    # carries the Class I, Level B rows, so it is the bands node and the
-    # recommendation node. `definition` stays null: no node in `ehae177` gives the
-    # Duke Treadmill Score's formula or components.
+    # definition of high risk of adverse events") carries the Class I, Level B rows
+    # and prints the -10 cut-off. The 2026-10-15 verification pass scoped the bands
+    # citation: ILT14 prints exactly one Duke boundary, "Duke Treadmill Score < -10",
+    # and says nothing about where moderate stops and low begins, so the +5 floor is
+    # attributed to the Hayes convention rather than to ESC. `definition` stays null:
+    # no node in `ehae177` gives the Duke Treadmill Score's formula or components.
     guideline = Guideline(
         episode="ehae177",
-        bands="tbl_ehae177-ILT14",
+        bands=(
+            "tbl_ehae177-ILT14 (prints only the -10 high-risk floor; the +5 "
+            "moderate/low split is the Hayes convention, not ESC text)"
+        ),
         recommendation="tbl_ehae177-ILT14 (Class I, Level B)",
     )
     measures = (DUKE_TREADMILL_SCORE,)

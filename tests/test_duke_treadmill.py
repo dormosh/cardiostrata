@@ -256,6 +256,21 @@ class TestPublishedBandLadder:
         assert floors == SCORE_BANDS
         assert all(round(floor, 1) == floor for floor in floors)
 
+    def test_only_the_minus_ten_floor_is_attributed_to_esc(self, calculator):
+        """`tbl_ehae177-ILT14` prints one Duke boundary; the other is external.
+
+        ILT14 ("Recommendations for definition of high risk of adverse events")
+        lists "exercise ECG: Duke Treadmill Score < -10" among the high-risk
+        criteria at Class I, Level B. It says nothing about where moderate stops
+        and low begins. The +5 split is the classic Hayes convention, so the bands
+        citation must scope ILT14 to the -10 floor rather than let it cover the
+        whole ladder.
+        """
+        bands = calculator.guideline.bands
+        assert "tbl_ehae177-ILT14" in bands
+        assert "-10" in bands
+        assert "Hayes" in bands
+
 
 class TestInvertedDirection:
     """Duke is the corpus's only banded `higher_is_better` calculator (design §5.5).
@@ -371,6 +386,22 @@ class TestEnvelopeShape:
         assert moderate.actions == []
         high = get_measure(calculator.calculate(_input(0.0, 4.0, 2)), SCORE_KEY)
         assert high.actions == []
+
+    def test_the_low_rung_action_reads_on_the_inverted_axis(self, calculator):
+        """The +5 action is the *good-prognosis* sentence, not a revascularization one.
+
+        Duke descends in severity as its value ascends, so an `at_least=5.0` rung
+        fires for the best-prognosis group. `chk_021_03_6bfde87d` says that group
+        "have a good prognosis with limited need for downstream testing and
+        revascularization". ILT14's revascularization recommendation (Class I,
+        Level A) is keyed to high risk, i.e. DTS < -10, and must not be attached to
+        the top of an inverted ladder.
+        """
+        measure = get_measure(calculator.calculate(_input(10.0, 0.0, 0)), SCORE_KEY)
+        assert measure.actions[0].action == (
+            "good prognosis with limited need for downstream testing and "
+            "revascularization"
+        )
 
     def test_no_assumptions_and_no_warnings_are_recorded(self, calculator):
         """Nothing is defaulted, imputed, capped or bucketed, and the measure is
