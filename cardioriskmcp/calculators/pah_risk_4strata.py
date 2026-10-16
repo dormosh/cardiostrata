@@ -465,9 +465,12 @@ class PahRisk4StrataCalculator(BaseCalculator[PahRisk4StrataInput]):
         definition="tbl_ehac237-T18",
         bands="tbl_ehac237-T18",
         recommendation=(
-            "fig_ehac237-f9 (Class IIa at intermediate-high or high risk on "
-            "follow-up assessment; no recommendation class assigned to the score "
-            "itself)"
+            "fig_ehac237-f9 (follow-up assessment: Class I continue initial "
+            "therapy at low risk; Class IIa add a prostacyclin receptor agonist "
+            "at intermediate-low, or add i.v./s.c. prostacyclin and/or evaluate "
+            "for lung transplantation at intermediate-high or high; Class IIb "
+            "switch PDE5i to an sGC stimulator at intermediate-low; no "
+            "recommendation class assigned to the score itself)"
         ),
     )
     measures = (MEAN_STRATUM_GRADE, ESTIMATED_1Y_MORTALITY_PCT)

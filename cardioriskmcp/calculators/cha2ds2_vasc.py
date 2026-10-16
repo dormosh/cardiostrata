@@ -148,7 +148,10 @@ class Cha2ds2VascCalculator(BaseCalculator[Cha2ds2VascInput]):
         episode="ehaa612",
         definition="tbl_ehaa612-T8",
         bands="tbl_ehaa612-T29",
-        recommendation="tbl_ehaa612-T29 (Class I, Level A)",
+        recommendation=(
+            "tbl_ehaa612-T29 (Class I, Level A at >=2 in men / >=3 in women; "
+            "Class IIa, Level B at 1 in men / 2 in women)"
+        ),
     )
     measures = (STROKE_RISK_POINTS,)
     headline = "stroke_risk_points"

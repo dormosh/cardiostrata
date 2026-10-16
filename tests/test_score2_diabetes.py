@@ -364,11 +364,14 @@ class TestEnvelopeShape:
         SCORE2-Diabetes — and `chk_028_03_7883376e` describes the model. The
         recommendation id needed its `tbl_` prefix restored; the dedicated
         recommendations table for the section, `tbl_ehad192-ILT2`, was checked and
-        does not carry the SCORE2-Diabetes row, so T3 stays.
+        does not carry the SCORE2-Diabetes row, so T3 stays. The 2026-10-15 pass
+        added the second graded citation the matrix already carried: `ehag098-ILT7`
+        recommends SCORE2-Diabetes in CKD without symptomatic ASCVD, also I / B.
         """
         guideline = calculator.calculate(self._valid_data()).guideline
         assert guideline.episode == "ehad192"
-        assert guideline.recommendation == "tbl_ehad192-T3 (Class I, Level B)"
+        assert guideline.recommendation.startswith("tbl_ehad192-T3 (Class I, Level B")
+        assert "tbl_ehag098-ILT7 (Class I, Level B in CKD" in guideline.recommendation
         assert guideline.bands == "tbl_ehad192-T7"
         assert guideline.definition == "chk_028_03_7883376e"
 

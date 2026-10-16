@@ -437,7 +437,12 @@ class Score2DiabetesCalculator(BaseCalculator[Score2DiabetesInput]):
         episode="ehad192",
         definition="chk_028_03_7883376e",
         bands="tbl_ehad192-T7",
-        recommendation="tbl_ehad192-T3 (Class I, Level B)",
+        recommendation=(
+            "tbl_ehad192-T3 (Class I, Level B: estimate 10-year CVD risk via "
+            "SCORE2-Diabetes in T2DM without symptomatic ASCVD or severe TOD); "
+            "tbl_ehag098-ILT7 (Class I, Level B in CKD without symptomatic "
+            "ASCVD)"
+        ),
     )
     measures = (CVD_10Y,)
     headline = "cvd_risk_10y"
