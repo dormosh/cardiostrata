@@ -381,11 +381,30 @@ class EuroscoreIICalculator(BaseCalculator[EuroscoreIIInput]):
     # most commonly used scoring systems to estimate surgical risk"); no node
     # lists its variables, so the primary publication stays the Nashef 2012 paper
     # the coefficient table comes from.
+    # Task 29 read `ehaf194` and split one citation into two; the verification pass
+    # of 2026-10-15 moved the band citation again. `tbl_ehaf194-ILT4` footnote ᴅ is
+    # the live definition of the `<4%` boundary. `tbl_ehaf194-T4` is the "Revised
+    # recommendations" change table: it prints both the 2021 and the 2025 form of
+    # the AS mode-of-intervention rows, and the `>8%` figure belongs to the 2021
+    # column only, so it is named as superseded wherever it is cited. No node in
+    # the episode assigns a class to *using* EuroSCORE II: `chk_023_01_1a65491a`
+    # calls it "the most common" risk model, ungraded, and the Class I, Level B row
+    # in ILT4 has SAVR as its subject, not the score.
     guideline = Guideline(
         episode="ehaf194",
         definition="chk_023_01_1a65491a",
-        bands="tbl_ehaf194-T4",
-        recommendation="tbl_ehaf194-ILT4 (Class I, Level B)",
+        bands=(
+            "tbl_ehaf194-ILT4 (footnote \u1d05: low surgical risk = "
+            "STS-PROM and EuroSCORE II <4%)"
+        ),
+        recommendation=(
+            "tbl_ehaf194-ILT4 (Class I, Level B — the grade attaches to 'SAVR is "
+            "recommended in patients <70 years of age, if the surgical risk is "
+            "low', not to using the score; no node assigns a class to the score "
+            "itself). The '>8%' TAVI threshold is tbl_ehaf194-T4's 2021 column, "
+            "superseded in 2025 by an age/morphology/anatomy rule with no "
+            "surgical-risk percentage"
+        ),
         primary_publication=(
             "Nashef SAM, Royston P, Shahri N, et al. EuroSCORE II. "
             "Eur J Cardiothorac Surg 2012;41(4):737-744."

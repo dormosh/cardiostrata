@@ -490,20 +490,23 @@ class TestEnvelopeShape:
         )
 
     def test_guideline_is_anchored_to_the_2025_vhd_episode(self, calculator):
-        """Task 29 read the episode and split one citation into two.
+        """The live band source is ILT4's footnote, not the change table.
 
-        `tbl_ehaf194-T4` is the node that prints both boundaries (`>8%` and `<4%`),
-        so it is the bands node; `tbl_ehaf194-ILT4` carries the Class I, Level B row
-        whose footnote defines low surgical risk as "STS-PROM ... and EuroSCORE II
-        ... <4%", so it is the recommendation node. Both ids were written without
-        the `tbl_` prefix the graph uses. `chk_023_01_1a65491a` states what the score
-        is and where it lives; no node lists its coefficients, so
-        `primary_publication` still carries the Nashef 2012 paper.
+        `tbl_ehaf194-ILT4` footnote ᴅ defines low surgical risk as "STS-PROM ... and
+        EuroSCORE II ... <4%", so it is the bands node. `tbl_ehaf194-T4` is the
+        "Revised recommendations" change table and is cited, when at all, only with
+        the column named — its `>8%` TAVI row is 2021 text, superseded in 2025.
+        `chk_023_01_1a65491a` states what the score is and where it lives; no node
+        lists its coefficients, so `primary_publication` still carries Nashef 2012.
         """
         guideline = calculator.calculate(ON_HIGH_FLOOR).guideline
         assert guideline.episode == "ehaf194"
-        assert guideline.bands == "tbl_ehaf194-T4"
-        assert guideline.recommendation.startswith("tbl_ehaf194-ILT4")
+        assert guideline.bands == (
+            "tbl_ehaf194-ILT4 (footnote \u1d05: low surgical risk = "
+            "STS-PROM and EuroSCORE II <4%)"
+        )
+        assert "2021" in guideline.recommendation
+        assert "superseded" in guideline.recommendation
         assert "Class I, Level B" in guideline.recommendation
         assert guideline.definition == "chk_023_01_1a65491a"
         assert "Nashef" in guideline.primary_publication
