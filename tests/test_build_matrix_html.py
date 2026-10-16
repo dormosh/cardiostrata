@@ -88,3 +88,24 @@ class TestStatsBar:
         """The headline invariant the 2026-10-14 report violated: 11 + 7 + 15 = 33."""
         buckets = tool.classify_bands(band_rows)
         assert sum(len(v) for v in buckets.values()) == len(band_rows)
+
+
+class TestVerificationPassRendering:
+    """§V and its change markers must come from the generator, not a hand-edited fork."""
+
+    def test_the_v_section_is_parsed_as_a_section(self, tool):
+        """`§V` is a section like any other: nav entry, `<section id="sec-v">`."""
+        sections = {}
+        parts = tool.split_sections(MATRIX.read_text())
+        assert "V" in parts, "§V is not picked up by the section splitter"
+        assert parts["V"]["name"].startswith("§V")
+
+    def test_a_change_marker_becomes_a_v_chg_cell(self, tool):
+        html = tool.render_table(["Calculator", "Grade"], [["`grace2`", "IIa / A ⟦chg⟧"]], "a")
+        assert 'class="v-chg"' in html
+        assert "⟦chg⟧" not in html
+        assert "IIa / A" in html
+
+    def test_an_unmarked_cell_keeps_the_plain_cell(self, tool):
+        html = tool.render_table(["Calculator", "Grade"], [["`pesi`", "IIa / B"]], "a")
+        assert 'class="v-chg"' not in html
