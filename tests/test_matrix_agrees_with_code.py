@@ -33,38 +33,22 @@ NODE_GRAPHS = pathlib.Path("/home/noman/projects/esc-scraper/node_graphs")
 # Node ids the matrix cites for a calculator without that calculator's `guideline`
 # block citing them. Each entry states why the matrix is right to cite it; an entry
 # with no reason is a defect in one direction or the other.
-MATRIX_ONLY_NODES: dict[str, set[str]] = {
-    # §A/§B prose about the *score's* literature and about neighbouring nodes that
-    # the declaration deliberately does not anchor on.
-    "euroscore_ii": {"ehab368", "chk_103_02", "T4"},
-    "grace2": {"fig_ehad191-f8", "chk_084_02"},
-    "khorana": {"chk_072_06"},
-    "score2_diabetes": {"T12"},
-    "pah_risk_3strata": {"chk_054_01"},
-    "duke_treadmill": {"chk_021_03"},
-    "rcri": {"chk_028_02", "T6"},
-    "dapt": {"T3"},
-    "precise_dapt": {"T3"},
-    "reveal2": {"T20"},
-    "reveal2_lite": {"T20"},
-    "pah_risk_4strata": {"T20"},
-    "has_bled": {"T29"},
-    "cha2ds2_vasc": {"T29"},
-    "life_hf": {"chk_024_01"},
-    "life_preserved": {"chk_024_01"},
-    "score2_hf": {"chk_024_01"},
-    "smart2_hf": {"chk_024_01"},
-    "pesi": {"T7", "T8"},
-    "spesi": {"T7", "T8"},
-    "geneva": {"T5"},
-    "hcm_risk_scd": {"ILT23"},
-    "lmna_risk_vta": {"chk_068_05", "T21"},
-    "pln_risk": {"chk_074_02", "T21"},
-    "lqts_diagnostic_score": {"T10"},
-    "smart": {"chk_019_22"},
-    "framingham_hard_chd": {"ehae179"},
-    "qrisk3": {"ehab484"},
-    "prevent_cvd_base10y": {"chk_024_01"},
+MATRIX_ONLY_NODES: dict[str, dict[str, str]] = {
+    # Kept deliberately small: `test_no_excuse_is_redundant` deletes any entry the
+    # check never consults, so the list cannot quietly grow into a blanket waiver.
+    "dapt": {"T3": "cited in §A precisely to say its parsed column holds PRECISE-DAPT, not the DAPT cut-off"},
+    "grace2": {
+        "fig_ehad191-f8": "the algorithm printing GRACE >140, quoted in §A/§B; the module names it in a comment, not as a Guideline node",
+        "chk_084_02": "the prose endorsement of the score's use, ungraded so not a recommendation node",
+    },
+    "khorana": {"chk_072_06": "the 'Khorana may be useful' sentence quoted in §B evidence; the declaration anchors on chk_072_07"},
+    "life_hf": {"chk_024_01": "the primary-prevention chunk §V corrects against the chk_030_01 quote"},
+    "pah_risk_3strata": {"chk_054_01": "the 2015 mortality ladder §B contrasts with the 2022 columns"},
+    "pah_risk_4strata": {"T20": "the listing-trigger table cited as an Action source, not as a Guideline node"},
+    "prevent_cvd_base10y": {"chk_024_01": "cited to record that 2026 HF names PREVENT-HF, not these equations"},
+    "rcri": {"chk_028_02": "the calibration prose (4/6/10/15%) behind §B's calibration row"},
+    "reveal2": {"T20": "the referral/listing table cited as an Action source, not as a Guideline node"},
+    "score2_diabetes": {"T12": "the What-to-do table repeating the T3 row, cited in §V as corroboration"},
 }
 
 NODE_ID = re.compile(
@@ -122,7 +106,7 @@ class TestMatrixCitationsAgreeWithCode:
                 declared = " ".join(
                     v for v in registry[cid].guideline.model_dump().values() if v
                 )
-                excused = MATRIX_ONLY_NODES.get(cid, set())
+                excused = MATRIX_ONLY_NODES.get(cid, {})
                 for cell in row[1:]:
                     for node in _node_ids(cell):
                         if node in declared or node.split("-")[-1] in declared:
@@ -180,3 +164,40 @@ class TestEvidenceIndexResolves:
             for cid in row[4].split(","):
                 cited.add(cid.strip())
         assert set(registry) <= cited, f"calculators with no evidence row: {sorted(set(registry) - cited)}"
+
+
+class TestExcuseListIsItselfAudited:
+    """An exception list without reasons is how drift gets laundered.
+
+    The plan requires every excused node to state *why* the matrix may cite it.
+    A bare set would let the next unexplained citation be waved through.
+    """
+
+    def test_every_excused_node_states_a_reason(self):
+        thin = [
+            f"{cid}:{node}"
+            for cid, nodes in MATRIX_ONLY_NODES.items()
+            for node, reason in nodes.items()
+            if len(reason.strip()) < 12
+        ]
+        assert not thin, f"excused nodes with no real reason: {thin}"
+
+    def test_no_excuse_is_redundant(self):
+        """An entry that is never consulted is dead weight that hides future drift."""
+        registry = CalculatorRegistry()._instances
+        used = set()
+        for section in ("A", "B"):
+            for row in _rows(section):
+                cid = _calculator_id(row[0])
+                if cid not in registry:
+                    continue
+                declared = " ".join(v for v in registry[cid].guideline.model_dump().values() if v)
+                for cell in row[1:]:
+                    for node in _node_ids(cell):
+                        if node in declared or node.split("-")[-1] in declared:
+                            continue
+                        for excused in MATRIX_ONLY_NODES.get(cid, {}):
+                            if node == excused or node.endswith(excused) or excused in node:
+                                used.add((cid, excused))
+        unused = {(cid, n) for cid, nodes in MATRIX_ONLY_NODES.items() for n in nodes} - used
+        assert not unused, f"excuses never used: {sorted(unused)}"
