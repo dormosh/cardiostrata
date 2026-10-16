@@ -30,12 +30,12 @@ without the `tbl_` prefix and did not resolve.
 | `grace2` | — | — ¹ | `tbl_ehad191-T5` (**IIa**, A, at GRACE >140) | none: the >140 recommendation is keyed to the GRACE score, which is not a measure this calculator emits |
 | `dapt` | `chk_017_02_a44dfbb3` | `chk_017_02_a44dfbb3` | `tbl_ehx419-T7` (IIb, A) | none: the ≥2 statement reports trial results, not a recommendation |
 | `precise_dapt` | `tbl_ehx419-T3` | `tbl_ehx419-T3` | `tbl_ehx419-T7` (IIb, A) | 25 → `tbl_ehx419-T3` |
-| `euroscore_ii` | `chk_023_01_1a65491a` | `tbl_ehaf194-T4` | `tbl_ehaf194-ILT4` (I, B) | 8.01 → `tbl_ehaf194-T4` |
+| `euroscore_ii` | `chk_023_01_1a65491a` | `tbl_ehaf194-ILT4` fn ᴅ | `tbl_ehaf194-ILT4` (I, B — the grade's subject is low-risk SAVR, not the score) | none: the `>8%` TAVI row is `tbl_ehaf194-T4`'s **2021** column, superseded in 2025 |
 | `rcri` | `tbl_ehac270-T6` | — | `tbl_ehac270-ILT2` (I, B) | — (no bands published) |
 | `pesi` | `tbl_ehz405-T7` | `tbl_ehz405-T7` | `tbl_ehz405-T18` (IIa, B) | none: `tbl_ehz405-T23` (IIa, A) attaches early discharge to *low*-risk PE, a ceiling |
 | `spesi` | `tbl_ehz405-T7` | `tbl_ehz405-T7` | `tbl_ehz405-T18` (IIa, B) | none, same reason |
 | `geneva` | `tbl_ehz405-T5` | `tbl_ehz405-T5` | `tbl_ehz405-T17` (I, A) | none declared ² |
-| `pah_risk_3strata` | `tbl_ehac237-T16` | `tbl_ehac237-T16` | `fig_ehac237-f9` (no class for the score) | 2.5 → `fig_ehac237-f9` |
+| `pah_risk_3strata` | `tbl_ehac237-T16` | `tbl_ehac237-T16` (strata + mortality) + SPAHR (floors) ⁴ | `fig_ehac237-f9` (no class for the score) | 2.5 → `fig_ehac237-f9` |
 | `pah_risk_4strata` | `tbl_ehac237-T18` | `tbl_ehac237-T18` | `fig_ehac237-f9` (no class for the score) | 3 → `fig_ehac237-f9`; 4 → `tbl_ehac237-T20` |
 | `reveal2` | `chk_054_02_9a23d970` | — ¹ | `chk_054_02_9a23d970` (no class) | 8 → `tbl_ehac237-T20`; 11 → `tbl_ehac237-T20` |
 | `reveal2_lite` | `chk_054_02_9a23d970` | — ¹ | `chk_054_02_9a23d970` (no class) | none: `tbl_ehac237-T20`'s >7 and >10 are stated on the REVEAL 2.0 scale, not Lite 2's |
@@ -87,7 +87,13 @@ source to follow, not a citation fix.
 "Duke Treadmill Score < −10" and nothing else about Duke categories, so the `low`
 floor at 5.0 is unconfirmed; `chk_055_02_e97522ca` prints "a LQTS risk score >3" and
 nothing else, so the `intermediate` floor at 1.5 is unconfirmed. Both come from the
-score's own literature and are declared as they are.
+score's own literature and are declared as they are. The same applies to
+`pah_risk_3strata`: `tbl_ehac237-T16` prints the three strata and their estimated
+1-year mortality columns (low <5%, intermediate 5–20%, high >20%) over qualitative
+per-variable cells, with no points row and no composite score — the mean-of-grades
+method and its 1.5 / 2.5 floors are the Swedish PAH Registry (SPAHR) adaptation. By
+contrast `tbl_ehac237-T18` does publish points and the divide-and-round rule, which is
+why `pah_risk_4strata` can cite its table alone.
 
 ## The resolved-variable ledger (`variables[]`)
 
@@ -722,16 +728,30 @@ Its <4% threshold defines "low surgical risk" in a **Class I, Level B** interven
 
 ⚠️ The 2025 VHD guideline (`tbl_ehaf194-ILT4`, footnote ᵈ) defines low surgical risk as **STS-PROM *and* EuroSCORE II <4%** plus Heart Team assessment — EuroSCORE II alone is not the whole test. STS-PROM itself is an external web calculator with no coefficients in the corpus, so it is not implemented here.
 
-**Both boundaries are printed by one node, and it is not ILT4.** `tbl_ehaf194-T4`
-("Revised recommendations") carries both rows, and it is therefore the bands node and
-the source of the declared action:
+**Both boundaries are printed by one node, and it is a change table.** `tbl_ehaf194-T4`
+("Revised recommendations") carries both rows side by side, 2021 against 2025:
 
-> *"TAVI is recommended in older patients (≥75 years), or in those who are high risk (STS-PROM/EuroSCORE II >8%) or unsuitable for surgery."* — Class I, Level A
-> *"SAVR is recommended in younger patients who are low risk for surgery (<75 years and STS-PROM/EuroSCORE II <4%) …"* — Class I, Level B
+> *2021 column:* "TAVI is recommended in older patients (≥75 years), or in those who are high risk (STS-PROM/EuroSCORE II >8%) or unsuitable for surgery." — Class I, Level A
+> *2025 column:* "TAVI is recommended in patients ≥70 years of age with tricuspid AV stenosis, if the anatomy is suitable." — Class I, Level A
+> *2021 column:* "SAVR is recommended in younger patients who are low risk for surgery (<75 years and STS-PROM/EuroSCORE II <4%) …" — Class I, Level B
+> *2025 column:* "SAVR is recommended in patients <70 years of age, if the surgical risk is low." — Class I, Level B
 
-High surgical risk alone satisfies the TAVI row, so `>8%` is declared as an action
-(`at_least=8.01` on the 2 dp grid). The <4% row is a ceiling and has no `at_least`
-form. ILT4 stays as the recommendation node.
+**The `>8%` figure is 2021 text and the 2025 guideline withdrew it.** The current TAVI
+row keys on age, valve morphology and anatomy, and contains no surgical-risk percentage
+at all. A payload that fired "TAVI is recommended" at 8.01% would be asserting a
+recommendation the governing guideline removed, so **no action is declared on the `high`
+rung** — the rung keeps its band and loses its action. The `<4%` row is a ceiling and has
+no `at_least` form either (design §7).
+
+The live band definition is therefore **`tbl_ehaf194-ILT4`, footnote ᴅ** — "Surgical risk
+based on STS-PROM and EuroSCORE II <4% and Heart Team assessment" — attached to the 2025
+low-risk SAVR row. `ehab368` §12.3.1 (`chk_103_02_92555a7c`) repeats the `<4%` / `>8%`
+pair, but it is 2021 heart-failure body text, not a current VHD recommendation.
+
+**No node assigns a class to using EuroSCORE II.** `chk_023_01_1a65491a` calls it "the
+most common" risk model, ungraded. The Class I, Level B string that sits on `ILT4` grades
+the SAVR row, and the recommendation citation says so rather than implying the score
+carries the grade.
 
 ## RCRI — non-cardiac surgery
 
