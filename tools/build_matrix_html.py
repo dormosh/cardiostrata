@@ -53,20 +53,27 @@ def parse_section(body: str):
         i += 1
     return blocks
 
+CHANGE_MARK = "\u27e6chg\u27e7"  # ⟦chg⟧ — marks a cell the verification pass corrected
+
+
 def render_table(headers: list[str], rows: list[list[str]], num: str) -> str:
     thead = "".join(f"<th>{inline(h)}</th>" for h in headers)
     body = []
     for r in rows:
         tds = []
         for c in r:
-            cls = ""
+            classes = []
             low = c.lower().lstrip("* ")
             if low.startswith("yes"):
-                cls = ' class="v-ok"'
+                classes.append("v-ok")
             elif low.startswith(("no ", "no-", "no—", "no ")) or re.match(r"^\*\*no", c):
-                cls = ' class="v-no"'
+                classes.append("v-no")
             elif re.match(r"^\*\*(partly|half|thresholds yes)", c, re.I):
-                cls = ' class="v-part"'
+                classes.append("v-part")
+            if CHANGE_MARK in c:
+                classes.append("v-chg")
+                c = c.replace(CHANGE_MARK, "").strip()
+            cls = f' class="{" ".join(classes)}"' if classes else ""
             tds.append(f"<td{cls}>{inline(c)}</td>")
         key = re.sub(r"[^a-z0-9]", "", r[0].strip("`")).lower()
         body.append("<tr data-key=\"" + html_mod.escape(key) + "\">" + "".join(tds) + "</tr>")
@@ -142,6 +149,23 @@ def stats(sections: dict) -> str:
     )
 
 # ---------------------------------------------------------------- main
+def split_sections(md: str) -> dict:
+    """Split the markdown into its §-sections, in document order.
+
+    Any single upper-case letter after `§` is a section, so a verification log
+    (`§V`) is picked up alongside A–G rather than needing its own plumbing.
+    """
+    parts = re.split(r"^## (§[A-Z][^\n]*)$", md, flags=re.M)
+    sections: dict[str, dict] = {}
+    for j in range(1, len(parts), 2):
+        name = parts[j].strip()
+        blocks = parse_section(parts[j + 1])
+        code = name.split()[0].lstrip("\u00a7")
+        sections[code] = {"name": name, "blocks": blocks,
+                          "tables": [b[1:] for b in blocks if b[0] == "table"]}
+    return sections
+
+
 def main() -> int:
     if not SRC.exists():
         print(f"missing {SRC}", file=sys.stderr)
@@ -154,17 +178,8 @@ def main() -> int:
     lead_txt = lead.group(0) if lead else ""
 
     # split into §-sections
-    parts = re.split(r"^## (§[A-G][^\n]*)$", md, flags=re.M)
-    sections = {}
-    order = []
-    for j in range(1, len(parts), 2):
-        name = parts[j].strip()
-        body = parts[j + 1]
-        code = name.split()[0].lstrip("§")
-        blocks = parse_section(body)
-        sections[code] = {"name": name, "blocks": blocks,
-                          "tables": [b[1:] for b in blocks if b[0] == "table"]}
-        order.append(code)
+    sections = split_sections(md)
+    order = list(sections)
 
     # body html
     out = []
@@ -331,6 +346,10 @@ td strong:first-child{border-left:2px solid transparent;padding-left:.35rem}
 .v-ok strong{color:#75b798}
 .v-no strong{color:#e23246}
 .v-part strong{color:#ffc720}
+/* cells the verification pass corrected (⟦chg⟧ in the markdown) */
+td.v-chg{background:color-mix(in srgb,var(--accent) 9%,transparent);
+  box-shadow:inset 2px 0 0 var(--accent-bright)}
+td.v-chg::before{content:"\25C6 ";color:var(--accent-bright);font-size:.85em}
 
 /* prose sections */
 section p + p{margin-top:.6rem}
