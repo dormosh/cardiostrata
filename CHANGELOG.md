@@ -4,6 +4,61 @@ Notable changes to CardioRiskMCP, following [Keep a Changelog](https://keepachan
 and semantic versioning for the package plus an explicit envelope `contract_version`
 (`core/envelope.py`) that moves when a payload's meaning moves.
 
+## [0.3.3] — 2026-12-24
+
+A verification pass over `CALCULATORS.md` itself: every ESC claim on every card re-read
+against the live guideline corpus over MCP (all 91 nodes the package cites, fetched by
+`get_node`), every development reference re-resolved against PubMed or Crossref, and every
+machine-checkable fact on the page compared against the declarations by an independent
+audit that does not share code with the repository's own guard.
+
+### Fixed — what the page got wrong
+
+- **Six source-kind labels were wrong.** `euroscore_ii`, `reveal2`, `pln_risk` and
+  `lmna_risk_vta` presented a verbatim quote from section prose as a "table row" or "table
+  footnote"; `has_bled` quoted Table 10's *title* as though it were a component row;
+  `life_preserved` quoted a column of a transposed score-overview grid as a table row. The
+  sentences are genuine — each was matched in the corpus — but a reader following the label
+  would have looked in the wrong place. Each now names the node the words are actually in.
+- **`smart2`'s development reference had no authors.** It is the only one of the 33 that
+  opened with a title; it now reads "Hageman SHJ, McKay AJ, Ueda P, et al." (Crossref,
+  DOI 10.1093/eurheartj/ehac056, 27 authors). This changes the payload's
+  `guideline.primary_publication`.
+- **Warning lists were one call's, not the module's.** "Standing warnings on this call"
+  printed the codes a single representative input produced, so `euroscore_ii`, `smart`,
+  `score2_op` and others hid `saturation_risk` from a reader who never sent the input that
+  triggers it. Each card now lists what the module emits across the whole sample corpus and
+  says the set depends on the input; the 15 cards that disclosed nothing say so.
+- **`framingham_hard_chd` and `qrisk3`** declare no ESC guideline (`episode` is null) while
+  the card names the episode whose prose mentions them. Both now say the module claims no
+  guideline and the payload reports that.
+
+### Added
+
+- **`**Guideline sources**` on all 33 cards** — every node the declarations cite, with the
+  role each plays (definition, band source, recommendation, graded action) and the episode
+  when a citation crosses into another guideline. This closes the last traceability gap:
+  61 cited nodes, among them the table a score's items come from, were named nowhere on the
+  page.
+- **Four guard tests** in `tests/test_calculators_doc_agrees_with_code.py`: every cited node
+  is named on its card, and every card's warning list equals what the sample corpus emits —
+  each with a positive control that removes one fact and asserts it is the only offender.
+  The suite is 7077 tests.
+
+### Verified, not changed
+
+- 30 of the 33 quoted sentences match verbatim in a node the module cites. The other three:
+  `life_preserved`'s is a grid-column extraction (its cells are in Table 4), and the two
+  PAH cards quote **Section 6.2.7** of the 2022 ESC/ERS PH guideline, which is *not* in
+  `core/citation_index.py` and therefore not citable by a declaration — the cards now name
+  the section and say the payload cites Table 16/18 and Figure 9 instead. Closing that
+  properly means adding the section node to the index, which needs the corpus generator.
+- All 32 PMIDs and the one DOI resolve; years, first authors, journals, volumes and page
+  ranges agree with the citations (the page's expanded ranges against PubMed's abbreviated
+  ones are the same ranges).
+- The at-a-glance table's 33 rows agree with the cards on standing and grade, and its
+  publication years agree with the citations.
+
 ## [0.3.2] — 2026-12-24
 
 Every guideline claim in this repository was re-read against the ESC corpus by four

@@ -23,6 +23,8 @@ import pytest
 from cardioriskmcp.core.citations import citation_name, render_citation
 from cardioriskmcp.core.citation_index import NODE_LABELS
 from cardioriskmcp.core.registry import CalculatorRegistry
+from cardioriskmcp.core.warning_codes import WARNING_CODES
+from tests.contract.samples import SAMPLE_INPUTS
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 DOC = ROOT / "CALCULATORS.md"
@@ -42,8 +44,52 @@ GRADE = re.compile(r"Class (I|IIa|IIb|III), Level (A|B|C)")
 FLOOR = re.compile(r"`(?P<slug>[a-z_]+)` (?:(?P<low>[-\d.]+)–< (?P<high>[-\d.]+)|(?P<op>[<>]=?) (?P<value>[-\d.]+))")
 
 
+CITED_NODE = re.compile(r"\b(?:tbl|fig|chk|sec)_[A-Za-z0-9_-]+")
+STANDING_LINE = re.compile(r"^\*\*Standing warnings\*\* — (?P<body>.+)$", re.M)
+STANDING_CODE = re.compile(r"`(?P<code>[a-z0-9_]+)`")
+SOURCES_LINE = re.compile(r"^\*\*Guideline sources\*\* — (?P<sources>.+)$", re.M)
+
+
 def _text() -> str:
     return DOC.read_text()
+
+
+def _cited_nodes(calc) -> list[str]:
+    """Every graph node the declarations cite, in declaration order, deduped."""
+    guideline = calc.guideline
+    values = [guideline.definition, guideline.bands, guideline.recommendation]
+    for measure in calc.measures:
+        values += [action.source for action in list(measure.actions or [])]
+        if hasattr(measure.bands, "ladders"):
+            values += [
+                action.source
+                for entry in measure.bands.ladders.values()
+                for action in (entry.actions or [])
+            ]
+    seen: list[str] = []
+    for value in values:
+        for node in CITED_NODE.findall(value or ""):
+            if node in NODE_LABELS and node not in seen:
+                seen.append(node)
+    return seen
+
+
+def _sources_offenders(text: str, registry: dict) -> list[str]:
+    """Cards whose declaration cites a node the card never names."""
+    bodies = _cards_in(text)
+    offenders: list[str] = []
+    for calc_id, calc in registry.items():
+        body = bodies.get(calc_id, "")
+        line = SOURCES_LINE.search(body)
+        if not line:
+            offenders.append(f"{calc_id}: no **Guideline sources** line")
+            continue
+        for node in _cited_nodes(calc):
+            if NODE_LABELS[node] not in line.group("sources"):
+                offenders.append(
+                    f"{calc_id}: {node} ({NODE_LABELS[node]}) is cited but not named"
+                )
+    return offenders
 
 
 def _cards() -> dict[str, str]:
@@ -235,6 +281,82 @@ def test_every_rendered_table_or_figure_name_is_one_the_package_can_render():
     bare = {re.match(r"(.+? \d+)", name).group(1) for name in known}
     unexplained = sorted(name for name in printed if name not in bare)
     assert not unexplained, f"names the index cannot produce: {unexplained}"
+
+
+def _emitted_warnings(registry: dict, calc_id: str) -> set[str]:
+    codes: set[str] = set()
+    for payload in SAMPLE_INPUTS[calc_id]:
+        codes |= {w.code for w in registry[calc_id].calculate(payload).warnings}
+    return codes
+
+
+def _warning_offenders(text: str, registry: dict) -> list[str]:
+    """Cards whose warning list is not exactly what the sample corpus emits."""
+    bodies = _cards_in(text)
+    offenders: list[str] = []
+    for calc_id, calc in registry.items():
+        body = bodies.get(calc_id, "")
+        line = STANDING_LINE.search(body)
+        emitted = _emitted_warnings(registry, calc_id)
+        if not line:
+            offenders.append(f"{calc_id}: no **Standing warnings** line")
+            continue
+        listed = set(STANDING_CODE.findall(line.group("body")))
+        unknown = sorted(listed - WARNING_CODES)
+        if unknown:
+            offenders.append(f"{calc_id}: codes no calculator may emit: {unknown}")
+        if listed != emitted:
+            offenders.append(
+                f"{calc_id}: card lists {sorted(listed)}, the sample corpus emits {sorted(emitted)}"
+            )
+    return offenders
+
+
+def test_every_card_states_exactly_the_warnings_it_can_emit(registry):
+    """A warning is a disclosure the caller has to act on, so the card cannot drop one.
+
+    Which warnings appear depends on the input, so the card lists what the module emits
+    across the whole sample corpus rather than one representative call - the shape that
+    let `euroscore_ii` and `smart` hide `saturation_risk` from a reader.
+    """
+    offenders = _warning_offenders(_text(), registry)
+    assert not offenders, "\n  ".join(["warning lists that do not match the code:", *offenders])
+
+
+def test_a_card_that_drops_a_warning_is_reported(registry):
+    """Positive control: one removed code must be the only offender reported."""
+    original = _cards()["euroscore_ii"]
+    tampered = original.replace("`guideline_gap`; `saturation_risk`", "`guideline_gap`")
+    assert tampered != original, "the fixture's assumption about the card is stale"
+    offenders = _warning_offenders(_text().replace(original, tampered), registry)
+    assert offenders == [
+        "euroscore_ii: card lists ['guideline_gap'], the sample corpus emits "
+        "['guideline_gap', 'saturation_risk']"
+    ], offenders
+
+
+def test_every_cited_node_is_named_on_its_card(registry):
+    """A claim a card attributes to a node has to name that node.
+
+    The declarations cite more nodes than a card used to print: the table the score's
+    items come from, the section a recommendation sentence sits in, the figure a class
+    is printed on. **Guideline sources** lists every one of them with the role it plays,
+    so any claim on a card can be followed back to the corpus instead of being taken on
+    trust. Cross-episode citations carry the episode they belong to.
+    """
+    offenders = _sources_offenders(_text(), registry)
+    assert not offenders, "\n  ".join(["cards that cite a node they never name:", *offenders])
+
+
+def test_a_card_that_drops_a_cited_node_is_reported(registry):
+    """Positive control: one removed name must be the only offender reported."""
+    original = _cards()["cha2ds2_vasc"]
+    tampered = original.replace("Table 8 (definition); ", "")
+    assert tampered != original, "the fixture's assumption about the card is stale"
+    offenders = _sources_offenders(_text().replace(original, tampered), registry)
+    assert offenders == [
+        "cha2ds2_vasc: tbl_ehaa612-T8 (Table 8) is cited but not named"
+    ], offenders
 
 
 # ── Positive control ────────────────────────────────────────────────────────

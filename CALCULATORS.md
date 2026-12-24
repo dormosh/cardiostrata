@@ -14,6 +14,7 @@ guideline prints them, and a class or level appears only where the source prints
 | **Grade keyed to this score** | Class and level printed beside the recommendation whose condition is a threshold of *this* score's output. `—` means no such row exists; the entry then says which grade does, and what it actually attaches to. |
 | **Bands** | The cut-offs a result's `band` comes from, with their source. Where a ladder is the instrument's rather than ESC's, the row says so. |
 | **Inputs** | `required` must be supplied. Everything else is filled in by the module and reported in the result's `variables[]` ledger. |
+| **Standing warnings** | Which warnings a call emits depends on the input, so each card lists everything the module can emit across the test corpus. `core/warning_codes.py` is the closed vocabulary and says what each code means. |
 
 A grade, band or cut-off you cannot trace is a defect: open a *Grounding disagreement*
 issue with the node and the sentence, and it goes to the corpus before it goes anywhere else.
@@ -138,7 +139,7 @@ Required: `age`, `congestive_heart_failure`, `hypertension`, `diabetes`, `stroke
 *Hypertension, Abnormal renal/liver function, Stroke, Bleeding predisposition, Labile INR, Elderly, Drugs/alcohol* — module `has_bled`.
 
 **ESC standing** — **named** in *2024 ESC Guidelines for the management of atrial fibrillation* (2024): the guideline prints the instrument (a table row, a footnote defining a term) without grading the act of using it.
-The guideline's words (component/definition table (ungraded); HAS-BLED is also named in Table 22 (Summary of quality indicators for the diagnosis and management of AF)): “Clinical risk factors in the HAS-BLED score”
+The guideline's words (table title — Table 10 (Clinical risk factors in the HAS-BLED score) in the 2020 AF guideline; the table is ungraded, and the 2024 AF guideline prints no component table for HAS-BLED at all. HAS-BLED is also named in Table 22 (Summary of quality indicators for the diagnosis and management of AF)): “Clinical risk factors in the HAS-BLED score”
 Grades present in the cited text but keyed to something other than this score's output: Class I, Level B; Class III, Level B.
 
 **Predicts**
@@ -466,7 +467,7 @@ Required: `age`, `cancer_history`, `chronic_cardiopulmonary_disease`, `heart_rat
 *the ESC/ERS comprehensive risk assessment grid, with the SPAHR mean-of-grades composite* — module `pah_risk_3strata`.
 
 **ESC standing** — **recommended** in *2022 ESC/ERS Guidelines for the diagnosis and treatment of pulmonary hypertension* (2022): a class-graded ESC recommendation makes this score's output a condition for an act.
-The guideline's words (section prose): “For risk stratification at diagnosis, use of the three-strata model is recommended taking into account as many factors as possible (Table 16), with a strong emphasis on disease type, WHO-FC, 6MWD, BNP/NT-proBNP, and haemodynamics.”
+The guideline's words (section prose — Section 6.2.7. Comprehensive prognostic evaluation, risk assessment, and treatment goals. The payload cites Table 16 for the strata and Figure 9 for the grade, not this section, which is the sentence the standing rests on): “For risk stratification at diagnosis, use of the three-strata model is recommended taking into account as many factors as possible (Table 16), with a strong emphasis on disease type, WHO-FC, 6MWD, BNP/NT-proBNP, and haemodynamics.”
 
 **Predicts**
 
@@ -533,7 +534,7 @@ the value used, and prose saying what happened in between.
 *the ESC/ERS simplified four-strata tool, derived as COMPERA 2.0* — module `pah_risk_4strata`.
 
 **ESC standing** — **recommended** in *2022 ESC/ERS Guidelines for the diagnosis and treatment of pulmonary hypertension* (2022): a class-graded ESC recommendation makes this score's output a condition for an act.
-The guideline's words (section prose): “At follow-up, the four-strata model (Table 18) is recommended as a basic risk-stratification tool, but additional variables should be considered as needed, especially right heart imaging and haemodynamics.”
+The guideline's words (section prose — Section 6.2.7. Comprehensive prognostic evaluation, risk assessment, and treatment goals. The payload cites Table 18 for the strata and Figure 9 for the grade, not this section, which is the sentence the standing rests on): “At follow-up, the four-strata model (Table 18) is recommended as a basic risk-stratification tool, but additional variables should be considered as needed, especially right heart imaging and haemodynamics.”
 
 **Predicts**
 
@@ -577,7 +578,7 @@ the value used, and prose saying what happened in between.
 *Registry to Evaluate Early and Long-term PAH Disease Management risk score* — module `reveal2`.
 
 **ESC standing** — **named** in *2022 ESC/ERS Guidelines for the diagnosis and treatment of pulmonary hypertension* (2022): the guideline prints the instrument (a table row, a footnote defining a term) without grading the act of using it.
-The guideline's words (table row): “Other risk-stratification tools have been developed from the US REVEAL, including the REVEAL 2.0 risk score calculator, and an abridged version (REVEAL Lite 2).”
+The guideline's words (section prose — Section 6.2.7. Comprehensive prognostic evaluation, risk assessment, and treatment goals; Table 20 prints the instrument's two act thresholds, not this sentence): “Other risk-stratification tools have been developed from the US REVEAL, including the REVEAL 2.0 risk score calculator, and an abridged version (REVEAL Lite 2).”
 
 **Predicts**
 
@@ -850,7 +851,7 @@ Grades present in the cited text but keyed to something other than this score's 
 - `ascvd_risk_9y` — 9-year risk of a recurrent atherosclerotic cardiovascular event: a recurrent atherosclerotic event, 9y, percent; higher is worse
 - `ascvd_risk_10y` — 10-year risk of a recurrent atherosclerotic cardiovascular event: a recurrent atherosclerotic event, 10 years, percent; higher is worse
 
-**Developed in** — Estimation of recurrent atherosclerotic cardiovascular event risk in patients with established cardiovascular disease: the updated SMART2 algorithm. Eur Heart J 2022;43(18):1715-1727. doi:10.1093/eurheartj/ehac056.
+**Developed in** — Hageman SHJ, McKay AJ, Ueda P, et al. Estimation of recurrent atherosclerotic cardiovascular event risk in patients with established cardiovascular disease: the updated SMART2 algorithm. Eur Heart J 2022;43(18):1715-1727. doi:10.1093/eurheartj/ehac056.
 
 **Bands**
 
@@ -976,7 +977,7 @@ the value used, and prose saying what happened in between.
 
 *QRISK3 10-year cardiovascular risk score (United Kingdom)* — module `qrisk3`.
 
-**ESC standing** — **mentioned** in *2021 ESC Guidelines on cardiovascular disease prevention in clinical practice (with representatives of the ESC and 12 medical societies; special contribution EAPC)* (2021): the instrument appears in section prose only.
+**ESC standing** — **mentioned** in *2021 ESC Guidelines on cardiovascular disease prevention in clinical practice (with representatives of the ESC and 12 medical societies; special contribution EAPC)* (2021): the instrument appears in section prose only. The module declares no ESC guideline of its own — `guideline.episode` is null and the payload says so — so this is where the corpus mentions it, not a recommendation the package claims.
 The guideline's words (section prose): “The most contemporary relevant data come from the QRISK3 findings in the UK, although this focuses on a wider range of CVD outcomes and not simply on CVD mortality.”
 
 **Predicts**
@@ -1012,7 +1013,7 @@ the value used, and prose saying what happened in between.
 
 *the Framingham Heart Study general cardiovascular risk profile* — module `framingham_hard_chd`.
 
-**ESC standing** — **mentioned** in *2018 ESC/ESH Guidelines for the management of arterial hypertension (the only episode that prints a Framingham threshold)* (2018): the instrument appears in section prose only.
+**ESC standing** — **mentioned** in *2018 ESC/ESH Guidelines for the management of arterial hypertension (the only episode that prints a Framingham threshold)* (2018): the instrument appears in section prose only. The module declares no ESC guideline of its own — `guideline.episode` is null and the payload says so — so this is where the corpus mentions it, not a recommendation the package claims.
 The guideline's words (section prose): “Resistant hypertension is associated with older age (especially >75 years), ... and a Framingham 10 year coronary risk score >20%.”
 
 **Predicts**
@@ -1143,7 +1144,7 @@ the value used, and prose saying what happened in between.
 *the LIFE model for heart failure with a preserved ejection fraction* — module `life_preserved`.
 
 **ESC standing** — **named** in *2026 ESC Guidelines for the management of heart failure* (2026): the guideline prints the instrument (a table row, a footnote defining a term) without grading the act of using it.
-The guideline's words (table row (informational score-overview table); ehag100 sec 4.3 prose names it without a grade: 'these risk scores may be helpful in identifying high-risk patients that may benefit from closer follow-up' (Section 4.3. Risk prediction in patients with established heart failure in the 2026 ESC Guidelines for the management of heart failure)): “With pre-existing HFpEF \| LIFE-Preserved94 ... Age criteria: >=40 years ... Outcome: Any-year or lifetime risk of HF hospitalization or CV death”
+The guideline's words (a column, not a sentence, of the score-overview grid — Table 4 (Scores for estimating risk of cardiovascular disease incorporating estimated glomerular filtration rate) in the 2026 CKD guideline; the grid is transposed, so the LIFE-Preserved column reads down through these rows. ehag100 sec 4.3 prose names it without a grade: 'these risk scores may be helpful in identifying high-risk patients that may benefit from closer follow-up' (Section 4.3. Risk prediction in patients with established heart failure in the 2026 ESC Guidelines for the management of heart failure)): “With pre-existing HFpEF \| LIFE-Preserved94 ... Age criteria: >=40 years ... Outcome: Any-year or lifetime risk of HF hospitalization or CV death”
 
 **Predicts**
 
@@ -1209,7 +1210,7 @@ the value used, and prose saying what happened in between.
 *European Systematic Cardiac Risk Audit for mortality in cardiac operations* — module `euroscore_ii`.
 
 **ESC standing** — **named** in *2025 ESC/EACTS Guidelines for the management of valvular heart disease* (2025): the guideline prints the instrument (a table row, a footnote defining a term) without grading the act of using it.
-The guideline's words (table footnote): “The European System for Cardiac Operative Risk Evaluation II (EuroSCORE II) … and the Society of Thoracic Surgeons predicted risk of mortality (STS-PROM) score … are the most commonly used scoring systems to estimate surgical risk.”
+The guideline's words (section prose — Section 5.2. Assessment of comorbidities and risk stratification, in the 2025 ESC/EACTS valvular guideline; the table footnote the bands come from is Recommendation Table 4's footnote ᴅ): “The European System for Cardiac Operative Risk Evaluation II (EuroSCORE II) … and the Society of Thoracic Surgeons predicted risk of mortality (STS-PROM) score … are the most commonly used scoring systems to estimate surgical risk.”
 Grades present in the cited text but keyed to something other than this score's output: Class I, Level B.
 
 **Predicts**
@@ -1324,7 +1325,7 @@ Required: `age`, `max_wall_thickness`, `la_diameter`, `max_lvot_gradient`, `fami
 *life-threatening ventricular arrhythmia risk in lamin A/C carriers* — module `lmna_risk_vta`.
 
 **ESC standing** — **named** in *2023 ESC Guidelines for the management of cardiomyopathies* (2023): the guideline prints the instrument (a table row, a footnote defining a term) without grading the act of using it.
-The guideline's words (table row): “For some high-risk genotypes (e.g. LMNA [https://lmna-risk-vta.fr]), gene-specific … risk-prediction scores have been developed that consider genotype characteristics and additional phenotypic features. Where such scores are available, they should be used to guide primary prevention ICD implantation”
+The guideline's words (section prose — Section 7.3.5. Sudden cardiac death prevention in non-dilated left ventricular cardiomyopathy; Table 21 lists the calculator among the predictors, with no threshold and no grade): “For some high-risk genotypes (e.g. LMNA [https://lmna-risk-vta.fr]), gene-specific … risk-prediction scores have been developed that consider genotype characteristics and additional phenotypic features. Where such scores are available, they should be used to guide primary prevention ICD implantation”
 Grades present in the cited text but keyed to something other than this score's output: Class IIa, Level C; Class IIa, Level B.
 
 **Predicts**
@@ -1354,7 +1355,7 @@ Required: `sex`, `non_missense_mutation`, `av_block`, `nsvt`, `lvef`
 *ventricular arrhythmia risk in phospholamban p.Arg14del carriers* — module `pln_risk`.
 
 **ESC standing** — **named** in *2023 ESC Guidelines for the management of cardiomyopathies* (2023): the guideline prints the instrument (a table row, a footnote defining a term) without grading the act of using it.
-The guideline's words (table row): “…gene-specific (or, in the case of the PLN p.Arg14del variant, variant-specific [https://plnriskcalculator.shinyapps.io/final_shiny]) risk-prediction scores have been developed that consider genotype characteristics and additional phenotypic features. Where such scores are available, they should be used to guide primary prevention ICD implantation”
+The guideline's words (section prose — Section 7.3.5. Sudden cardiac death prevention in non-dilated left ventricular cardiomyopathy; Table 21 lists the calculator among the predictors, with no threshold and no grade): “…gene-specific (or, in the case of the PLN p.Arg14del variant, variant-specific [https://plnriskcalculator.shinyapps.io/final_shiny]) risk-prediction scores have been developed that consider genotype characteristics and additional phenotypic features. Where such scores are available, they should be used to guide primary prevention ICD implantation”
 Grades present in the cited text but keyed to something other than this score's output: Class IIa, Level C.
 
 **Predicts**

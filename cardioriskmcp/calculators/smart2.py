@@ -332,10 +332,10 @@ class Smart2Calculator(BaseCalculator[Smart2Input]):
         definition="tbl_ehag098-T4",
         recommendation="tbl_ehag098-ILT7 (Class I, Level B)",
         primary_publication=(
-            "Estimation of recurrent atherosclerotic cardiovascular event risk in "
-            "patients with established cardiovascular disease: the updated SMART2 "
-            "algorithm. Eur Heart J 2022;43(18):1715-1727. "
-            "doi:10.1093/eurheartj/ehac056."
+            "Hageman SHJ, McKay AJ, Ueda P, et al. Estimation of recurrent "
+            "atherosclerotic cardiovascular event risk in patients with established "
+            "cardiovascular disease: the updated SMART2 algorithm. Eur Heart J "
+            "2022;43(18):1715-1727. doi:10.1093/eurheartj/ehac056."
         ),
     )
     measures = ASCVD_RISK_MEASURES
