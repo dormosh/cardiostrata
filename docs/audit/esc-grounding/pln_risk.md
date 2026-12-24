@@ -39,7 +39,7 @@ ESC names the PLN calculator **by URL** and calls it *variant-specific* — a di
 | ladder `5.0` / `15.01` | **NOT GROUNDED in ESC** | identical floors to `lmna_risk_vta`, which is itself a flag: two different instruments from two different papers carrying the same published strata suggests the floors were copied rather than sourced. No `ehad194` node prints PLN boundaries |
 | `recommendation=tbl_ehad194-ILT26 (Class IIa, Level C)` | **Correct for the genotype rule**, not conditioned on a PLN value | ILT26 keys on genotype + LVEF >35% + additional risk factors |
 | `actions = None` | **Correct outcome, under-explained** | no ESC action conditioned on this score's value |
-| missing citation | **Gap** | §7.3.5's instruction and **Figure 12** are uncited |
+| missing citation | **Gap** | §7.3.5's instruction and ~~**Figure 12**~~ `fig_ehad194-f17` are uncited — the body-text marker `(ehad194-F12)` does not resolve to `fig_ehad194-f12`, which is the LVOTO assessment protocol |
 
 ## 5. Risk meaning vs recommended action
 **Meaning.** The PLN risk model predicts 5-year arrhythmic event risk in PLN p.Arg14del carriers. ESC treats it as the variant-specific score in a genotype-level field, and states that PLN carriers have elevated arrhythmic risk **regardless of LVEF** — which is itself a stratification claim independent of the calculator. **ESC publishes no strata for the score.**
@@ -49,8 +49,21 @@ ESC names the PLN calculator **by URL** and calls it *variant-specific* — a di
 ## 6. Recommendations (not implemented)
 1. **Fix the invalid `bands` field** — same defect as `lmna_risk_vta`.
 2. Investigate the **identical 5.0 / 15.01 floors across two unrelated instruments**. If neither is ESC-sourced, the coincidence is evidence of copy-paste rather than two independent publications agreeing.
-3. Cite §7.3.5 and Figure 12; record the "regardless of LVEF" statement as ESC's own risk claim about PLN carriers.
+3. ~~Cite §7.3.5 and Figure 12;~~ **Done 2026-12-24** — `guideline.recommendation` quotes `chk_074_02_2ac60757` and cites `fig_ehad194-f17`, the figure that cross-reference resolves to ("Implantation of implantable cardioverter defibrillators in patients with dilated cardiomyopathy or non-dilated left ventricular cardiomyopathy flowchart"); ~~record the "regardless of LVEF" statement as ESC's own risk claim about PLN carriers.~~ **Not done** — that sentence sits in the same chunk, quoted only in part.
 4. Classify as **tool endorsement only**.
 
 ## 7. Search trail
 Searches across `ehad194` for PLN, phospholamban, p.Arg14del and the calculator URL; Phase 0 gate confirms the `bands` string resolves to no node. **Negative:** no PLN strata, class/level, or value-conditioned action anywhere in the corpus.
+
+## Status (2026-12-24)
+
+Items 1, 3 and 4 applied (item 3 in part, as marked above); item 2 answered. This is the second calculator whose **bands were withdrawn**: the `5.0 / 15.01` ladder is deleted and `arrhythmic_event_risk_5y` is `NoBandsPublished`. The predicted percentage is unchanged; `band` is null on every call.
+
+| §6 item | Now |
+|---|---|
+| 1. Fix the invalid `bands` field | **Applied by withdrawal.** `guideline.bands` is null; the measure's `NoBandsPublished` reason is "the 2023 ESC cardiomyopathy guideline names this calculator and says such scores should be used to guide primary prevention ICD implantation, and discusses thresholds for the sibling LMNA score - a 10% 5-year risk and a >=7% predicted 5-year risk that validation found overestimating arrhythmic risk - but never publishes risk categories for PLN". The Verstraelen paper now appears only in `primary_publication`. `tests/test_core_citations.py::test_a_citation_field_names_a_node` rejects a publication string in a citation field, and `TestEnvelopeShape::test_no_sentinel_band_string_survives` forbids a placeholder band. |
+| 2. Investigate the identical 5.0 / 15.01 floors | **Confirmed, and both withdrawn.** `90ab472` deleted this ladder and `lmna_risk_vta`'s in one commit: the floors were the only thing the two modules shared, neither was ESC-sourced, and the note in `lmna_risk_vta.py` claiming a published basis for them went with the ladder. No band-only move is reported because there is no band left to move. |
+| 3. Cite §7.3.5 and the figure; record "regardless of LVEF" | **Applied for the citation, not for the claim.** `guideline.recommendation` quotes `chk_074_02_2ac60757` with the PLN-specific clause intact ("or, in the case of the PLN p.Arg14del variant, variant-specific [https://plnriskcalculator.shinyapps.io/final_shiny]"), labels it "an endorsement of using the score, with no class or level attached", and cites `fig_ehad194-f17`. The same chunk's sentence about PLN, TMEM43, DES, DSP, LMNA, FLNC and RBM20 carriers having "a substantially higher rate of major arrhythmic events than other causes regardless of LVEF" is not carried into the declaration. |
+| 4. Classify as tool endorsement only | **Applied, and made specific to PLN.** `tbl_ehad194-ILT26` (**Recommendation Table 26 of the 2023 ESC Guidelines for the management of cardiomyopathies**, Class IIa, Level C) is labelled as the genotype rule; `tbl_ehad194-T21` is recorded as listing the score "among the predictors, with no threshold and no class of its own"; and the only numeric ICD rule in the corpus is quoted from `chk_049_06_73aaf57c` (**Section 7.1.3. Cardiomyopathies in the 2022 ESC Guidelines for the management of patients with ventricular arrhythmias and the prevention of sudden cardiac death**), episode named as `ehac262`, and marked "an LMNA statement, with no PLN equivalent anywhere in the corpus". |
+
+Standing disclosures: `no_published_risk_categories` from the base plus the module's `guideline_gap` — `TestEnvelopeShape::test_only_the_two_standing_disclosures_are_recorded` allows exactly those two. `TestNoPublishedCategories::test_no_call_ever_reports_a_band` and `TestNoActionLadder::test_the_measure_declares_no_action_ladder` hold the withdrawn state. `guideline.edition = "2023"`.

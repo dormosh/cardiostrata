@@ -49,3 +49,15 @@ Footnote defines the instrument: *"CHA2DS2-VA, congestive heart failure, hyperte
 
 ## 7. Search trail
 `get_node` on `tbl_ehae176-ILT6` (all 8 rows + footnotes). `tbl_ehae176-T10` accepted as the component table on the basis of adjacency (`ILT6.prev_sibling` is `T10`) but not opened. Negative: no node in `ehae176` prints named CHA2DS2-VA risk categories.
+
+## Status (2026-12-24)
+
+`90ab472` applied items 1 and 3 and put item 2's label in the calculator `description`. The ladder is untouched: `low/None · moderate/1 · high/2`, both actions sourced to `tbl_ehae176-ILT6`.
+
+| §6 item | Now |
+|---|---|
+| 1. Carry Class I/Level C and Class IIa/Level C | **Applied.** `Action(at_least=1, …, clazz="IIa", level="C")` and `Action(at_least=2, …, clazz="I", level="C")` — closed `Literal`s on the envelope (ADR-0005), copied from the two rows of Recommendation Table 6 that name the score. Pinned by `TestEnvelopeShape::test_each_action_carries_the_grade_the_table_prints`; the floors by `TestEnvelopeShape::test_the_two_published_thresholds_are_declared_as_actions`. |
+| 2. Label the band names as calculator-authored | **Applied as prose, not as a band field.** `description` now reads "The guideline's term is elevated thromboembolic risk … so the low/moderate/high band names here are this calculator's vocabulary, not the guideline's", and adds that a score of 0 is not a recommendation against anticoagulation, because no graded row says that for CHA2DS2-VA. |
+| 3. Surface the HCM / cardiac amyloidosis exception | **Applied in `description`**: "anticoagulation is recommended in all patients with AF and hypertrophic cardiomyopathy or cardiac amyloidosis regardless of CHA2DS2-VA score (Class I, Level B)". It stays out of `actions`: the rule ignores the score, so no value crosses it (ADR-0004 known gap 3). |
+
+§7's accepted-on-adjacency node is now checked rather than assumed: `definition="tbl_ehae176-T10"` renders as **Table 10 (Updated definitions for the CHA2DS2-VA score)** and `bands="tbl_ehae176-ILT6"` renders as **Recommendation Table 6 (Recommendations to assess and manage thromboembolic risk in AF)** — both read from the corpus by `scripts/gen_citation_index.py`, enforced by `tests/test_core_citations.py::test_every_cited_id_is_represented_in_the_index` and `::test_no_payload_string_carries_a_raw_node_id`. Every result states its edition (`guideline.edition = "2024"`), which is what distinguishes this instrument from the 2020 one in `cha2ds2_vasc`.

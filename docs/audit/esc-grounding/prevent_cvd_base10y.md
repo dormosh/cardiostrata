@@ -50,3 +50,15 @@ Category: **tool endorsement only** — "may be considered", no class, no thresh
 
 ## 7. Search trail
 Global searches for PREVENT spellings across 42 episodes; `ehag100` §4.1.2 and `ehag098` §4.2.1 read. Negative: no base-PREVENT strata, class, level or value-conditioned action anywhere; no ESC statement about the base PREVENT CVD equations at all.
+
+## Status (2026-12-24)
+
+Items 1 and 2 applied; item 3 was a taxonomy instruction to the master report, and the declarations now draw the same line. Ladder untouched: `low/None · borderline/3.0 · intermediate/5.0 · high/10.0` on `ascvd_risk_10y`; the other four measures stay `NoBandsPublished` on the shared reason.
+
+| §6 item | Now |
+|---|---|
+| 1. Keep `episode=None`; record the `ehag100` §4.1.2 mention with an explicit "this is PREVENT-HF" note | **Applied as declared text.** `guideline.recommendation` cites `chk_024_01_5845df18` (**Section 4.1.2. Risk scores for individuals without heart failure in the 2026 ESC Guidelines for the management of heart failure**) and names the instrument risk outright: "a mention of a different PREVENT instrument, not an endorsement of these CVD equations; no ESC guideline assigns this calculator a class". `episode` stays `None`, so the mention is labelled rather than turned into an anchor. |
+| 2. Say on every result that the band scheme has no corroborating source | **Applied in `guideline.bands`**: "no corpus node corroborates this ladder… The 3% / 5% / 10% ASCVD rungs come from the AHA PREVENT publication alone, carried in `primary_publication`; ESC bands this population with the SCORE2 family", beside the standing `no_esc_anchor` warning. Pinned by `TestCalculatorMetadata::test_bands_say_the_ladder_has_no_corroborating_source` and `::test_guideline_has_no_esc_anchor`; `TestBandParityWithTheOldThresholds::test_every_grid_value_keeps_its_old_band` proves the disclosure moved no patient between bands. |
+| 3. Distinguish "ESC publishes no categories" from "nobody has checked" | **Held in the wording.** The four unbanded measures state that "the PREVENT base equations publish 10-year risk categories for ASCVD only" — a claim about the AHA publication, sourced to `primary_publication` — while `no_esc_anchor` carries the ESC-side half. The audit's strongest point stands unchanged: this is the only band scheme in the corpus with no corroborating source of any kind in the loaded material. |
+
+§1 is the one record here that has since moved: the module now declares `bands` and `recommendation` strings alongside `episode=None`, where the audit saw all three null. `guideline.edition` stays null with no episode to date it against.

@@ -40,3 +40,15 @@ Note the chunk opens with the marker `[ehx419-T3]`, i.e. it is the prose comment
 
 ## 7. Search trail
 `get_node` on `chk_017_02_a44dfbb3` (full text); node titles for `ehx419-T3`/`T7` from the Phase 0 index. Tables T3 and T7 not opened — class/level for the recommendation is carried on trust from the module and should be re-checked if the actions are ever declared.
+
+## Status (2026-12-24)
+
+Items 2 and 3 applied; item 1 declined, with the refusal written into `guideline.bands` rather than left in a commit message. No ladder change: `low/None · high/2`.
+
+| §6 item | Now |
+|---|---|
+| 1. Re-point `bands` to **Table 3** | **Declined.** `guideline.bands` names both nodes: `chk_017_02_a44dfbb3` — "Section 3.5 Risk stratification tools for ischaemia and bleeding risks in the 2017 ESC focused update…" — for the prose that prints "a high-risk score is >= 2 and a low-risk score < 2", plus the reason `tbl_ehx419-T3` is not used for the banding: it "is the risk-score table but prints the PRECISE-DAPT cut-off only, so it cannot band this ladder". The scraped Table 3 carries no DAPT-score decision column, unlike the `Score ≥25 → Short DAPT` row `precise_dapt` cites. |
+| 2. Add a currency signal | **Applied at the envelope level.** `guideline.edition = "2017"` and `guideline.title` (the 2017 focused update) are derived from `episode` by the base, so a hand-written edition cannot survive — `tests/test_core_citations.py::test_a_dated_guideline_names_its_guideline` and `::test_the_base_overrides_a_hand_written_title_or_edition`. The payload now says it is acting on 2017 text; nothing in the module claims the 2023 ACS guideline repeats the boundary. |
+| 3. A note that `<2` predicts harm | **Applied in `description`.** Both halves with their NNTs — benefit at ≥2 (NNT 34 benefit, 272 harm), and "below 2 prolongation gave no reduction in ischaemic events and a significant increase in moderate/major bleeding (NNT for harm 64)" — named as the half the escalation-only ladder cannot state. `actions` stays null and says why ("attaches no action to a score threshold"), which `tests/test_band_action_consistency.py::test_every_banded_measure_without_actions_states_why` requires to be present in the module. |
+
+§7's caveat about `tbl_ehx419-T7` is unchanged: the module still declares `Table 7 (Use of risk scores as guidance for the duration of dual antiplatelet therapy) … (Class IIb, Level A)` and the closure verified that the **node** resolves, not that the quoted class and level match the row. No guard checks grade strings anywhere in the corpus.

@@ -311,3 +311,17 @@ The point of running one calculator end-to-end. Six findings:
    patients considered for TAVI, surgical risk scores have lower accuracy" is load-bearing
    for an action keyed to TAVI. Record score-limitation statements as their own mention
    type.
+
+## Status (2026-12-24)
+
+§4.2 above records the 2026-10-15 pass. `90ab472` closes item 4 and writes the ladder's provenance into the declaration (items 1, 2 and 5) without moving a floor: `low/None · moderate/4.0 · high/8.01`, `actions` null.
+
+| §6 item | Now |
+|---|---|
+| 1. `bands` on ILT4, only `<4%` ESC-grounded | **Applied.** `guideline.bands` attributes the rung to "Recommendation Table 4 of the 2025 ESC/EACTS Guidelines for the management of valvular heart disease footnote ᴅ prints one EuroSCORE II number, a ceiling: 'Surgical risk based on STS-PROM and EuroSCORE II <4% and Heart Team assessment'; this ladder's `moderate` floor at 4.0 is that ceiling read from below". |
+| 2. Drop the `>8%` rung, or label it 2021 text | **Labelled, not dropped.** `guideline.recommendation` states that the `>8%` TAVI threshold is "Table 4 (Revised recommendations — a "What is new" change table) … 's 2021 column, superseded in 2025 by an age/morphology/anatomy rule with no surgical-risk percentage", and `guideline.bands` names the only other `>8%` EuroSCORE II statement in the corpus, `chk_103_02_92555a7c` ("Section 12.3.1 Aortic stenosis in the 2021 ESC Guidelines for the diagnosis and treatment of acute and chronic heart failure"). Adopting or deleting the rung would have moved patients between bands; the plan held every value still except where a task ordered a move. |
+| 3. Drop the TAVI action | **Closed 2026-10-15** — `tests/test_euroscore_ii.py::TestMeasureDeclaration::test_no_action_is_declared_on_the_high_rung`. |
+| 4. Carry the §5.2 caveat as a standing warning | **Applied now.** A `guideline_gap` warning, standing rather than value-dependent (the test `test_the_gap_is_standing_not_rung_dependent`), naming `chk_023_01_1a65491a` (§5.2: surgical risk scores have lower accuracy in patients considered for TAVI), `chk_030_02_01178252` ("Section 5.3.1 Criteria for decision-making in the 2018 ESC/EACTS Guidelines on myocardial revascularization" — "There are no established cut-offs for low predicted surgical mortality based on the EuroSCORE II or STS score"), and the fact that the tiers this ladder resembles are STS-PROM's. |
+| 5. Reconsider banding at all | **Declined, with the reason on the result.** One ESC-printed rung plus a corpus statement that no cut-offs exist; the module keeps the triage and says so on every call. `guideline.bands` names `chk_050_01_7bf4125b` ("Section 4.4.4. Assessment of clinical risk and anatomical complexity in the 2024 ESC Guidelines for the management of chronic coronary syndromes") as the node that prints `<4 / 4-8 / >8` — **for STS-PROM** — which is §7 item 4 stated rather than fallen into. |
+
+§7 items 1, 4 and 5 are METHOD rules and tests now, not notes: `tests/test_core_citations.py::test_a_change_table_citation_names_its_column` and `::test_change_tables_are_never_action_sources` fail if `tbl_ehaf194-T4` is cited bare or used as an action source, and `::test_no_payload_string_carries_a_raw_node_id` keeps the ids out of what a caller reads. `guideline.edition = "2025"` is what lets a consumer tell the declared edition from the 2021 text the audit traced.

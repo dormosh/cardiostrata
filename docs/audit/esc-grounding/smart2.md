@@ -38,3 +38,15 @@ Citations: `tbl_ehag098-T4` = **Table 4 — "Scores for estimating risk of cardi
 
 ## 7. Search trail
 `get_node` on `tbl_ehag098-ILT7` (all 6 rows) and §4.2.1 chunks. Negative: no SMART2 strata or value-conditioned action in any of the 42 episodes.
+
+## Status (2026-12-24)
+
+§6 found no defect and the declarations are unchanged in substance: `definition="tbl_ehag098-T4"`, `recommendation="tbl_ehag098-ILT7 (Class I, Level B)"`, ten measures `NoBandsPublished`, no actions.
+
+| §6 item | Now |
+|---|---|
+| 1. Record the grade of the endorsement separately from value-conditioning | **Applied by the shape the declarations already force.** `tbl_ehag098-ILT7` — **Recommendation Table 7 of the 2026 ESC Guidelines for the management of cardiovascular disease and chronic kidney disease** — is a Class I/Level B instruction to *use* the score, and every measure's `actions` is null: graded endorsement, no graded threshold. `TestMeasureDeclarations::test_all_ten_share_one_unbanded_reason` and `::test_no_measure_declares_actions` keep the two halves from collapsing into each other. |
+| 2. Correctly declared throughout | **Held.** Both nodes are in the declared episode, so the cross-episode guard that fired on `score2_hf`, `smart2_hf` and `life_preserved` has nothing to name here; `TestMeasureDeclarations::test_guideline_is_anchored_to_the_ckd_episode` pins the anchor and `TestNoBandsPublished::test_no_measure_is_ever_banded` the nulls. |
+| 3. Contrast with `smart` | **Held**, and now visible on the result: `guideline.edition` reads "2026" here, "2021" there. |
+
+One addition the audit did not ask for and does not contradict: the shared unbanded reason now names the paper's own numbers and denies their category status — "the paper reports decision-curve net benefit at treatment decision thresholds of 15-30% but publishes no strata" — so a caller who finds 15-30% in the publication is told those are not bands. `TestNoBandsPublished::test_one_standing_warning_naming_all_ten_keys` keeps all ten horizons named.

@@ -18,6 +18,16 @@ Use the ESC guideline MCP tools (`ecs-guidelines_search`, `ecs-guidelines_get_no
 `ecs-guidelines_get_context`). Prefer them over reading files. `get_node` output can be very
 large — for a big table, fetch it once and inspect the saved output rather than refetching.
 
+> **A gate that is not a test is a note.** `docs/audit/esc-index/GATE.md` ran this same
+> check on 2026-10-14 and found three defect classes: a PubMed string where a node id
+> belongs (`lmna_risk_vta.bands`, `pln_risk.bands`), change tables cited as authority
+> (`grace2`, `score2_diabetes`), and citations from another episode filed under the wrong
+> one (`has_bled`, `score2_hf`, `smart2_hf`, `life_preserved`). Ten weeks later all of them
+> were still in the code, because the gate printed a report and nothing enforced it. Since
+> 2026-12-24 the check lives in `tests/test_core_citations.py` — unresolvable ids,
+> bare change-table citations, unlabelled cross-episode ids and any raw id reaching a
+> payload all fail the suite. Write findings as checks where a check is possible.
+
 ## Retrieval rules (learned the hard way)
 
 1. **Search finds candidates; `get_node` reads the truth.** Table **footnotes are not in the
@@ -53,6 +63,20 @@ large — for a big table, fetch it once and inspect the saved output rather tha
    *"Surgical risk based on STS-PROM and EuroSCORE II <4% and Heart Team assessment"*. No node
    in the episode grades the act of using EuroSCORE II, and `chk_023_01_1a65491a` calls it
    "the most common" model without a class.
+8. **A figure id comes from its title, never from the number printed in the body text.** The
+   cross-reference `['ehad194-F12']` inside `chk_074_02_2ac60757` ("Where such scores are
+   available, they should be used to guide primary prevention ICD implantation") does **not**
+   point at `fig_ehad194-f12`, which is the LVOTO assessment protocol. The figure that
+   actually carries the gene-specific ICD route is `fig_ehad194-f17`, "Implantation of
+   implantable cardioverter defibrillators in patients with dilated cardiomyopathy or
+   non-dilated left ventricular cardiomyopathy". `list_figures` + a title match is the only
+   safe route; the same trap applies to tables, whose `number` collides across the `T` and
+   `ILT` families (see the citation convention below).
+9. **A published grade is copied as the source prints it.** A recommendation table prints a
+   class *and* a level; an algorithm figure usually prints a class alone — `fig_ehac237-f9`
+   says "(Class IIa)" and nothing else, and `fig_ehad194-f16` likewise. Do not complete the
+   level from a neighbouring row. Where prose states an action with no grade at all
+   (`chk_072_07_856b54d0` on Khorana thromboprophylaxis), say so rather than borrowing one.
 
 ## Categories — assign exactly one per mention
 

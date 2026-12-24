@@ -60,3 +60,15 @@ The action is conditioned on the patient being in the **High** stratum. No numer
 Searched `ehac237` for the score name, strata wording, mortality ranges, and three separate phrasings of the derivation rule ("mean risk score", "highest risk variable", "worst parameter"). **Negative result:** no ESC text in `ehac237` states how per-variable grades combine into an overall stratum for the three-strata model. Table 16 read in full via `get_node`, including all six `structure.footnotes` entries; Table 18 read in full (its footnote 2 *does* publish a scoring rule — for the four-strata tool only); §6.2.7 chunks `chk_054_01`–`chk_054_04`; Figure 9 caption and structured flow.
 
 Provenance note: the graph places `tbl_ehac237-T16` under **§6.2.2 Imaging** (`sec_049_622_imaging`), while the narrative discussion of the model is in §6.2.7. A section-path check on this node would mislead.
+
+## Status (2026-12-24)
+
+Item 1 applied; item 2 applied on the escalation side only; item 3 not taken. The change a caller sees is beside item 2: `estimated_1y_mortality_pct` is no longer `NotApplicable` — it bands on the columns Table 16 prints.
+
+| §6 item | Now |
+|---|---|
+| 1. Record the ladder floors `1.5`/`2.5` as calculator-derived | **Applied in `guideline.bands`.** The string credits Table 16 with "strata and their estimated 1-year mortality columns: low <5%, intermediate 5-20%, high >20%" and attributes the composite to something else: "the composite mean-of-grades ladder and its 1.5 / 2.5 floors are the SPAHR adaptation, not Table 16". `TestMeasureDeclarations::test_the_composite_ladder_is_attributed_to_spahr` pins the attribution. |
+| 2. Attach Class IIa to the high-stratum action; Class I to the low/intermediate branch | **Half applied.** `Action(at_least=2.5, …, clazz="IIa")`, sourced to `fig_ehac237-f9` — **Figure 9 of the 2022 ESC/ERS Guidelines for the diagnosis and treatment of pulmonary hypertension**, which prints a class with no level, so `level` stays null. The Class I branch (initial ERA + PDE5i at low or intermediate risk) has no `at_least` form and is stated in `guideline.recommendation`. The audit's own caveat survives: the action fires on a mean-of-grades value, and that ladder is the SPAHR adaptation, not a stratum ESC scored. |
+| 3. Surface the "60-70% classify as intermediate" limitation | **Not applied.** No declaration or warning carries it. |
+
+New since the audit: `estimated_1y_mortality_pct` bands `low/None · intermediate/5.0 · high/20.1`, the only ladder in the PAH pair whose floors a node prints, pinned by `TestMeasureDeclarations::test_mortality_measure_bands_on_the_strata_table_16_prints` and `::test_mortality_ladder_edges_are_the_boundaries_the_table_prints`. It declares no actions, with the reason ("publish an observed range") written in the module and checked by `tests/test_band_action_consistency.py`. `guideline.edition = "2022"`; the §7 provenance note about the scraper placing `tbl_ehac237-T16` under §6.2.2 while the narrative sits in §6.2.7 remains true, and the citation is rendered from the node's own title rather than from its section path.

@@ -45,3 +45,15 @@ Citation: `tbl_ehx419-T3` = **Table 3 — "Risk scores validated for dual antipl
 
 ## 7. Search trail
 `get_node` on `tbl_ehx419-T3` (all rows + footnotes). Table 7 not opened. Negative: no PRECISE-DAPT class/level attached to the ≥25 rule in Table 3.
+
+## Status (2026-12-24)
+
+Items 2 and 3 applied; item 1's verdict held, and the audit's table-structure caveat is what decided the sibling module's citation. Ladder and action unchanged: `non_high_bleeding_risk/None · high_bleeding_risk/25`, `Action(at_least=25, "short DAPT (3-6 months)", source="tbl_ehx419-T3")`.
+
+| §6 item | Now |
+|---|---|
+| 1. No grounding defect found | **Held, and machine-checked.** `definition` and `bands` remain `tbl_ehx419-T3`, rendered as **Table 3 (Risk scores validated for dual antiplatelet therapy duration decision-making) of the 2017 ESC focused update on dual antiplatelet therapy in coronary artery disease**; `TestPublishedBandLadder::test_ladder_is_stated_on_the_integer_grid_it_bands` keeps the ≥25 rung exact on the integer grid. |
+| 2. Add a currency signal | **Applied at the envelope level.** `guideline.edition = "2017"` plus the 2017 title, derived from `episode` by the base (`tests/test_core_citations.py::test_a_dated_guideline_names_its_guideline`, `::test_the_base_overrides_a_hand_written_title_or_edition`). No claim is made that the 2023 ACS guideline restates the cut-off. |
+| 3. Surface the `<25 → standard/long DAPT` half | **Applied in `description`**: "The guideline's risk-score table reads the cut-off in both directions: >= 25 points to short DAPT (3-6 months), < 25 to standard/long DAPT (12-24 months). Only the >= 25 side can be an action here - the other is a floor-band statement, and the escalation-only ladder has no ceiling form." |
+
+The flattened-column hazard §3 flags is no longer theoretical: `dapt` keeps its banding on `chk_017_02_a44dfbb3` because the parsed Table 3 carries the PRECISE-DAPT decision column and not the DAPT-score one, and that reason is written into `dapt`'s `guideline.bands`. `clazz`/`level` stay null on this action — Table 3 prints no grade — while the graded guidance, `tbl_ehx419-T7` (Class IIb, Level A), remains prose in `guideline.recommendation`. The closure verified that the node resolves; it did not verify the quoted grade against the row, and no guard does that anywhere.

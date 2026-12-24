@@ -44,3 +44,14 @@ Citation: `tbl_ehae177-ILT14` = **Recommendation Table 14 — "Recommendations f
 
 ## 7. Search trail
 `get_node` on `tbl_ehae177-ILT14` (all 3 rows + footnotes). `chk_021_03_6bfde87d` **not opened** — flagged rather than assumed. Negative: ILT14 prints no DTS boundary other than < −10.
+
+## Status (2026-12-24)
+
+Items 1 and 3 were closed by the 2026-10-15 pass above. Of the two that were still open, item 4 landed partly and item 2 did not land at all. No floor moved: `high/None · moderate/-10.0 · low/5.0`.
+
+| §6 item | Now |
+|---|---|
+| 2. Add a `definition` anchor for the DTS formula | **Still open.** `guideline` declares no `definition`. No node in `ehae177` states the formula, and `90ab472` did not attach an anchor to a claim the corpus does not make: the ILT14 row grades *which test results identify high risk*, not how the score is computed. |
+| 4. Carry Class I/B and Class I/A | **Partly.** `guideline.recommendation` still reads `tbl_ehae177-ILT14 (Class I, Level B)`. The structured `clazz`/`level` fields arrived in `90ab472` but stay null on this measure's action, because its source is `chk_021_03_6bfde87d` — "Section 3.2.3. Exercise electrocardiogram testing in the 2024 ESC Guidelines for the management of chronic coronary syndromes" — and that sentence prints no grade. The Class I/A ICA row §5 describes is keyed to being *inside* the high-risk group, i.e. a ceiling, so it is not declared as an `Action` (ADR-0004 known gap 3) and no grade is copied onto a node that does not print one. |
+
+What did move is presentation: every result carries `guideline.edition = "2024"`, and `tbl_ehae177-ILT14` renders as **Recommendation Table 14 (Recommendations for definition of high risk of adverse events (see also Evidence Table 14))**, the `ILT` prefix read from the corpus by `scripts/gen_citation_index.py` rather than inferred from the id. The two guards from 2026-10-15 still hold — `TestPublishedBandLadder::test_only_the_minus_ten_floor_is_attributed_to_esc` and `TestEnvelopeShape::test_the_low_rung_action_reads_on_the_inverted_axis`.

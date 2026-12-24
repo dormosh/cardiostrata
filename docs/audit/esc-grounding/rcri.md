@@ -41,3 +41,15 @@ Also: "The RCRI can be used without a web connection, whereas the ACS NSQIP is p
 
 ## 7. Search trail
 `chk_028_02_d096a019` read in full via search; Table 6 and Recommendation Table 2 identified from the Phase 0 index. **Not opened:** `tbl_ehac270-ILT2`, `tbl_ehac270-T6` body.
+
+## Status (2026-12-24)
+
+Item 1 applied as the stated reason for the unbanded measures; item 2 was not done; item 3 held. `guideline.bands` remains undeclared, both measures stay `NoBandsPublished`, `actions` null.
+
+| §6 item | Now |
+|---|---|
+| 1. Surface the calibration table | **Applied.** The reason carried on every result now names its node: "The rates behind this measure are Table 6's (score 1: 6.0%, score 2: 10.1%, score >=3: 15%, each with a confidence interval) plus the 4% for score 0, which only `chk_028_02_d096a019` prints: 'A score of 0 indicates a 4% risk of 30 day mortality, MI, or cardiac arrest; a score of 1 indicates a 6% risk; a score of 2, 10%; and a score of ≥3, 15%'" — **Section 4.1.1. General risk calculators in the 2022 ESC Guidelines on cardiovascular assessment and management of patients undergoing non-cardiac surgery**. `description` repeats the rates and their confidence intervals. Pinned by `TestWarnings::test_no_categories_warning_names_where_the_rates_come_from` and `TestMeasureDeclarations::test_both_measures_declare_the_same_unbanded_reason`. |
+| 2. Verify `ILT2`'s class/level before the report treats it as confirmed | **Not done.** `guideline.recommendation` still declares `tbl_ehac270-ILT2` — **Recommendation Table 2 (Recommendations for all patients scheduled for non-cardiac surgery) of the 2022 ESC Guidelines…** — "(Class I, Level B, for pre-operative risk assessment; no class assigned to the RCRI itself)". The closure verified that the id resolves and that its episode is the declared one; no guard reads a class or level out of a table row, so the pairing is still carried on trust. |
+| 3. Correctly unbanded — the honest example | **Held.** `TestMeasureDeclarations::test_guideline_is_anchored_to_table_6` and `::test_no_measure_declares_actions` keep the shape, and `boundary_inclusiveness_disagrees` still fires on the creatinine criterion, where ESC Table 6 says ">=2 mg/dL" and Lee 1999 says ">2 mg/dL (177 umol/L)" — one point either way, disclosed rather than decided. |
+
+§1 records the measures as `mace_30d_pct` and `mace_index`; the module declares `rcri_points` and `mace_risk_30d`, and neither name in the audit has ever existed in the file. Everything else in §4 still describes today's code.

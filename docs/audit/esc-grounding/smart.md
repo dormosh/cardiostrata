@@ -48,3 +48,13 @@ Its rows cover apparently healthy people; secondary-prevention estimation is not
 
 ## 7. Search trail
 `get_node` on `chk_019_22_ff92f56e`; `list_tables` for `ehab484`; searches for SMART/EUROASPIEL spellings. Negative: no SMART strata, class, level or value-conditioned action anywhere in `ehab484`.
+
+## Status (2026-12-24)
+
+§6 asked for no structural change and none was made: `definition` and `recommendation` remain `chk_019_22_ff92f56e` (**Section 3.2.3. Cardiovascular disease risk classification in the 2021 ESC Guidelines on cardiovascular disease prevention in clinical practice**), the one measure stays `NoBandsPublished`, `actions` null, ladder absent.
+
+| §6 item | Now |
+|---|---|
+| 1. Clean tool-endorsement-only case | **Held.** The unbanded reason is carried on every result as the base's standing warning — "the original SMART publication provides no risk-category thresholds, and the 2021 ESC CVD prevention guideline references the score without stratifying it" — named by `TestNoBandsPublished::test_one_standing_warning_naming_the_key`, with `TestMeasureDeclaration::test_the_measure_declares_no_actions` keeping the ladder empty. |
+| 2. Surface "available in the ESC CVD Risk app" | **Not applied.** That clause is not in `guideline.recommendation`, `description` or any warning; the strongest ESC statement about the instrument is still only in this audit. |
+| 3. Distinguish from `smart2`'s Class I/Level B | **Held on both sides, and now legible from the payload:** `smart` declares no grade and carries `guideline.edition = "2021"`; `smart2` declares `tbl_ehag098-ILT7 (Class I, Level B)` and carries `"2026"`. |

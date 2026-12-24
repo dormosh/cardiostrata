@@ -60,3 +60,15 @@ Footnote 3: "WHO-FC I and II are assigned 1 point as both are associated with go
 
 ## 7. Search trail
 `get_node` on T18 (all footnotes), T20 (all rows), Figure 9 (caption + structured flow); searches for four-strata wording and the derivation rule. Table 20's ">7 / >10" belong to **REVEAL**, not to the ESC/ERS four-strata tool — the ESC/ERS column of that table is stated as stratum names only.
+
+## Status (2026-12-24)
+
+Item 1 respected; items 2 and 3 applied. No rung moved: `low/None · intermediate_low/2 · intermediate_high/3 · high/4`, both actions on their existing floors.
+
+| §6 item | Now |
+|---|---|
+| 1. Use this as the reference case for `pah_risk_3strata` | **Applied that way.** The 2/3/4 rungs were left exactly as the audit read them, and the sibling module now names its own floors as the SPAHR adaptation rather than borrowing this one's authority. |
+| 2. Record the one-inference step for the listing action | **Applied in the module comment above the declaration**, and enforced structurally: `tests/test_band_action_consistency.py::test_every_action_floor_is_a_band_floor` accepts only one excuse corpus-wide (`reveal2`), so 3 and 4 here must be this ladder's own floors, which Table 18's points row and footnote 2 make them. |
+| 3. Carry Class IIa on the escalation action | **Applied.** `Action(at_least=3.0, …, clazz="IIa", source="fig_ehac237-f9")`; `Action(at_least=4.0, "listing for lung transplantation", source="tbl_ehac237-T20")` keeps `clazz` null because Table 20 prints no grade. The Class I / IIa / IIb follow-up branches for low and intermediate-low are stated in `guideline.recommendation`, not forced into an escalation ladder. |
+
+The audit's `estimated_1y_mortality_pct = NOT_APPLICABLE` verdict was re-checked rather than inherited: a sweep of `ehac237` §6.2.7 found the four-strata mortality figures as **overlapping observed ranges** (0-3, 2-7, 9-19, >20%), which cannot form a ladder, and Table 18 prints no mortality column; the measure stays `NotApplicable` with that trail in the module. `guideline.edition = "2022"` on every payload, `TestMeasureDeclarations::test_guideline_is_anchored_to_table_18` pins the node pair, and the standing `guideline_gap` still discloses that §6.2.7's four observed rates overlap between strata — `TestMortalityRangeOverlap::test_intermediate_low_discloses_the_overlap`.

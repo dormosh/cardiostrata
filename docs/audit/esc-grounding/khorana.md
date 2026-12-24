@@ -46,3 +46,15 @@ measure estimated_vte_risk_2.5m  NOT_APPLICABLE (audit carries the published ran
 
 ## 7. Search trail
 `get_node` on `chk_072_07_856b54d0` (full text; fragment boundary identified via `prev_sibling`). Negative: no Khorana strata table, no class/level inside the cited node.
+
+## Status (2026-12-24)
+
+All three items applied, and this is the one calculator in the corpus whose **band** moved: `high` went from 3 to 2, upward, onto floor 2. The ladder is now `low/None · intermediate/1 · high/2`, agreeing with `Action(at_least=2, …)`.
+
+| §6 item | Now |
+|---|---|
+| 1. Fix the band/action contradiction | **Applied by moving `high` to where ESC states it**, not by labelling the rungs external. `guideline.recommendation` carries the choice openly: "The 2008 publication's own high tertile is ≥ 3; this ladder follows ESC's usage of ≥ 2 as high risk, which is what makes the band and the apixaban action agree at 2 points." Swept over every integer 0-9: exactly one band-only move (a total of 2, `intermediate` → `high`); the published 2.5-month VTE range still follows the 2008 tertile rather than the band, pinned by `TestEstimatedVteRiskMeasure::test_audit_range_follows_the_published_tertile_not_the_band`. Guards: `TestEscBandLadder::test_the_high_band_starts_where_esc_puts_it`, `::test_no_value_at_or_above_an_action_floor_is_banded_below_it`, `TestBandAndActionAgreeAtTheGuidelineThreshold::test_score_two_is_high_and_carries_the_action`, and the corpus-wide `tests/test_band_action_consistency.py`, whose positive control reproduces this exact shape (`::test_the_mismatch_check_fires_on_the_khorana_shape`). |
+| 2. Cite `chk_072_06_e8525f19` alongside the fragment | **Applied.** `guideline.recommendation` quotes the governing clause ("For ambulatory patients, VTE risk should be individually determined and proposed scores such as the Khorana or the COMPASS-CAT … score may be useful") and then the fragment, and settles the class question in the negative: "Neither node prints a class or level, and no recommendation table in the episode attaches one to this score." Both chunks print as **Section 6.6.4. Anticoagulation therapy in the 2022 ESC Guidelines on cardio-oncology**, so the two citations render identically while quoting different sentences; the action's `clazz`/`level` stay null. |
+| 3. Surface the bleeding trade-off | **Applied in the action text**: "consider thromboprophylaxis with apixaban 2.5 mg twice daily (over 180 days this lowered the rate of VTE, though major bleeding was more frequent than with placebo)", repeated in `guideline.recommendation`. |
+
+`definition` is now declared — `chk_072_07_856b54d0`, annotated "no node lists the five components, so the criteria come from `primary_publication`". `guideline.bands` remains undeclared, as this audit judged correct, and `guideline.edition = "2022"` is on every payload.

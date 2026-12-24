@@ -41,3 +41,14 @@ Category: **historical / incidental** — Framingham appears as the first item i
 
 ## 7. Search trail
 Global searches for Framingham spellings across 42 episodes; `ehae179` §4.2 chunk read in full; `ehz455` risk-estimation section surveyed. Negative: no Framingham strata, class, level or value-conditioned action anywhere.
+
+## Status (2026-12-24)
+
+Item 1 held; item 2 applied, and one corpus mention this audit did not find is now named. The ladder is untouched: `low/None · moderate/10.0 · high/20.0`, `episode=None`.
+
+| §6 item | Now |
+|---|---|
+| 1. No change warranted | **Held.** `episode` stays `None`, `primary_publication` still carries D'Agostino 2008, no actions declared (`TestMeasureDeclaration::test_the_measure_declares_no_actions`). |
+| 2. Record the single mention | **Applied, and widened.** `guideline.bands` names two hits: `chk_013_01_e42cf959` ("Section 4.2. Risk factors in the 2024 ESC Guidelines for the management of peripheral arterial and aortic diseases"), the list item this audit found, and `chk_079_03_c94b0083` ("Section 8.1.2 Pseudo-resistant hypertension in the 2018 ESC/ESH Guidelines for the management of arterial hypertension"), which prints "a Framingham 10 year coronary risk score >20%" among the features associated with resistant hypertension — a different outcome, a different use, no category for `hard_chd_risk_10y`. The same string names the ladder's author: "The 10% / 20% ladder is the NCEP ATP III 10-year category scheme the score has always been read against, not an ESC threshold". Pinned by `TestNoEscAnchor::test_bands_name_the_ladder_source_and_the_only_corpus_number`. |
+
+The `no_esc_anchor` warning this module has carried since 2026-10-11 is now an invariant rather than a convention: `tests/test_band_action_consistency.py::test_a_calculator_without_an_esc_anchor_carries_its_reason_in_the_result`. §7's negative still stands — the >20% mention is not a value-conditioned action — and `guideline.bands` says so instead of leaving the string to imply endorsement. With `episode=None` there is no edition to print, so `guideline.edition` stays null and the external grounding stays in `primary_publication`.

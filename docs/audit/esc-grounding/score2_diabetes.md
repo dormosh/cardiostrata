@@ -46,3 +46,17 @@ Footnote defines severe TOD (eGFR <45, or eGFR 45–59 with microalbuminuria, or
 
 ## 7. Search trail
 `get_node` on `tbl_ehad192-T7` (all rows + footnotes); `ehag098` §4.2.1 and Recommendation Table 7 read in full. Phase 0 gate independently flagged `T3` as a "New recommendations" change table.
+
+## Status (2026-12-24)
+
+Item 1 applied in both halves; item 2 not taken; item 3's verdict held. Ladder untouched: `low/None · moderate/5.0 · high/10.0 · very_high/20.0`.
+
+| §6 item | Now |
+|---|---|
+| 1. Re-source `recommendation` off the change table; consider the `ehag098` row as a second anchor | **Applied.** `recommendation="tbl_ehad192-T12 (Class I, Level B: estimate 10-year CVD risk via SCORE2-Diabetes in T2DM without symptomatic ASCVD or severe TOD; the row is absent from tbl_ehad192-ILT2); tbl_ehag098-ILT7 (Class I, Level B in CKD without symptomatic ASCVD)"` — **Table 12 ('What to do' and 'What not to do') of the 2023 ESC Guidelines for the management of cardiovascular disease in patients with diabetes**, with its absence from Recommendation Table 2 recorded so the next reader does not hunt for it there, plus the 2026 CKD anchor written with its episode: **Recommendation Table 7 of the 2026 ESC Guidelines for the management of cardiovascular disease and chronic kidney disease**. `tbl_ehad192-T3` is no longer cited anywhere, and `tests/test_core_citations.py::test_a_change_table_citation_names_its_column` / `::test_change_tables_are_never_action_sources` keep it out. Pinned by `TestEnvelopeShape::test_guideline_cites_the_band_node_the_audit_left_open`. |
+| 2. Surface the albuminuria limitation | **Not applied.** Neither the module nor the envelope says that SCORE2-Diabetes carries no albuminuria term because it was unavailable in the development and validation cohorts; that statement is `ehag098` §4.2.1, which this module does not cite. |
+| 3. Bands as the template | **Held.** `bands="tbl_ehad192-T7"` — **Table 7 (Cardiovascular risk categories in type 2 diabetes)** — four rungs, ESC's names, ESC's numbers. |
+
+The audit's "plausible" on `definition` is settled by rendering: `chk_028_03_7883376e` prints as **Section 4.1.2. SCORE2-Diabetes: estimating 10-year cardiovascular disease risk in the 2023 ESC Guidelines for the management of cardiovascular disease in patients with diabetes**, the section behind the figure marker the audit read. The open action question is answered in the negative — `actions` stays null with the reason recorded ("no action is conditional on") in `tests/test_band_action_consistency.py`, and `TestEnvelopeShape::test_the_measure_declares_no_actions` keeps it. `guideline.edition = "2023"`.
+
+Note on §1: the measure is `cvd_risk_10y`, not `ascvd_risk_10y`; that key has been the module's since before the audit.

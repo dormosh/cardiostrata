@@ -51,3 +51,15 @@ This is a validation statement about Lite 2 specifically. The module cites only 
 
 ## 7. Search trail
 `get_node` on `chk_054_02_9a23d970`; grep of `ehac237` body for all REVEAL spellings (found the additional Lite 2 validation chunk); `list_tables` for `ehac237`. Negative: no Lite 2 strata, class, level or threshold-attached action anywhere in the 42-episode corpus.
+
+## Status (2026-12-24)
+
+Item 1 applied inside the module (as a comment naming the second node, not as a citation field); items 2 and 3 held. Ladder untouched: `low/None · intermediate/6 · high/8`, `actions` null.
+
+| §6 item | Now |
+|---|---|
+| 1. Cite the Lite 2 validation sentence alongside the naming sentence | **Recorded in the module, quoted with its limitation.** The comment above the declaration names `chk_054_05_bd5610e8` for "REVEAL Lite 2 provides accurate prediction when one key variable (WHO-FC, 6MWD, or BNP/NT-proBNP) is unavailable, but is no longer accurate when two of these variables are missing", and adds that both chunks are "prose with no class". `guideline.definition`/`recommendation` stay on the naming node `chk_054_02_9a23d970` (**Section 6.2.7. Comprehensive prognostic evaluation, risk assessment, and treatment goals in the 2022 ESC/ERS Guidelines…**); the limitation sentence was not promoted to a citation field. |
+| 2. Reference case for tool-endorsement-only | **Held.** `guideline.recommendation` states "no recommendation class is assigned"; `actions` is null and its reason is checked in `tests/test_band_action_consistency.py` ("actions\` stays null for a sharper reason than absence…"); `TestEnvelopeShape::test_measure_declares_no_actions` keeps it null, and `::test_ladder_differs_from_reveal2_on_the_same_key` records that the two modules do not share floors on the same measure key. |
+| 3. Re-examine `reveal2` against the same standard | **Done, and the difference is now structural rather than rhetorical.** `reveal2` keeps the Table 20 actions because that row names REVEAL; this module refuses them because its six-item scale is a different set of numbers. `reveal2`'s audit now carries the same unit question as still open. |
+
+The standing `guideline_gap` is scoped to Lite 2 and makes no negative claim about the corpus (`TestStandingGuidelineGap::test_the_message_is_scoped_to_lite_and_makes_no_negative_claim`), which is the shape the audit's §5 asked for. `primary_publication` (Benza 2021) is unchanged; `guideline.edition = "2022"` now states which ESC text the mention sits in.

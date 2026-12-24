@@ -45,3 +45,15 @@ Footnote: *"CHA2DS2-VASc = Congestive heart failure, Hypertension, Age ≥75, Di
 
 ## 7. Search trail
 `get_node` on `tbl_ehaa612-T29` (all 5 rows + footnote); cross-checked against `ehae176` Recommendation Table 6 for the successor instrument. Negative: no named CHA2DS2-VASc category table in `ehaa612`.
+
+## Status (2026-12-24)
+
+All three items landed, and none of them moved a band floor. The sex buckets carry their own graded actions, and the supersession finding is a warning code instead of docstring prose.
+
+| §6 item | Now |
+|---|---|
+| 1. Flag currency | **Applied twice.** A standing `instrument_superseded` warning names CHA2DS2-VA, the dropped sex category and the sibling calculator; the comment argues it apart from `recommendation_superseded` — the 2024 guideline replaced the instrument, it did not re-grade this one. `guideline.edition = "2020"` states the edition on every payload. Pinned by `TestEnvelopeShape::test_the_only_warning_is_the_superseded_instrument`, and the fact that the lowest reachable score crosses nothing by `TestSexKeyedActionLadder::test_the_lowest_reachable_score_crosses_nothing_under_either_ladder`. |
+| 2. Carry Class I/A, Class IIa/B, and the Class I/A *negative* | **Applied for the two escalations; declined for the negative.** Each bucket now holds a `BucketLadder(band=…, actions=…)`: male `1 (IIa/B)` and `2 (I/A)`, female `2 (IIa/B)` and `3 (I/A)`, all sourced to `tbl_ehaa612-T29` — printed as **Table 29 (Recommendations for the prevention of thrombo-embolic events in AF)**, a `T`-prefixed table, not a Recommendation Table. `TestSexKeyedActionLadder::test_each_sex_declares_its_own_thresholds` fails if a woman at 2 points picks up the Class I sentence that belongs to her at 3. The "0 in men / 1 in women … should not be offered antithrombotic therapy" row is a negative rule and is stated in `description`; ADR-0004 known gap 3 stays open for exactly that shape. |
+| 3. The flat action ladder is the binding constraint | **Closed by `90ab472`.** `ByInput.ladders` values are `BucketLadder`s, so the band ladder and the action ladder come from one keyed lookup, and a `ByInput` measure that also declares a flat `actions` list is refused at declaration. |
+
+The audit's verdict that `bands` points at a recommendation table rather than a category table still holds; the names low/moderate/high remain this calculator's, and `description` now spells out the sex-specific category reading it produces.

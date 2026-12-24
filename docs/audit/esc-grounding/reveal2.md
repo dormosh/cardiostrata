@@ -60,3 +60,15 @@ No class/level printed in this table.
 
 ## 7. Search trail
 `get_node` on `chk_054_02_9a23d970` and `tbl_ehac237-T20` (full rows); `list_tables` for `ehac237` (24 tables, **no Recommendation-Table family in this episode at all**); grep of `ehac237` body for every REVEAL spelling. Negative: no node in `ehac237` prints REVEAL category boundaries or a class/level for a REVEAL action.
+
+## Status (2026-12-24)
+
+The unit question is still open, and the closure recorded it instead of resolving it: both Table 20 actions remain on the points measure, and `guideline.bands` stays null. Ladder untouched: `low/None · intermediate/7 · high/9`.
+
+| §6 item | Now |
+|---|---|
+| 1. Resolve the unit of ">7" / ">10" before treating either action as ESC-grounded | **Not resolved.** `90ab472` kept `Action(at_least=8, "referral for lung transplantation")` and `Action(at_least=11, "listing for lung transplantation")`, both sourced to `tbl_ehac237-T20` (**Table 20 of the 2022 ESC/ERS Guidelines for the diagnosis and treatment of pulmonary hypertension**), with the integer-grid conversion stated in the comment above the declaration and its limits named: "these are transplant thresholds, not this ladder's band floors: the 7 / 9 category boundaries are printed by no node in the corpus." `clazz`/`level` stay null because Table 20 prints none. Pinned by `TestEnvelopeShape::test_the_transplant_thresholds_are_declared_as_actions`; the doubt reaches a caller only through the standing `guideline_gap` (`TestStandingGuidelineGap::test_the_message_names_the_unverified_range_and_the_open_check`). |
+| 2. Keep `bands=None`; label the ladder's provenance | **Applied.** `guideline.bands` stays null by decision, and the docstring plus the standing warning say the strata and their quoted 12-month rates (<2.6% / 6.2-7.0% / >10.7%) "are carried here from the calculator's own prose". `primary_publication` was unset when `90ab472` landed — the review pass that followed declared it: Benza RL, et al., *Chest* 2019;156(2):323-337 (PMID 30772387), the REVEAL 2.0 paper, so the ladder's provenance is named where a caller can read it. Item 1's unit question closed in the same pass, as a stated reading rather than a quote: the comment above the actions now argues **points** (the measure is an integer total; a 7% probability would fall inside the low band's own <2.6-6.2% range). |
+| 3. Note that Table 20 offers the ESC/ERS strata **or** the REVEAL number | **Applied in the comment**, which quotes both rows in full ("ESC/ERS intermediate-high or high risk or REVEAL risk score >7 on appropriate PAH medication"; "…high risk or REVEAL risk score >10…"), and in `guideline.recommendation`, which scopes `chk_054_02_9a23d970` (**Section 6.2.7…**) to a mention with no class. |
+
+`tests/test_band_action_consistency.py` carries this module as its **only** excuse corpus-wide — 8 and 11 sit off the 7/9 ladder deliberately — and `::test_every_excuse_is_still_needed` fails if the excuse outlives the mismatch. `guideline.edition = "2022"`.

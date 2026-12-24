@@ -186,3 +186,15 @@ Both `pesi` and `spesi` declare `bands="tbl_ehz405-T7"` and `recommendation="tbl
 
 ### Re-verification (2026-10-14)
 `tbl_ehz405-T7` and `tbl_ehz405-T18` re-read in full via `ecs-guidelines_get_node` during the 2026-10-14 verification pass. sPESI strata confirmed (0 points = 1.0%; ≥1 point = 10.9%), matching the code's `low/None · high/1`. T18's IIa/B row confirmed verbatim. Earlier `..._structured.json` trail entries are superseded.
+
+## Status (2026-12-24)
+
+Items 1, 2 and 5 unchanged; item 3 not taken; item 4 applied as result text rather than as new warning codes. Ladder untouched: `low/None · high/1`, `actions` null.
+
+| §6 item | Now |
+|---|---|
+| 1. No change to the declared nodes | **Held.** `definition`/`bands` remain `tbl_ehz405-T7` and `recommendation` `tbl_ehz405-T18`, now rendered as **Table 7 (Original and simplified Pulmonary Embolism Severity Index) of the 2019 ESC Guidelines for the diagnosis and management of acute pulmonary embolism** and **Table 18 of the 2019 ESC Guidelines…** — a `T`-family table, and §4.1's shared-citation verdict is confirmed from the nodes' own titles rather than inferred. `guideline.edition = "2019"`. |
+| 2. `actions = null` is correct | **Held, and now checked.** The module states the reason where the declaration is ("actions\` stays null: the…"), and `tests/test_band_action_consistency.py::test_every_banded_measure_without_actions_states_why` fails if that sentence is removed. An `at_most` form for the T23 ceiling is still ADR-0004 known gap 3. |
+| 3. Document the Table 8 / Figure 6 sPESI ≥1 boundary | **Not applied.** `tbl_ehz405-T8` and `fig_ehz405-f6` are not named in the module; the `high` floor at 1 is justified only from Table 7's strata. |
+| 4. The three limitation statements should reach the caller | **Applied in `description`.** "Three limits belong on the result, not on the number: early discharge and treatment at home is for carefully selected low-risk patients (Class IIa, Level A) and is a ceiling the action ladder cannot express; right ventricular assessment should still be considered at sPESI 0 (Class IIa, Level B); and a score of 0 does not carry the same meaning as in the original PESI - sPESI classifies cancer patients as non-low-risk, and it has not been prospectively used to guide management." Those three sentences stand for `tbl_ehz405-T23`, the Table 18 RV row, §7.2.3 and §5.5 — the envelope has no field that would carry them separately. |
+| 5. Table 7's footnote 'a' | **Unchanged, corpus side.** Not captured by the scraper; no verdict here depended on it. |

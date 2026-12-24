@@ -84,3 +84,14 @@ No mention of SMART2-HF found in any other episode.
 
 ### Re-verification (2026-10-14)
 `chk_024_01_5845df18` and `tbl_ehag098-T4` re-read in full via `ecs-guidelines_get_node` during the 2026-10-14 verification pass. §4.1.2 names SMART2-HF verbatim ("derived to estimate 10-year risk of HF in people with pre-existing ASCVD"); T4 lists SMART2-HF with age ≥40 and outcome "Incident HF". Episode mismatch to `ehag098` confirmed. T4's "not for use in patients with kidney failure" caveat applies and was not previously recorded. Earlier `..._structured.json` trail entries are superseded.
+
+## Status (2026-12-24)
+
+Item 1 applied as option (b); item 2 held. Both HF measures stay `NoBandsPublished` on the shared reason; the four non-risk measures remain `NotApplicable`.
+
+| §6 item | Now |
+|---|---|
+| 1. Fix the episode mismatch on `definition` | **Applied — option (b), `episode` stays `ehag100`.** `definition="chk_024_01_5845df18 (ehag100 Sec 4.1.2 names SMART2-HF and states what it estimates: incident HF in people with established ASCVD)"`; `tbl_ehag098-T4` survives only inside `recommendation`, with its episode written out ("population, age criterion and the do-not-sum footnote are Table 4 of the 2026 ESC Guidelines for the management of cardiovascular disease and chronic kidney disease (2026 CKD/ESC-ERA Table 4)"). `tests/test_core_citations.py::test_a_cross_episode_citation_names_its_episode` is what forces the qualifier. Pinned by `TestCalculatorMetadata::test_guideline_records_the_esc_anchor_and_the_publication`. |
+| 2. No band or action changes | **Held.** `TestEnvelopeShape::test_no_measure_is_ever_banded` and `::test_one_standing_warning_names_both_hf_measures_only` keep the two null bands and name exactly those keys; `TestMeasureDeclarations::test_no_measure_declares_actions` keeps the ladders empty. |
+
+Both §7 re-verification findings are recorded: T4's "Scores not for use in patients with kidney failure" is quoted in the module docstring against the same node and stated in `description`, and `do_not_sum_with_smart2` remains a standing warning. §4.1.2's "may be considered" is labelled in `guideline.recommendation` as language with no class attached. `guideline.edition = "2026"` now travels on every payload.

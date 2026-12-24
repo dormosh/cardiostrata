@@ -183,3 +183,16 @@ Both `pesi` and `spesi` declare `bands="tbl_ehz405-T7"` and `recommendation="tbl
 
 ### Re-verification (2026-10-14)
 `tbl_ehz405-T7` and `tbl_ehz405-T18` re-read in full via `ecs-guidelines_get_node` during the 2026-10-14 verification pass. T7 confirmed to print both instruments: PESI strata Class I ≤65 / II 66–85 / III 86–105 / IV 106–125 / V >125 points, and sPESI 0 points = 1.0% vs ≥1 point = 10.9%. T18 confirmed: "preferably the PESI or sPESI, should be considered" — **Class IIa, Level B**. The code's PESI rungs (66/86/106/126) match T7 exactly. Earlier `..._structured.json` trail entries are superseded.
+
+## Status (2026-12-24)
+
+Items 1 and 2 held; item 3 not taken; item 4 is a corpus-side gap the closure did not touch. Ladder untouched: `very_low/None · low/66 · moderate/86 · high/106 · very_high/126`, `actions` null.
+
+| §6 item | Now |
+|---|---|
+| 1. No change to the declared nodes | **Held.** `definition`/`bands` remain `tbl_ehz405-T7`, now rendered as **Table 7 (Original and simplified Pulmonary Embolism Severity Index) of the 2019 ESC Guidelines for the diagnosis and management of acute pulmonary embolism**; `recommendation` remains `tbl_ehz405-T18`, printed as **Table 18 of the 2019 ESC Guidelines…** — a `T`-family table, not promoted to a Recommendation Table. `guideline.edition = "2019"` is new on every payload. |
+| 2. `actions = null` is correct | **Held, and now a checked claim.** The module states the reason where the declaration is ("actions\` stays null: the one action…"), and `tests/test_band_action_consistency.py::test_every_banded_measure_without_actions_states_why` fails if the sentence disappears. The ceiling rule itself is now in `description`: "carefully selected patients with low-risk PE should be considered for early discharge and treatment at home (Class IIa, Level A)". An `at_most` form remains ADR-0004 known gap 3, so this audit's own "attach it at ≤85" suggestion stays hypothetical. |
+| 3. Document the Table 8 / Figure 6 class III-V (≥86) boundary | **Not applied.** Neither `tbl_ehz405-T8` nor `fig_ehz405-f6` appears in the module: `moderate` at 86 is still presented only as Table 7's Class III floor, not as the management algorithm's low/intermediate cut. |
+| 4. Table 7's footnote 'a' | **Unchanged, and out of code reach.** The scraper still does not capture that footnote; the closure made no change to the corpus side, and no verdict here depended on it. |
+
+`description` also carries Table 18's second low-end rule — "right ventricular assessment should be considered even at a low PESI (Class IIa, Level B)" — and keeps the distinction §5 draws: "The five classes are severity classes; they are not classes of recommendation."
