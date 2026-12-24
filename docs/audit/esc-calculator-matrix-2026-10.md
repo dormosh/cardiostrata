@@ -70,6 +70,35 @@ Every declaration the first pass rewrote was then re-read against the corpus nod
 | 33 | minor | `pesi` §B, §D6 | strata rendered as "Class I ≤65 … V >125", with `published_class` read as the published wording and the score's own range unstated | Table 7 prints each stratum as numeral + point range + mortality phrase — "Class IV: 106–125 points high mortality risk (4.0–11.4%)". `PESI_PUBLISHED_CLASS`'s "Class IV (High Risk)" is a **normalisation** of that line; the severity words in parentheses are the score's class names, not ESC's. The accepted inputs produce **18 to 350** points | Report corrected; no node changed — §D6 now names which side of the pair is a quotation |
 | 34 | **material** | `pesi` §4 | the §4 row certifies `definition=tbl_ehz405-T7` as correct and never compares the module's item boundaries to the table's printed comparators | Table 7 prints "Respiratory rate **>30** breaths per min" — strict, unlike "Pulse rate ≥110 b.p.m." — and the module awarded the point at `>= 30`. Every other printed comparator is copied faithfully (`<100`, `<36 °C`, `<90%`, and altered mental status at +60, which is what makes the ceiling 350) | Code corrected to `> 30`, key `respiratory_rate_gt_30`. Swept at the affected corner: 7168 inputs with the rate exactly 30, **1470 band moves, all one rung down, none up** (very_high→high 662, high→moderate 450, moderate→low 252, low→very_low 106). Pinned by `test_the_respiratory_rate_boundary_is_strict_as_the_table_prints` |
 
+### 2026-12-24 — publication pass
+
+The repository was taken to publishable condition, which put the audit chain itself
+under a stranger's read: does the evidence resolve on a machine that is not the
+author's, and are the references to the instruments' own papers right? Four defects
+surfaced, one of them in the guard apparatus.
+
+| # | Severity | Where | As this report had it | What the source actually shows | Action taken |
+|---|---|---|---|---|---|
+| 35 | **material** | §G and every citation guard | the audit chain is committed and reproducible | `docs/audit/esc-index/nodes.jsonl` was **gitignored and untracked** the whole time: `tests/test_core_citations.py`, `scripts/gen_citation_index.py` and the matrix's own §G resolution could not run on a fresh clone. The chain existed only on the author's disk | Tracked `docs/audit/esc-index/cited_nodes.jsonl` — the 100 corpus rows for every node this repository cites; guards and generator rewired onto it; `scripts/fetch_esc_corpus.py` digests it (`--check`) and re-resolves it against a live corpus (`--verify-ids`); `PROVENANCE.md` records the source (42 EHJ articles with DOIs, retrieved 2026-10-14), the digests, and the quotation policy. Verified: the full 7087-test suite and all five `--check` guards pass in a tree holding only tracked files, and on CI |
+| 36 | **material** | `khorana` | `primary_publication` = "… J Clin Oncol 2008;26(16):2755-6" | The score's derivation is Khorana AA, Kuderer NM, Culakova E, Lyman GH, Francis CW. *Blood* 2008;111(10):4902-4907, doi:10.1182/blood-2007-10-116327, **PMID 18216292** — the paper whose Table 3 prints the five items and weights this module implements | Corrected. Attribution is the condition of every licence that permits reuse, so a wrong reference is a compliance defect as well as a citation defect |
+| 37 | **material** | `hcm_risk_scd` | docstring reference "Ojaha B, et al. … Circulation 2015;131:1232-1242", and no `primary_publication` at all | HCM Risk-SCD is the ESC working group's model: O'Mahony C, Jichi F, Pavlou M, et al. *Eur Heart J* 2014;35(30):2010-2020, doi:10.1093/eurheartj/eht439, **PMID 24126876**. `ehad194` names the tool without reprinting its seven coefficients, so the paper is the only source of the numbers | Docstring corrected and `primary_publication` declared |
+| 38 | **material** | repository contents | two publisher files sit in `docs/` as coefficient evidence | `docs/ejhf3028-sup-0001-supinfo1.docx` is the LIFE-HF supplement (Europe PMC: `isOpenAccess = N`) and `docs/SCORE2-HF_calculator.xlsm` is a published workbook of unestablished provenance; the ESC states its copyright materials may not be reproduced without written permission | Both untracked and gitignored; the claims they evidenced reworded as DOI + md5 (`2667a503e50ce8cea51a2cae8aa30866`) so they are checkable without redistribution; `TestNoRedistributedThirdPartyBinaries` fails the build if any publisher document is tracked |
+
+Also recorded here, because it is a finding about the instruments rather than about
+this report: a dated primary-source sweep of all 33 scores found that **10 rest on
+material whose holders publish terms forbidding reuse without a licence** (ESC
+guideline content for the SCORE2 family, CHA2DS2-VA, PAH strata and the table-defined
+scores; Royal Papworth for EuroSCORE II — "must not be used for any commercial use";
+the QRISK team, whose site terms forbid using it "for developing or testing software
+of any sort"; AHA for PREVENT™), **7 have no readable terms at all** (GRACE 2.0's terms
+PDF unreachable, LMNA-risk VTA with no terms page, PLN risk, REVEAL 2.0, REVEAL Lite 2's
+time-limited Elsevier grant, LIFE-HF's supplement, U-Prevent's SMART2 hosting), **2 are
+attribution-only** (FHS risk scores, "available for public use… no specific permission or
+licensing fees"; SCORE2-HF CC BY 4.0), and for **14** nothing published asserts rights
+over the score itself. Those findings are in `core/usage_terms.py`, returned by
+`list_calculators`/`get_calculator_schema` as `usage_terms`, and written up in
+`THIRD_PARTY_NOTICES.md`.
+
 ## §A Identity, outcome, population, endorsement
 
 | Calculator | Title | Outcome predicted | Intended population (as the calculator declares it) | ESC guideline | Class / Level for **using the score** | Endorsed or mentioned |
