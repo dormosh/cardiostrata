@@ -12,10 +12,13 @@ Source of the three inputs, the arithmetic and the categories:
     identify individuals at high risk of adverse events: … exercise ECG: Duke
     Treadmill Score < -10".
 
-Guideline standing (2024 CCS, Table ILT14 `tbl_ehae177-ILT14`, Class I,
-Level B). The 2019 ESC CCS guidelines (superseded) defined high event risk as
-"Cardiovascular mortality >3% per year according to Duke Treadmill Score",
-which is where the reported outcome comes from.
+Guideline standing (2024 CCS, Table ILT14 `tbl_ehae177-ILT14`, Class I, Level B).
+What the categories mean as an outcome comes from the superseded 2019 CCS edition,
+which is a loaded episode of its own (`ehz425`, Table 6 `tbl_ehz425-T6`, "Definitions
+of high event risk for different test modalities"): under Exercise ECG it prints
+"Cardiovascular mortality >3% per year according to Duke Treadmill Score". That is a
+2019 text, declared as such beside the 2024 band citation, because `ehae177` prints
+the -10 cut without defining the rate it stands for.
 
 One measure, `duke_treadmill_score`, on the published three-category ladder.
 This is the corpus's only banded calculator with `direction: higher_is_better`,
@@ -139,7 +142,11 @@ class DukeTreadmillCalculator(BaseCalculator[DukeTreadmillInput]):
         episode="ehae177",
         bands=(
             "tbl_ehae177-ILT14 (prints only the -10 high-risk floor; the +5 "
-            "moderate/low split is the Hayes convention, not ESC text)"
+            "moderate/low split is the Hayes convention, not ESC text). What that "
+            "floor means as an outcome is defined in tbl_ehz425-T6 (ehz425, 2019 "
+            "CCS, superseded): 'Cardiovascular mortality >3% per year according to "
+            "Duke Treadmill Score' - cited as 2019 text, since the declared 2024 "
+            "episode never states the rate"
         ),
         recommendation="tbl_ehae177-ILT14 (Class I, Level B)",
     )

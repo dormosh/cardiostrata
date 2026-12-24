@@ -474,9 +474,14 @@ class TestBandLadderGapDisclosure:
             "There are no established cut-offs for low predicted surgical mortality "
             "based on the EuroSCORE II or STS score" in message
         )
-        assert "printed for STS-PROM, not for this score" in message
+        assert (
+            "4-8% intermediate tier this ladder resembles is printed for STS-PROM "
+            "alone" in message
+        )
+        assert "'STS-PROM/EuroSCORE II' together in the 2021 editions" in message
         assert cites("chk_050_01_7bf4125b") in message
         assert cites("chk_103_02_92555a7c") in message
+        assert cites("fig_ehab395-f4") in message
         # The population where a >8% reading was ever used, and the caveat on it.
         assert "overestimate risk in patients considered for TAVI" in message
         assert cites("chk_023_01_1a65491a") in message
@@ -547,14 +552,22 @@ class TestEnvelopeShape:
         # not come from EuroSCORE II text at all.
         assert bands.startswith(cites("tbl_ehaf194-ILT4"))
         assert "prints one EuroSCORE II number, a ceiling" in bands
-        assert "The 8.01 floor is printed for EuroSCORE II nowhere in ehaf194" in bands
-        assert "the <4% / 4-8% / >8% triple is the STS-PROM" in bands
+        # Scope, not silence: the 2021 editions do print >8% and <4% for
+        # "STS-PROM/EuroSCORE II" jointly; what no node prints is this ladder's 8.01,
+        # and what the 2025 guideline prints is only the <4% ceiling.
+        assert "No 2025 text prints an 8% EuroSCORE II cut-off" in bands
+        assert "no node prints this ladder's 8.01" in bands
+        assert "The 2021 editions print the outer pair for both scores at once" in bands
+        # Only the intermediate tier is STS-PROM's alone.
+        assert "The intermediate 4-8% tier is printed for STS-PROM alone" in bands
         assert cites("chk_050_01_7bf4125b") in bands
         assert cites("chk_103_02_92555a7c") in bands
+        assert cites("fig_ehab395-f4") in bands
         assert cites("chk_030_02_01178252") in bands
         # Each cross-episode node is attributed to its own guideline section.
         assert "ehae177 Sec 4.4.4" in bands
         assert "ehab368 Sec 12.3.1" in bands
+        assert "ehab395" in bands
         assert "ehy394 Sec" in bands
         assert "2021" in guideline.recommendation
         assert "superseded" in guideline.recommendation

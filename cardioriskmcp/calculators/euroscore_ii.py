@@ -14,13 +14,15 @@ moves downward as a result.
 **Band provenance (plan Task 6).** One ESC node prints one EuroSCORE II number:
 `ehaf194` Recommendation Table 4 footnote ᴅ defines "low surgical risk" as
 "STS-PROM … and EuroSCORE II … <4%", so `moderate` starting at 4.0 is that ceiling
-seen from below. The 8.01 floor is printed for EuroSCORE II nowhere in `ehaf194`, and
-the `<4% / 4-8% / >8%` triple belongs to a **different score**: `ehae177` Sec 4.4.4
-(`chk_050_01_7bf4125b`) states it for STS-PROM, in a guideline that prefers STS-PROM
-over EuroSCORE II. The only `>8%` EuroSCORE II sentence in the corpus is the 2021
-heart failure guideline's TAVI threshold (`ehab368` Sec 12.3.1,
-`chk_103_02_92555a7c`), which the 2025 VHD guideline replaced with an age,
-morphology and anatomy rule. `ehy394` Sec 5.3.1 (`chk_030_02_01178252`) says outright
+seen from below. No **2025** text prints an 8% EuroSCORE II cut-off, and no node prints the 8.01 floor
+this ladder uses. The 2021 editions print the outer pair jointly: `ehaf194`
+Recommendation Table 4's 2021 column carries "STS-PROM/EuroSCORE II >8%" for TAVI and
+"<4%" for low surgical risk, as does `ehab395` Figure 4 (`fig_ehab395-f4`) and the
+2021 heart failure guideline's TAVI threshold (`ehab368` Sec 12.3.1,
+`chk_103_02_92555a7c`). All three are superseded by the 2025 age, morphology and
+anatomy rule. The **intermediate** `4-8%` tier belongs to a different score:
+`ehae177` Sec 4.4.4 (`chk_050_01_7bf4125b`) states it for STS-PROM alone, in a
+guideline that prefers STS-PROM over EuroSCORE II. `ehy394` Sec 5.3.1 (`chk_030_02_01178252`) says outright
 that "there are no established cut-offs for low predicted surgical mortality based on
 the EuroSCORE II or STS score", and `ehaf194` Sec 5.2 (`chk_023_01_1a65491a`) that in
 patients considered for TAVI these scores "tend to overestimate the risk of events" —
@@ -352,14 +354,17 @@ def _band_ladder_gap_warning() -> Warning:
     return Warning(
         code="guideline_gap",
         message=(
-            "Only one EuroSCORE II cut-off is ESC-printed, and it is a ceiling: "
-            "tbl_ehaf194-ILT4 footnote \u1d05 defines low surgical risk as "
-            "STS-PROM and EuroSCORE II <4%. chk_030_02_01178252 states that 'There "
-            "are no established cut-offs for low predicted surgical mortality based "
-            "on the EuroSCORE II or STS score', and the <4% / 4-8% / >8% tiers this "
-            "ladder resembles are printed for STS-PROM, not for this score "
-            "(chk_050_01_7bf4125b). The >8% EuroSCORE II threshold that ever "
-            "conditioned a recommendation is 2021 text (chk_103_02_92555a7c), and "
+            "Only one EuroSCORE II cut-off is printed by the live guideline, and it "
+            "is a ceiling: tbl_ehaf194-ILT4 footnote \u1d05 defines low surgical "
+            "risk as STS-PROM and EuroSCORE II <4%. chk_030_02_01178252 states that "
+            "'There are no established cut-offs for low predicted surgical mortality "
+            "based on the EuroSCORE II or STS score'. The 4-8% intermediate tier "
+            "this ladder resembles is printed for STS-PROM alone "
+            "(chk_050_01_7bf4125b); the <4% and >8% pair was printed for "
+            "'STS-PROM/EuroSCORE II' together in the 2021 editions "
+            "(tbl_ehaf194-T4's 2021 column, fig_ehab395-f4, chk_103_02_92555a7c), "
+            "which the 2025 guideline superseded with an age/morphology/anatomy "
+            "rule, and "
             "chk_023_01_1a65491a warns that surgical risk scores tend to "
             "overestimate risk in patients considered for TAVI - the population that "
             "reading was aimed at. Read `moderate` and `high` as this calculator's "
@@ -445,17 +450,20 @@ class EuroscoreIICalculator(BaseCalculator[EuroscoreIIInput]):
         definition="chk_023_01_1a65491a",
         bands=(
             "tbl_ehaf194-ILT4 footnote \u1d05 prints one EuroSCORE II number, a "
-            "ceiling: 'Surgical risk based on STS-PROM and EuroSCORE II <4% and "
-            "Heart Team assessment'; this ladder's `moderate` floor at 4.0 is that "
-            "ceiling read from below. The 8.01 floor is printed for EuroSCORE II "
-            "nowhere in ehaf194, and the <4% / 4-8% / >8% triple is the STS-PROM "
-            "tiering - chk_050_01_7bf4125b (ehae177 Sec 4.4.4) states it for "
-            "STS-PROM, not for this score. The only >8% EuroSCORE II threshold in "
-            "the corpus is chk_103_02_92555a7c (ehab368 Sec 12.3.1, 2021 heart "
-            "failure), where it conditioned TAVI; chk_030_02_01178252 (ehy394 Sec "
-            "5.3.1) states there are no established EuroSCORE II cut-offs at all, "
-            "so the middle and high rungs are this module's triage, disclosed by a "
-            "standing guideline_gap warning"
+            "ceiling: 'Surgical risk based on STS-PROM … and EuroSCORE II … <4% and "
+            "Heart Team assessment' (the elisions are the two calculator URLs the "
+            "footnote links); this ladder's `moderate` floor at 4.0 is that ceiling "
+            "read from below. No 2025 text prints an 8% EuroSCORE II cut-off and no "
+            "node prints this ladder's 8.01. The 2021 editions print the outer pair "
+            "for both scores at once: tbl_ehaf194-T4's 2021 column 'STS-PROM/"
+            "EuroSCORE II >8%' (TAVI) and '<4%' (low surgical risk), fig_ehab395-f4 "
+            "(ehab395, 2021 ESC/EACTS VHD) and chk_103_02_92555a7c (ehab368 Sec "
+            "12.3.1, 2021 heart failure) - all superseded by the 2025 "
+            "age/morphology/anatomy rule. The intermediate 4-8% tier is printed for "
+            "STS-PROM alone (chk_050_01_7bf4125b, ehae177 Sec 4.4.4), and "
+            "chk_030_02_01178252 (ehy394 Sec 5.3.1) states there are no established "
+            "EuroSCORE II cut-offs at all, so the middle and high rungs are this "
+            "module's triage, disclosed by a standing guideline_gap warning"
         ),
         recommendation=(
             "tbl_ehaf194-ILT4 (Class I, Level B — the grade attaches to 'SAVR is "

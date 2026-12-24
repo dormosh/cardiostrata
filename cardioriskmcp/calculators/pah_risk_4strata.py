@@ -392,6 +392,7 @@ MEAN_STRATUM_GRADE = MeasureSpec(
     ),
     # Task 29 action pass. Two nodes attach actions to these rungs.
     # `fig_ehac237-f9` at follow-up: "Risk (4 strata) (Table 18) — Low -> Continue
+    # (the scraped markdown prints "(Table I8)"; the guideline's table is Table 18)
     # initial therapy (Class I); Intermediate-low -> Add PRA (Class IIa) OR Switch
     # from PDE5i to sGCs (Class IIb); Intermediate-high or high -> Add i.v. or s.c.
     # PCA and/or evaluate for lung transplantation (Class IIa)". The

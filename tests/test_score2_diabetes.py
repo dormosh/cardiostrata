@@ -462,6 +462,43 @@ class TestSaturationDisclosure:
         assert KEY in warnings[0].message
 
 
+class TestGuidelineAgeScope:
+    """The module accepts ages the recommending guideline does not endorse.
+
+    `ehad192` states the eligible population as "individuals with T2DM aged 40-69
+    years without ASCVD or severe TOD"; the input model runs 18-69. Refusing a
+    30-year-old would hide a number the caller can compute, and returning it
+    silently would present an extrapolation as a guideline-endorsed estimate, so
+    the difference travels on the result.
+    """
+
+    def test_a_patient_below_the_endorsed_age_is_flagged(self, calculator):
+        warnings = assert_warning(calculator.calculate(patient(age=30)), "extrapolated_predictor")
+        assert len(warnings) == 1
+        message = warnings[0].message
+        assert "age 30" in message
+        assert "40–69" in message  # the corpus's own en dash, not a paraphrase
+        # The citation renders: a caller reads the guideline's name, not a node id.
+        assert "chk_" not in message
+        assert "2023 ESC Guidelines" in message
+
+    def test_the_estimate_is_still_returned_for_that_patient(self, calculator):
+        """Disclosure, not refusal: the value beside the warning is the model's."""
+        result = calculator.calculate(patient(age=30))
+        measure = get_measure(result, KEY)
+        assert measure.value is not None
+        assert measure.band in {"low", "moderate", "high", "very_high"}
+
+    @pytest.mark.parametrize("age", [40, 45, 69])
+    def test_no_scope_warning_inside_the_endorsed_range(self, calculator, age):
+        codes = [w.code for w in calculator.calculate(patient(age=age)).warnings]
+        assert "extrapolated_predictor" not in codes
+
+    def test_the_endorsed_range_is_cited_where_a_reader_checks_it(self, calculator):
+        """The scope sentence is a declared citation, not a comment."""
+        assert "chk_028_02_703db497" in calculator.guideline.recommendation
+
+
 class TestPreExistingDomainError:
     """An input the model cannot evaluate, pinned so a future change is visible.
 

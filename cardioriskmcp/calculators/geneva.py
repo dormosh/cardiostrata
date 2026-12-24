@@ -407,7 +407,7 @@ class GenevaInput(CalculatorInput):
             "unilateral_lower_limb_pain":
                 BOOLEAN_ITEM_POINTS["unilateral_lower_limb_pain"][idx]
                 if self.unilateral_lower_limb_pain else 0,
-            # Table 5: "Pain on lower-limb deep venous palpation AND unilateral
+            # Table 5: "Pain on lower-limb deep venous palpation and unilateral
             # oedema" - both findings, one item.
             "deep_venous_signs": BOOLEAN_ITEM_POINTS["deep_venous_signs"][idx]
             if (self.pain_on_deep_venous_palpation and self.unilateral_lower_limb_oedema) else 0,
@@ -575,7 +575,12 @@ class GenevaCalculator(BaseCalculator[GenevaInput]):
     # 0-5 / PE-likely >=6 and 0-2 / >=3 - so it is the definition node and the
     # bands node. `tbl_ehz405-T17` is the diagnosis recommendations table.
     #
-    # `actions` stays null although `tbl_ehz405-T17` attaches an action to
+    # The action ladder is declared per version bucket (`_ladders_by_bucket`),
+    # because `tbl_ehz405-T17` attaches an action to clinical probability and the
+    # probability bands differ between the original and the simplified scale.
+    # A flat `MeasureSpec.actions` alongside a `ByInput` ladder is refused at
+    # declaration (ADR-0004 known gap 2, closed 2026-12-24). The legacy comment
+    # below is kept only to explain why the class is carried per rung:
     # clinical probability - "Initiation of anticoagulation is recommended
     # without delay in patients with high or intermediate clinical probability of
     # PE while diagnostic workup is in progress" (Class I, Level C). The point

@@ -323,16 +323,22 @@ class TestBandLadderProvenance:
     def calculator(self):
         return HasBledCalculator()
 
-    def test_bands_names_the_only_numeric_statement_and_denies_the_rungs(
+    def test_bands_names_the_numeric_statements_and_denies_the_category_ladder(
         self, calculator
     ):
         bands = calculator.guideline.bands
-        assert "no ESC node prints this ladder's 2 / 3 / 5 floors" in bands
+        assert "no ESC text gives a 2-point or 5-point band floor" in bands
         # The corpus statement that does exist, cited with the episode it lives in
         # so the cross-episode check can attribute it.
         assert "chk_052_03_c45101e7" in bands
         assert "ehaa612" in bands
         assert "chk_045_02_22634bdf" in bands
+        # The `high` rung's 3 is ESC-printed - as a cut carrying no class, not as a
+        # category ladder. An earlier reading of this citation ("the corpus's only
+        # numeric HAS-BLED statement") denied that and was false.
+        assert "chk_032_03_c9a81162" in bands and "ehx419" in bands
+        assert "chk_125_03_c866eb74" in bands and "ehy339" in bands
+        assert "'HAS-BLED 0 - 2' low risk of bleeding" in bands
 
     @pytest.mark.parametrize("score", [0, 1, 2, 3, 5, 9])
     def test_the_disagreement_is_standing_not_value_dependent(self, calculator, score):
@@ -347,14 +353,19 @@ class TestBandLadderProvenance:
         message = assert_warning(
             calculator.calculate(_input(**_items(2))), "scales_disagree"
         )[0].message
-        # This ladder.
-        assert "0-1 low, 2-3 moderate, 3-4 high and >=5 very high" in message
+        # This ladder, stated as its floors actually resolve: 3 is `high`, not
+        # `moderate`, so no rung may claim the score twice.
+        assert "0-1 low, 2 moderate, 3-4 high and >=5 very high" in message
+        assert "2-3 moderate" not in message
         # The corpus's ladder, quoted and attributed by rendered name, not by id.
         assert cites("chk_052_03_c45101e7") in message
         assert "'HAS-BLED 0 - 2' low" in message
         # The boundary that differs, and which side of it disagrees.
         assert "the boundary that differs is 2" in message
         assert "'moderate' here and 'low risk' there" in message
+        # The >=3 the corpus does print, marked as an ungraded cut.
+        assert cites("chk_032_03_c9a81162") in message
+        assert cites("chk_125_03_c866eb74") in message
         # The 2024 AF text that says the corpus has no ladder to substitute.
         assert cites("chk_045_02_22634bdf") in message
         assert "recommends no specific bleeding" in message

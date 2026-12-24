@@ -293,16 +293,17 @@ class Score2Calculator(BaseCalculator[Score2Input]):
     # (<50 years: <2.5 / 2.5 to <7.5 / >=7.5; 50-69 years: <5 / 5 to <10 / >=10),
     # and `tbl_ehab484-T23` carries the Class I, Level B estimation recommendation.
     #
-    # `actions` stays null although `tbl_ehab484-T23` attaches treatment to these
-    # exact thresholds — "Treatment of ASCVD risk factors is recommended ... very
-    # high CVD risk (SCORE2 >=7.5% for age under 50; SCORE2 >=10% for age 50-69 ...)"
-    # (Class I, Level C) and "... should be considered ... high CVD risk (SCORE2 2.5
-    # to <7.5% for age under 50; SCORE2 5 to <10% for age 50-69 ...)" (Class IIa,
-    # Level C). The floors differ by age band, and `MeasureSpec.actions` is one flat
-    # ladder while only `bands` is `ByInput` (`core/declaration.py`), so a single
-    # action list would attach one age band's threshold to the other band's
-    # patients. `score2_op` has one ladder and declares its actions. Recorded in
-    # docs/calculators.md as a declaration-surface gap with a follow-up task.
+    # The treatment actions `tbl_ehab484-T23` attaches to these exact thresholds are
+    # declared per age bucket, not as one flat ladder: "Treatment of ASCVD risk
+    # factors is recommended ... very high CVD risk (SCORE2 >=7.5% for age under 50;
+    # SCORE2 >=10% for age 50-69 ...)" (Class I, Level C) and "... should be
+    # considered ... high CVD risk (SCORE2 2.5 to <7.5% for age under 50; SCORE2 5
+    # to <10% for age 50-69 ...)" (Class IIa, Level C). Each `ByInput` bucket carries
+    # its own `BucketLadder(band=..., actions=...)` (`core/declaration.py`), so a
+    # 45-year-old is asked to cross 2.5 and 7.5 and a 55-year-old 5 and 10; a flat
+    # list would attach one band's threshold to the other band's patients, which is
+    # why declaring both views of a bucketed measure is refused at declaration
+    # (ADR-0004 known gap 2, closed 2026-12-24).
     guideline = Guideline(
         episode="ehab484",
         definition="chk_019_05_4691d189",

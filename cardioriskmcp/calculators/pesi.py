@@ -24,10 +24,12 @@ not `not_time_indexed`: PESI is a 30-day mortality score and design §5.3 names
 `30d` as the guideline's own phrase for `rcri`, `pesi` and `spesi`, refusing to
 coerce it into `1m` because one month is not 30 days.
 
-The classes carry two names in the literature: the Roman numerals the guideline
-prints ("Class IV (High Risk)") and the severity words the score is sorted by
+The classes carry two names. Table 7 prints a Roman numeral beside a point range
+and a mortality phrase — `Class IV: 106–125 points high mortality risk
+(4.0–11.4%)` — while the score's own publications name the same rung by its
+severity words ("high risk"), which is also what the band slugs follow
 (`very_low` … `very_high`). The envelope's band slug is the severity word, and
-the published class string is not thrown away — audit defect 9 was that
+the class string is not thrown away — audit defect 9 was that
 `_get_risk_class` computed "Class IV (High Risk)" and `_PESI_RISK_LEVEL_MAP`
 reduced it to `high`, so the label the guideline prints never reached the
 caller. It now travels in `PesiAudit.published_class`, keyed off the band slug
@@ -154,10 +156,13 @@ PESI_POINTS = MeasureSpec(
     bands=PESI_LADDER,
 )
 
-# The class label Table 7 prints for each rung, keyed by the band slug the
-# ladder resolves so the published name cannot be re-derived wrongly. This
-# replaces `_PESI_RISK_LEVEL_MAP`, which mapped the class string *down* to a
-# slug and then discarded the string (audit defect 9).
+# The class name carried for each rung, keyed by the band slug the ladder
+# resolves so the published name cannot be re-derived wrongly. This is a
+# normalisation, not a quotation: Table 7 prints `Class IV: 106–125 points high
+# mortality risk (4.0–11.4%)`, so the numeral is the guideline's and the
+# parenthesised severity words are the score's own class name joined to it. It
+# replaces `_PESI_RISK_LEVEL_MAP`, which mapped the class string *down* to a slug
+# and then discarded the string (audit defect 9).
 PESI_PUBLISHED_CLASS: dict[str, str] = {
     "very_low": "Class I (Very Low Risk)",
     "low": "Class II (Low Risk)",
@@ -172,8 +177,8 @@ class PesiAudit(BaseModel):
 
     `published_class` is not a second band: the envelope carries one band per
     measure, and `band` already holds the severity word. What the audit carries
-    is the guideline's own wording for that rung, which no measure field can
-    express and which the pre-migration module computed and threw away.
+    is the published class name for that rung, which no measure field can express
+    and which the pre-migration module computed and threw away.
     """
 
     published_class: str
@@ -208,7 +213,9 @@ class PesiCalculator(BaseCalculator[PesiInput]):
         return (
             "Pulmonary Embolism Severity Index (PESI) risk-stratifies patients with "
             "acute pulmonary embolism into five classes. Higher scores indicate greater "
-            "30-day mortality risk. Score ranges from 0 to 220. Two rules hang off "
+            "30-day mortality risk. The accepted inputs produce 18 to 350 points "
+            "(age 18-120 plus at most 230 points of sex, comorbidity and "
+            "vital-sign criteria). Two rules hang off "
             "the low end and so cannot be declared as actions: carefully selected "
             "patients with low-risk PE should be considered for early discharge and "
             "treatment at home (Class IIa, Level A), and right ventricular "

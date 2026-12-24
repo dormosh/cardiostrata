@@ -1071,6 +1071,8 @@ MEAN_STRATUM_GRADE = MeasureSpec(
     # Task 29 action pass. `fig_ehac237-f9`, the evidence-based PAH treatment
     # algorithm, keys initial therapy to the three strata of Table 16: "Risk (3
     # strata) (Table 16) — Low or intermediate -> Initial ERA + PDE5i therapy
+    # (the scraped figure markdown prints this as "(Table I6)", a glyph artefact of
+    # the Roman numeral; the guideline's own table is Table 16)
     # (Class I); High -> Initial ERA + PDE5i and i.v./s.c. PCA (Class IIa)". Only
     # the high rung is expressible as an `at_least` floor; the "low or
     # intermediate" row is a range, and the escalation-only ladder (design §7) has

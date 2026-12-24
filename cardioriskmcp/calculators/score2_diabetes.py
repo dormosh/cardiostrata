@@ -1,7 +1,8 @@
 """SCORE2-Diabetes risk calculator implementation.
 
-ESC 2021 guidelines extension for cardiovascular risk assessment in European
-patients under 70 years of age with diabetes.
+The 2023 ESC Guidelines for the management of cardiovascular disease in patients
+with diabetes (`ehad192`) recommend this model for adults with type 2 diabetes
+aged 40-69 without ASCVD or severe target-organ damage.
 
 Formula:
     10-year risk = 1 - (baseline_survival) ^ exp(x)
@@ -10,12 +11,16 @@ Formula:
 
 where x = Σ[β * (transformed variables)] including interaction terms.
 
-Reference: SCORE2-Diabetes (ESC 2021)
+Reference: SCORE2-Diabetes (ESC 2023, `ehad192`)
 
 One measure is returned: `cvd_risk_10y`, the 10-year risk of fatal and non-fatal
 CVD in percent at 2 dp, banded `low` / `moderate` / `high` / `very_high` against the
 5 / 10 / 20 cut-offs this calculator has always used. The ladder is not age-
-stratified, unlike `score2`: one ladder covers the whole 18-69 range.
+stratified, unlike `score2`: one ladder covers the whole accepted 18-69 range.
+That range is wider than the guideline's: `ehad192` recommends the model for ages
+40-69, so a call for someone under 40 is answered with the estimate plus an
+`extrapolated_predictor` warning naming the guideline's range rather than a quiet
+number.
 
 The module keeps its `max(0.0, min(100.0, risk))` guard untouched, but the guard is
 inert for every input the model accepts that completes at all: `1 - exp(-exp(a))` is
@@ -189,7 +194,9 @@ def _normalize_region(value: str | RegionRisk) -> RegionRisk:
 class Score2DiabetesInput(CalculatorInput):
     """Input model for SCORE2-Diabetes risk calculator.
 
-    Valid for ages 18-69 years. All clinical risk factors are required
+    Accepts ages 18-69; the guideline that recommends this model (`ehad192`)
+    states the endorsed range as 40-69, and a caller below 40 gets an
+    `extrapolated_predictor` warning. All clinical risk factors are required
     per the SCORE2-Diabetes reference formula. Cholesterol values must
     be in mmol/L and HbA1c in mmol/mol.
     """
@@ -356,6 +363,32 @@ CVD_10Y = MeasureSpec(
 _SATURATION_WARNING_PCT = 95.0
 
 
+# The age range the recommending guideline states for this model. The input model
+# is wider (18-69), because the calculator's own domain is not the guideline's
+# endorsement, so the difference is disclosed on the call rather than hidden by
+# refusing the input or by reporting the number silently.
+_GUIDELINE_AGE_RANGE = (40, 69)
+
+
+def _age_scope_warning(age: float) -> list[Warning]:
+    """`extrapolated_predictor` below the age the guideline recommends the model for."""
+    if age >= _GUIDELINE_AGE_RANGE[0]:
+        return []
+    return [
+        Warning(
+            code="extrapolated_predictor",
+            message=(
+                f"age {age:g} is below the range the recommending guideline states "
+                f"for this model: chk_028_02_703db497 recommends SCORE2-Diabetes "
+                f"'in individuals with T2DM aged 40–69 years without ASCVD or "
+                f"severe TOD'. The estimate is returned unchanged; no ESC node "
+                f"endorses the model below 40, so the number is an extrapolation "
+                f"of a model fitted in middle age."
+            ),
+        )
+    ]
+
+
 def _saturation_disclosures(reported_value: float, clamp_bit: bool) -> list[Warning]:
     """The §9.4 disclosure for a saturated value, or none below the threshold.
 
@@ -408,9 +441,10 @@ class Score2DiabetesCalculator(BaseCalculator[Score2DiabetesInput]):
     """SCORE2-Diabetes cardiovascular risk calculator for patients with diabetes.
 
     Estimates 10-year risk of fatal and non-fatal cardiovascular events for
-    European patients aged 18-69 years with diabetes based on sex, age, smoking,
-    blood pressure, cholesterol, HbA1c, eGFR, and age at diabetes diagnosis,
-    with region-specific recalibration.
+    patients with diabetes based on sex, age, smoking, blood pressure,
+    cholesterol, HbA1c, eGFR, and age at diabetes diagnosis, with
+    region-specific recalibration. The inputs accept ages 18-69; the guideline
+    recommends the model for 40-69 (`chk_028_02_703db497`).
 
     The result is one measure, `cvd_risk_10y`, in percent.
     """
@@ -449,7 +483,10 @@ class Score2DiabetesCalculator(BaseCalculator[Score2DiabetesInput]):
             "tbl_ehad192-T12 (Class I, Level B: estimate 10-year CVD risk via "
             "SCORE2-Diabetes in T2DM without symptomatic ASCVD or severe TOD; "
             "the row is absent from tbl_ehad192-ILT2); tbl_ehag098-ILT7 "
-            "(Class I, Level B in CKD without symptomatic ASCVD)"
+            "(Class I, Level B in CKD without symptomatic ASCVD); "
+            "chk_028_02_703db497 (the guideline's own scope sentence: use of the "
+            "model 'in individuals with T2DM aged 40–69 years without ASCVD or "
+            "severe TOD')"
         ),
     )
     measures = (CVD_10Y,)
@@ -462,8 +499,12 @@ class Score2DiabetesCalculator(BaseCalculator[Score2DiabetesInput]):
     @property
     def description(self) -> str:
         return (
-            "SCORE2-Diabetes estimates 10-year cardiovascular risk per ESC 2021 "
-            "guidelines for European patients aged 18-69 with diabetes."
+            "SCORE2-Diabetes estimates 10-year cardiovascular risk in people with "
+            "type 2 diabetes, as recommended by the 2023 ESC diabetes guideline, "
+            "which states the eligible population as adults aged 40-69 without "
+            "ASCVD or severe target-organ damage. This calculator also accepts "
+            "ages 18-39, where no ESC guideline recommends the model: the estimate "
+            "is still returned and carries an `extrapolated_predictor` warning."
         )
 
     def get_input_model(self) -> type[Score2DiabetesInput]:
@@ -553,9 +594,12 @@ class Score2DiabetesCalculator(BaseCalculator[Score2DiabetesInput]):
 
         return Computation(
             values={"cvd_risk_10y": calibrated_risk_percent},
-            warnings=_saturation_disclosures(
-                round(calibrated_risk_percent, CVD_10Y.precision), clamp_bit
-            ),
+            warnings=[
+                *_age_scope_warning(validated_input.age),
+                *_saturation_disclosures(
+                    round(calibrated_risk_percent, CVD_10Y.precision), clamp_bit
+                ),
+            ],
             ignored_fields=(
                 []
                 if validated_input.diabetes

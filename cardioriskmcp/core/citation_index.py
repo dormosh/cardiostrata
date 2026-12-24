@@ -71,11 +71,13 @@ NODE_LABELS: dict[str, str] = {
     'chk_023_01_1a65491a': 'Section 5.2. Assessment of comorbidities and risk stratification',
     'chk_023_01_af86d4a3': 'Section 3.3.2. Ethnicity',
     'chk_024_01_5845df18': 'Section 4.1.2. Risk scores for individuals without heart failure',
+    'chk_028_02_703db497': 'Section 4.1.2. SCORE2-Diabetes: estimating 10-year cardiovascular disease risk',
     'chk_028_02_d096a019': 'Section 4.1.1. General risk calculators',
     'chk_028_03_7883376e': 'Section 4.1.2. SCORE2-Diabetes: estimating 10-year cardiovascular disease risk',
     'chk_029_06_0962e8f0': 'Section 3.3.5. Adverse-event risk assessment',
     'chk_030_01_7dc0a3e4': 'Section 4.3. Risk prediction in patients with established heart failure',
     'chk_030_02_01178252': 'Section 5.3.1 Criteria for decision-making',
+    'chk_032_03_c9a81162': 'Section 7.1 Risk stratification and strategies to improve outcome after percutaneous coronary intervention',
     'chk_045_02_22634bdf': 'Section 6.7.1. Assessment of bleeding risk',
     'chk_049_06_73aaf57c': 'Section 7.1.3. Cardiomyopathies',
     'chk_050_01_7bf4125b': 'Section 4.4.4. Assessment of clinical risk and anatomical complexity',
@@ -94,6 +96,8 @@ NODE_LABELS: dict[str, str] = {
     'chk_084_02_d7a06f8e': 'Section 6.3.1. Risk factors for recurrent coronary artery disease events',
     'chk_084_05_fe0d0e8f': 'Section 8.2.2. Risk assessment',
     'chk_103_02_92555a7c': 'Section 12.3.1 Aortic stenosis',
+    'chk_125_03_c866eb74': 'Section 9.2 Antiplatelet therapy and anticoagulant therapy',
+    'fig_ehab395-f4': 'Figure 4',
     'fig_ehac237-f9': 'Figure 9',
     'fig_ehad191-f12': 'Figure 12',
     'fig_ehad191-f8': 'Figure 8',
@@ -140,6 +144,7 @@ NODE_LABELS: dict[str, str] = {
     'tbl_ehz405-T23': 'Table 23',
     'tbl_ehz405-T5': 'Table 5',
     'tbl_ehz405-T7': 'Table 7',
+    'tbl_ehz425-T6': 'Table 6',
 }
 
 # Node id -> the episode that contains it.
@@ -153,11 +158,13 @@ NODE_EPISODES: dict[str, str] = {
     'chk_023_01_1a65491a': 'ehaf194',
     'chk_023_01_af86d4a3': 'ehab484',
     'chk_024_01_5845df18': 'ehag100',
+    'chk_028_02_703db497': 'ehad192',
     'chk_028_02_d096a019': 'ehac270',
     'chk_028_03_7883376e': 'ehad192',
     'chk_029_06_0962e8f0': 'ehae177',
     'chk_030_01_7dc0a3e4': 'ehag100',
     'chk_030_02_01178252': 'ehy394',
+    'chk_032_03_c9a81162': 'ehx419',
     'chk_045_02_22634bdf': 'ehae176',
     'chk_049_06_73aaf57c': 'ehac262',
     'chk_050_01_7bf4125b': 'ehae177',
@@ -176,6 +183,8 @@ NODE_EPISODES: dict[str, str] = {
     'chk_084_02_d7a06f8e': 'ehae177',
     'chk_084_05_fe0d0e8f': 'ehad191',
     'chk_103_02_92555a7c': 'ehab368',
+    'chk_125_03_c866eb74': 'ehy339',
+    'fig_ehab395-f4': 'ehab395',
     'fig_ehac237-f9': 'ehac237',
     'fig_ehad191-f12': 'ehad191',
     'fig_ehad191-f8': 'ehad191',
@@ -222,11 +231,13 @@ NODE_EPISODES: dict[str, str] = {
     'tbl_ehz405-T23': 'ehz405',
     'tbl_ehz405-T5': 'ehz405',
     'tbl_ehz405-T7': 'ehz405',
+    'tbl_ehz425-T6': 'ehz425',
 }
 
 # Node id -> the table's or figure's own printed title, when it has one
 # worth showing (a chunk's 'title' is prose, so chunks are absent).
 NODE_TITLES: dict[str, str] = {
+    'fig_ehab395-f4': 'Management of patients with severe aortic stenosis',
     'tbl_ehaa612-T10': 'Clinical risk factors in the HAS-BLED score',
     'tbl_ehaa612-T29': 'Recommendations for the prevention of thrombo-embolic events in AF',
     'tbl_ehaa612-T8': 'CHA2DS2-VASc score',
