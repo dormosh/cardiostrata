@@ -358,9 +358,15 @@ class KhoranaCalculator(BaseCalculator[KhoranaInput]):
             "ESC's usage of ≥ 2 as high risk, which is what makes the band and "
             "the apixaban action agree at 2 points."
         ),
+        # Corrected on the 2026-12-24 publication-rights pass: the score's own
+        # derivation paper is Blood 2008, not the JCO article previously cited
+        # there. Attribution has to name the right paper, because every permission
+        # below that allows reuse is conditioned on citing the source.
         primary_publication=(
-            "Khorana AA, et al. Development of a predictive model for "
-            "thrombosis in cancer patients. J Clin Oncol 2008;26(16):2755-6."
+            "Khorana AA, Kuderer NM, Culakova E, Lyman GH, Francis CW. Development "
+            "and validation of a predictive model for chemotherapy-associated "
+            "thrombosis. Blood 2008;111(10):4902-4907. "
+            "doi:10.1182/blood-2007-10-116327. PMID 18216292."
         ),
     )
     measures = (VTE_RISK_POINTS, ESTIMATED_VTE_RISK_2_5M)

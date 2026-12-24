@@ -24,8 +24,15 @@ null` (no ladder published at all). "ICD generally not indicated" stays in the
 calculator description, where static guidance belongs.
 
 Reference:
-    Ojaha B, et al. A new algorithm for the prediction of sudden cardiac
-    death in hypertrophic cardiomyopathy. Circulation. 2015;131:1232-1242.
+    O'Mahony C, Jichi F, Pavlou M, Monserrat L, Anastasakis A, Rapezzi C,
+    Biagini E, Gimeno JR, Limongelli G, McKenna WJ, Omar RZ, Elliott PM, on
+    behalf of the ESC Working Group on Myocardial and Pericardial Diseases.
+    A novel clinical risk prediction model for sudden cardiac death in
+    hypertrophic cardiomyopathy (HCM Risk-SCD). Eur Heart J
+    2014;35(30):2010-2020. doi:10.1093/eurheartj/eht439. PMID 24126876.
+    (Corrected 2026-12-24: the model is the ESC working group's, published in
+    the European Heart Journal; an earlier draft of this docstring named a
+    different author and journal, which is not what the coefficients come from.)
 """
 
 import math
@@ -204,6 +211,17 @@ class HcmRiskScdCalculator(BaseCalculator[HcmRiskScdInput]):
             "recommendation to first estimate SCD risk using the HCM Risk-SCD "
             "tool as the first step in sudden death prevention in patients aged "
             "16 years or more."
+        ),
+        # The coefficients are the ESC working group's own model, printed in the
+        # article below and then reproduced in `ehad194`; the guideline names the
+        # tool without re-printing its seven coefficients, so the paper is declared
+        # as the source of the numbers this module implements.
+        primary_publication=(
+            "O'Mahony C, Jichi F, Pavlou M, et al, on behalf of the ESC Working "
+            "Group on Myocardial and Pericardial Diseases. A novel clinical risk "
+            "prediction model for sudden cardiac death in hypertrophic "
+            "cardiomyopathy (HCM Risk-SCD). Eur Heart J 2014;35(30):2010-2020. "
+            "doi:10.1093/eurheartj/eht439. PMID 24126876."
         ),
     )
     measures = (SCD_RISK_5Y,)
