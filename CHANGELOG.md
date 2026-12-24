@@ -4,6 +4,56 @@ Notable changes to CardioRiskMCP, following [Keep a Changelog](https://keepachan
 and semantic versioning for the package plus an explicit envelope `contract_version`
 (`core/envelope.py`) that moves when a payload's meaning moves.
 
+## [0.3.1] — 2026-12-24
+
+Repository layout. **No calculation, band, grade, payload field or contract version
+changed**, and the installed wheel is byte-for-byte the same set of modules as 0.3.0.
+What changed is what a clone contains.
+
+### Removed
+- **`docs/` entirely** (68 files, 1.16 MB): `docs/plans/` and `docs/superpowers/` (the
+  implementation plans and design specs behind individual calculators), `docs/agents/`
+  (issue-tracker and triage notes for agent tooling), `docs/adr/` (the seven design
+  records), `docs/calculators.md` (the per-module reference and node-id ledger),
+  `docs/audit/` (the 2026-10 and 2026-12 grounding audits, the 33 per-calculator audit
+  reports, `METHOD.md`, the calculator matrix and its HTML, the result-contract report,
+  and the ESC node-graph evidence snapshot plus `PROVENANCE.md`), and `missing.md`.
+  Logos moved to `.github/assets/`.
+- **`scripts/` and `tools/`**: `gen_citation_index.py`, `fetch_esc_corpus.py`,
+  `gen_readme_examples.py`, `gen_third_party_notices.py`, `parse_life_hf_supplement.py`,
+  `smoke_installed_package.py`, `build_matrix_html.py`.
+- **The guards that read those files**: `test_matrix_agrees_with_code.py`,
+  `test_calculators_doc_agrees_with_code.py`, `test_build_matrix_html.py`, and the
+  corpus-snapshot and provenance-file tests inside `test_publishable_repo.py` and
+  `test_core_errors.py`.
+
+### Kept, and how the guarantees survived
+- **Citation integrity.** `cardioriskmcp/core/citation_index.py` is now the shipped
+  artifact rather than a regenerated one. `tests/test_core_citations.py` (241 tests)
+  still proves that every declared citation names a node present in that index, that a
+  change table is never cited as a live recommendation, that a cross-episode citation
+  names its episode, and that no raw node id reaches a caller.
+- **Provenance.** The payload's `corpus_stamp` is `esc-index/ed4c6b298d`, derived from
+  `citation_index.SNAPSHOT`; `tests/test_core_errors.py` pins the two together and
+  records the value here, which is where it can now be read. The digest's derivation,
+  the 42 source articles and their DOIs are in `git show v0.3.0:docs/audit/esc-index/PROVENANCE.md`.
+- **The rights record.** `core/usage_terms.py` remains the single source; the table in
+  `THIRD_PARTY_NOTICES.md` used to be compared against a generated copy and is now
+  parsed row by row against the module by `tests/test_publishable_repo.py`, so it still
+  cannot drift quietly.
+- **README payload examples** are still compared byte-for-byte against live calls; the
+  refresh command is in `CONTRIBUTING.md`.
+- **A new guard**: `TestNoDanglingReferences` fails if any live file — source, README,
+  notices, issue templates, CI — points at a path this repository no longer carries,
+  with revision-qualified history pointers (`git show v0.3.0:docs/...`) exempt and a
+  positive control proving it fires.
+- **CI** keeps the full suite on 3.12 and 3.13 plus a package job that builds, installs
+  into a clean virtualenv and runs the wheel from outside the repository. The five
+  generator `--check` steps are gone with the generators.
+
+Everything deleted is retrievable: `git show v0.3.0:docs/adr/README.md`,
+`git ls-tree -r --name-only v0.3.0 -- docs`, `git show v0.3.0:scripts/gen_citation_index.py`.
+
 ## [0.3.0] — 2026-12-24
 
 First public release. The headline change is grounding: a result now says which

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/logo-gauge.svg" width="420" alt="Risk Assessment Gauge">
+  <img src=".github/assets/logo-gauge.svg" width="420" alt="Risk Assessment Gauge">
 </p>
 <h1 align="center">CardioRiskMCP</h1>
 
@@ -79,8 +79,8 @@ authentication of its own, and exposing it is something you decide, not a defaul
 ### Run the tests
 
 ```bash
-pytest tests/ -q          # ~7050 tests, no skips
-python -m build && python scripts/smoke_installed_package.py   # the wheel, run outside the repo
+pytest tests/ -q          # 7062 tests, no skips
+python -m build && pip install --no-deps dist/*.whl && cd /tmp && python -c "from cardioriskmcp.core.registry import CalculatorRegistry as R; print(R.calculate.__doc__.splitlines()[0])"
 ```
 
 The count is whatever `pytest` prints; trust the run over this sentence. CI
@@ -207,7 +207,7 @@ That is what the envelope actually says — the agent is reading `band`, `band_s
   "calculator_id": "cha2ds2_vasc",
   "provenance": {
     "contract_version": "1.0.0",
-    "package_version": "0.3.0",
+    "package_version": "0.3.1",
     "corpus_stamp": "esc-index/ed4c6b298d"
   },
   "guideline": {
@@ -373,7 +373,7 @@ Calculators that accept an incomplete variable set return the grading detail as 
   "calculator_id": "pah_risk_3strata",
   "provenance": {
     "contract_version": "1.0.0",
-    "package_version": "0.3.0",
+    "package_version": "0.3.1",
     "corpus_stamp": "esc-index/ed4c6b298d"
   },
   "guideline": {
@@ -636,9 +636,15 @@ Two things that example shows and the old three-field response could not. `estim
 | `duke_treadmill` | Exercise Testing | High adverse-event risk from exercise ECG | ESC CCS 2024 Recommendation Table 14 | Class I, Level B (−10 floor only; +5 is external) |
 | `khorana` | Cancer-Associated Thrombosis | VTE risk in cancer on chemotherapy | ESC Cardio-Oncology 2022 §6.6.4 names the **≥2** group as high-risk ambulatory patients; the five components come from ASCO/ISTH, which ESC does not reproduce | no class: §6.6.4 offers apixaban 2.5 mg to that group without grading it |
 
-For detailed guideline references and clinical notes per calculator, see [docs/calculators.md](docs/calculators.md).
+Detailed guideline references per calculator live in the payload itself — `guideline.title`,
+`guideline.edition`, each citation rendered as the name the guideline prints, plus `audit`
+— and every one of them is pinned to the code by the test suite rather than by a document
+that could age.
 
-To add a calculator, start at [docs/adr/README.md](docs/adr/README.md): the ADR status table, the decisions that are deliberately still open, and a step-by-step checklist naming the test that rejects each omission.
+To add or change a calculator, read [CONTRIBUTING.md](CONTRIBUTING.md): the citation rules,
+the regenerate-then-test commands, and what will not be merged. The design records (ADRs)
+and the grounding audits are kept in git history, not in the tree:
+`git show v0.3.0:docs/adr/README.md`, `git ls-tree -r --name-only v0.3.0 -- docs`.
 
 ---
 
@@ -668,7 +674,7 @@ Every payload carries a `provenance` block:
 ```json
 "provenance": {
   "contract_version": "1.0.0",
-  "package_version": "0.3.0",
+  "package_version": "0.3.1",
   "corpus_stamp": "esc-index/ed4c6b298d"
 }
 ```
@@ -676,11 +682,11 @@ Every payload carries a `provenance` block:
 `contract_version` is the version of the envelope contract itself — it moves when a
 field is added or a field's meaning changes, so a consumer that pinned something can
 tell when to re-read. `package_version` is the release. `corpus_stamp` is the digest of
-the guideline index the citations in this payload resolved against
-([`docs/audit/esc-index/PROVENANCE.md`](docs/audit/esc-index/PROVENANCE.md)), so a result
-stored today can be re-interpreted in three years without guessing which edition of
-which table produced it. Payloads from before 0.3.0 have no `provenance` field; read
-that as contract version 0.
+the guideline index the citations in this payload resolved against, recorded in
+[CHANGELOG.md](CHANGELOG.md) beside the release that first stamped it, so a result stored
+today can be re-interpreted in three years without guessing which edition of which table
+produced it. Payloads from before 0.3.0 have no `provenance` field; read that as contract
+version 0.
 
 Alongside it, `guideline.edition` names the edition a *citation* belongs to — "2017" for
 a focused update, "2024" for current AF text — and `warnings[]` says when the instrument
@@ -755,6 +761,7 @@ Royal Papworth Hospital, or the Framingham Heart Study.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — the citation rules, the guards, and how to add a calculator
 - [SECURITY.md](SECURITY.md) — supported versions, the threat model, private reporting
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
-- [docs/adr/README.md](docs/adr/README.md) — the design decisions and the ones still open
-- [docs/audit/](docs/audit/) — the grounding audits, the calculator matrix, and the
-  provenance of the corpus index they were checked against
+- Design records and audit trail — the ADRs, the 33 per-calculator grounding audits, the
+  calculator matrix and the guideline-node evidence snapshot were taken out of the tree on
+  2026-12-24 and are complete at tag `v0.3.0`:
+  `git show v0.3.0:docs/adr/README.md`, `git ls-tree -r --name-only v0.3.0 -- docs`

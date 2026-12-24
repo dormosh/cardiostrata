@@ -26,11 +26,12 @@ This license covers the source code, tests, and this repository's own
 documentation. It does not cover third-party material kept in the repository,
 which carries the terms recorded in THIRD_PARTY_NOTICES.md:
 
-- the ESC guideline index snapshot under docs/audit/esc-index/ (node
-  identifiers, printed table/figure labels, section paths, and the DOI of each
-  source article), and the attributed quotations in docs/audit/esc-grounding/
-  and docs/audit/esc-calculator-matrix-2026-10.md, reproduced to evidence a
-  specific audit finding;
+- the ESC guideline index snapshot (node identifiers, printed table/figure
+  labels, section paths, and the DOI of each source article) and the attributed
+  guideline quotations that supported this project's grounding audits. Neither is
+  redistributed by this repository any more; both are preserved in the release
+  that last carried them (tag v0.3.0), and the audit conclusions they supported
+  are pinned by the test suite rather than by prose;
 - the risk-scoring instruments themselves (their names, coefficients, cut-offs
   and published band definitions), whose rights, where asserted, are held by
   their authors or sponsoring societies. See THIRD_PARTY_NOTICES.md before

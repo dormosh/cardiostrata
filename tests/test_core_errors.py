@@ -157,21 +157,26 @@ class TestProvenanceContract:
             for item in caught.value.errors()
         )
 
-    def test_the_corpus_stamp_is_the_digest_ci_checks(self):
-        """The stamp in a payload and the digest in PROVENANCE.md are one value."""
-        import importlib.util
+    def test_the_corpus_stamp_names_the_index_the_payloads_resolve_against(self):
+        """The stamp is derived from the shipped index, not written beside it.
+
+        The corpus snapshot and the digest tool lived under `docs/` and `scripts/` and
+        are no longer in this repository, so the stamp's only local referent is
+        `citation_index.SNAPSHOT` — the same table `render_citation` resolves every
+        citation through. Deriving the assertion from that table catches the real
+        defect: an index regenerated (or hand-edited) while the stamp in the payload
+        keeps naming the old text, which would make a stored result say something about
+        a corpus nobody can check. The changelog carries the value too, so a reader can
+        tell which release resolved which snapshot.
+        """
         import pathlib
 
+        from cardioriskmcp.core.citation_index import SNAPSHOT
+
+        assert CORPUS_STAMP == f"esc-index/{SNAPSHOT['corpus_canonical_sha256'][:10]}"
         root = pathlib.Path(__file__).resolve().parents[1]
-        script = root / "scripts" / "fetch_esc_corpus.py"
-        spec = importlib.util.spec_from_file_location("fetch_esc_corpus", script)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        digest = module.canonical_sha256(module.read_rows(module.NODES))
-        assert module.NODES.name == "cited_nodes.jsonl"
-        assert CORPUS_STAMP == f"esc-index/{digest[:10]}"
-        recorded = (root / "docs" / "audit" / "esc-index" / "PROVENANCE.md").read_text()
-        assert f"canonical-sha256: {digest}" in recorded
+        assert CORPUS_STAMP in (root / "CHANGELOG.md").read_text()
+        assert SNAPSHOT["episodes"] >= 20 and SNAPSHOT["cited_nodes"] >= 80
 
     def test_the_contract_version_is_a_release_decision_not_a_timestamp(self):
         """It has to be stable across runs, or a consumer cannot pin anything."""

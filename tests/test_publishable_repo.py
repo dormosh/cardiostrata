@@ -3,9 +3,9 @@
 Everything else in `tests/` protects the arithmetic. These protect the things a stranger
 installing the package depends on and cannot see from the code: that a licence actually
 exists where the README points, that the third-party rights record covers every
-registered instrument, that the corpus snapshot has the shape its provenance file
-claims, that the release metadata is consistent, and that no third-party binary has
-crept back into git.
+registered instrument and matches the notices table in full, that the release metadata
+is consistent, that every link in the README resolves, and that no third-party binary
+has crept back into git.
 
 Each guard states the failure it prevents, in the file's terms. They exist because the
 2026-10 grounding gate "passed" while matching nothing: a check with no failure case is
@@ -13,9 +13,10 @@ a comment.
 """
 from __future__ import annotations
 
-import json
 import pathlib
 import re
+import shutil
+import subprocess
 
 import pytest
 import tomllib
@@ -24,16 +25,15 @@ from cardioriskmcp.core.registry import CalculatorRegistry
 from cardioriskmcp.core.usage_terms import STATUS_ORDER, USAGE_TERMS
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-INDEX_DIR = ROOT / "docs" / "audit" / "esc-index"
 
 
-def _tracked(name: str) -> list[str]:
-    import subprocess
-
-    out = subprocess.run(
-        ["git", "ls-files", name], cwd=ROOT, capture_output=True, text=True
-    )
-    return out.stdout.split()
+# The audit chain that used to live under `docs/` (the guideline-node evidence subset
+# and its provenance file) is not in this repository any more, so the guards that read
+# it are gone with it. What they proved is now proved against the shipped artifact
+# instead: `tests/test_core_citations.py` resolves every citation against
+# `cardioriskmcp/core/citation_index.py`, and `tests/test_core_errors.py` pins that
+# index's digest to the stamp every payload carries. The evidence and the tools that
+# derived it are in the release that last shipped them: `git show v0.3.0 --stat`.
 
 
 class TestLicenceFiles:
@@ -88,23 +88,30 @@ class TestInstrumentRightsCoverage:
             assert len(term.note) > 40, f"{calc_id}'s note is too short to act on"
 
     def test_the_notices_table_matches_the_code(self):
-        """THIRD_PARTY_NOTICES.md is generated from this data; if it is stale, the human
-        surface and the API surface disagree about who owns what."""
-        import importlib.util
+        """The table in `THIRD_PARTY_NOTICES.md` and `usage_terms.py` are one document.
 
-        spec = importlib.util.spec_from_file_location(
-            "gen_third_party_notices", ROOT / "scripts" / "gen_third_party_notices.py"
+        The table used to be rendered by `scripts/gen_third_party_notices.py`, which is
+        no longer in the repository, so the check parses it instead: a row that drifts
+        from the module — a status quietly softened, a holder dropped, a source URL
+        swapped — fails the build, exactly as the generator's `--check` step did.
+        """
+        rows = _notices_rows()
+        assert set(rows) == set(USAGE_TERMS), (
+            f"the notices table covers {len(rows)} instruments, usage_terms covers "
+            f"{len(USAGE_TERMS)}; only in the table: "
+            f"{sorted(set(rows) - set(USAGE_TERMS))}; only in code: "
+            f"{sorted(set(USAGE_TERMS) - set(rows))}"
         )
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        text = (ROOT / "THIRD_PARTY_NOTICES.md").read_text()
-        match = re.search(
-            re.escape(module.BEGIN) + r"\n?(.*?)" + re.escape(module.END), text, re.S
-        )
-        assert match is not None, "no instrument-terms block in THIRD_PARTY_NOTICES.md"
-        assert match.group(1).strip() == module.render().strip(), (
-            "run python scripts/gen_third_party_notices.py"
-        )
+        for calc_id, term in USAGE_TERMS.items():
+            row = rows[calc_id]
+            for field, expected in (
+                ("status", term.status),
+                ("holder", term.holder),
+                ("trademark", term.trademark or ""),
+                ("source_url", term.source_url),
+                ("accessed", term.accessed),
+            ):
+                assert row[field] == expected, f"{calc_id}: {field} drifted from the table"
 
     def test_the_notices_file_names_the_trademarks_it_disclaims(self):
         text = (ROOT / "THIRD_PARTY_NOTICES.md").read_text()
@@ -112,67 +119,96 @@ class TestInstrumentRightsCoverage:
             assert mark in text, f"{mark} is claimed as a trademark but never disclaimed"
 
 
-class TestCorpusSnapshotShape:
-    """The snapshot's provenance file makes claims about its content; this checks them."""
+class TestNoDanglingReferences:
+    """A repository whose documentation moved must not keep pointing at it.
 
-    SUBSET = INDEX_DIR / "cited_nodes.jsonl"
-    EPISODES = INDEX_DIR / "episodes.json"
+    Every live document and source comment here names files by path. After the 2026-12-24
+    layout change the most likely defect was not a broken behaviour but a broken pointer:
+    a comment telling a contributor to read `docs/calculators.md`, or a CI step running a
+    script that no longer exists. Three exemptions, each tested below:
+    `CHANGELOG.md` records paths as they were at the time; a revision-qualified path
+    (`git show v0.3.0:scripts/...`) is a claim about history, which stays true; and a
+    **gitignored** path is something this project publishes on purpose — the publisher
+    supplement behind `life_hf` and the SCORE2-HF workbook are cited by local path in
+    `THIRD_PARTY_NOTICES.md` and in those modules, with their DOI and md5 beside them,
+    precisely so a reader can fetch and check them.
+    """
 
-    def test_the_tracked_subset_exists(self):
-        assert self.SUBSET.exists(), (
-            "cited_nodes.jsonl is the evidence every citation guard resolves against; "
-            "without it the suite cannot run on a fresh clone"
+    SCANNED = (
+        ["README.md", "CONTRIBUTING.md", "SECURITY.md", "CODE_OF_CONDUCT.md",
+         "THIRD_PARTY_NOTICES.md", "AGENTS.md", "pyproject.toml"]
+        + [str(path.relative_to(ROOT)) for path in (ROOT / "cardioriskmcp").rglob("*.py")]
+        + [str(path.relative_to(ROOT)) for path in (ROOT / ".github").rglob("*")
+           if path.is_file()]
+    )
+    # An optional revision prefix marks a claim about history ("`git show
+    # v0.3.0:docs/adr/README.md`"), which stays true after the file leaves the tree; a
+    # bare path is a claim about this checkout. Only the second kind can be broken.
+    PATH_LIKE = re.compile(
+        r"(?:(?P<rev>\bv[\d.]+|[0-9a-f]{7,40}):)?"
+        r"(?P<path>\b(?:docs|scripts|tools)/[A-Za-z0-9_./*-]+)"
+    )
+    # The JSON-RPC example in the README says `"method": "tools/call"`. That is an MCP
+    # method name, not a path.
+    NOT_PATHS = {"tools/call", "tools/list"}
+
+    def test_no_live_file_points_at_a_deleted_path(self):
+        broken = self._broken(ROOT)
+        assert not broken, (
+            "references to paths this repository no longer carries: "
+            f"{sorted(broken.items())[:6]}"
         )
 
-    def test_no_row_carries_guideline_body_text(self):
-        rows = [json.loads(line) for line in self.SUBSET.read_text().splitlines()]
-        for row in rows:
-            assert "content" not in row, f"{row['id']} carries body text"
-            longest = max(len(str(value)) for value in row.values() if value is not None)
-            assert longest <= 400, f"{row['id']} has a {longest}-character field"
+    def test_the_guard_fires_on_a_dead_pointer(self, tmp_path):
+        """Positive control, through the same helper: one dead pointer in one scanned file
+        must be reported, and reported as the only finding. Without this, the scan
+        passing would mean nothing — the 2026-10 grounding gate matched no files at all
+        and still reported a clean audit."""
+        import subprocess
 
-    def test_every_cited_id_resolves_in_the_subset(self):
-        """The subset is the tracked stand-in for the local full corpus: an id the code
-        cites that is absent from it makes the citation guards unrunnable elsewhere."""
-        node_id = re.compile(r"\b(?:tbl|fig|chk)_[A-Za-z0-9_]+(?:-[A-Za-z0-9]+)*\b")
-        cited: set[str] = set()
-        for path in (ROOT / "cardioriskmcp" / "calculators").glob("*.py"):
-            cited |= set(node_id.findall(path.read_text()))
-        have = {
-            json.loads(line)["id"] for line in self.SUBSET.read_text().splitlines()
+        shutil.copy(ROOT / "pyproject.toml", tmp_path / "pyproject.toml")
+        subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+        (tmp_path / ".gitignore").write_text("docs/private-supplement.xlsm\n")
+        (tmp_path / "CONTRIBUTING.md").write_text(
+            "Read docs/audit/does-not-exist.md before changing a grade.\n"
+            "The old text is in `git show v0.3.0:docs/audit/does-not-exist.md`.\n"
+            "Compare against docs/private-supplement.xlsm, kept local and gitignored.\n"
+        )
+        # Exactly one of the three pointers is a defect: the history-qualified mention of
+        # the same path stays true (that is how deleted files are cited here), and the
+        # gitignored one is unpublished by design, with its DOI and checksum beside it.
+        assert self._broken(tmp_path) == {
+            "CONTRIBUTING.md": ["docs/audit/does-not-exist.md"]
         }
-        assert cited <= have, f"cited ids missing from the subset: {sorted(cited - have)}"
 
-    def test_every_episode_used_in_code_is_bibliographically_recorded(self):
-        episodes = json.loads(self.EPISODES.read_text())
-        assert all(
-            entry.get("doi") and entry.get("year") for entry in episodes.values()
-        ), "an episode with no DOI cannot be attributed"
-        used = set()
-        code = "\n".join(
-            path.read_text() for path in (ROOT / "cardioriskmcp" / "calculators").glob("*.py")
+    @classmethod
+    def _broken(cls, root: pathlib.Path) -> dict[str, list[str]]:
+        found: dict[str, list[str]] = {}
+        for name in cls.SCANNED:
+            path = root / name
+            if not path.exists():
+                continue
+            text = path.read_text(errors="ignore")
+            tokens = sorted(
+                {m.group("path") for m in cls.PATH_LIKE.finditer(text) if m.group("rev") is None}
+            )
+            for token in tokens:
+                candidate = token.rstrip(".,:)")
+                if candidate.endswith("*") or candidate in cls.NOT_PATHS:
+                    continue
+                if (root / candidate).exists() or cls._git_ignored(root, candidate):
+                    continue
+                found.setdefault(name, []).append(token)
+        return found
+
+    @staticmethod
+    def _git_ignored(root: pathlib.Path, candidate: str) -> bool:
+        """True when git says the path is intentionally not tracked."""
+        out = subprocess.run(
+            ["git", "check-ignore", "-q", candidate],
+            cwd=root, capture_output=True, text=True,
         )
-        for episode in episodes:
-            if re.search(rf"\b{episode}\b", code):
-                used.add(episode)
-        assert used, "no episode code appears anywhere: the pattern is wrong"
-
-    def test_provenance_records_the_digest_the_payload_carries(self):
-        import importlib.util
-
-        spec = importlib.util.spec_from_file_location(
-            "fetch_esc_corpus", ROOT / "scripts" / "fetch_esc_corpus.py"
-        )
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        digest = module.canonical_sha256(module.read_rows(module.NODES))
-        provenance = (INDEX_DIR / "PROVENANCE.md").read_text()
-        assert f"canonical-sha256: {digest}" in provenance, (
-            "PROVENANCE.md no longer describes the tracked snapshot"
-        )
-        from cardioriskmcp.core.citations import CORPUS_STAMP
-
-        assert CORPUS_STAMP == f"esc-index/{digest[:10]}"
+        return out.returncode == 0
 
 
 class TestNoRedistributedThirdPartyBinaries:
@@ -254,9 +290,63 @@ class TestCommunitySurface:
         text = (ROOT / "SECURITY.md").read_text()
         assert "Report a vulnerability" in text or "security advisory" in text.lower()
 
-    def test_the_readme_points_at_the_docs_it_ships(self):
+    def test_the_readme_links_the_documents_it_ships(self):
         readme = (ROOT / "README.md").read_text()
-        for link in ("CHANGELOG.md", "SECURITY.md", "CONTRIBUTING.md",
-                     "THIRD_PARTY_NOTICES.md"):
-            assert link in readme, f"README never mentions {link}"
+        for name in ("CHANGELOG.md", "SECURITY.md", "CONTRIBUTING.md",
+                     "THIRD_PARTY_NOTICES.md", "LICENSE"):
+            assert f"]({name})" in readme, f"README never links {name}"
+
+    def test_every_local_link_in_the_readme_resolves(self):
+        """A README that points at a deleted file is a defect, not a typo.
+
+        Walks every relative link and image source rather than asserting a fixed list,
+        so removing a document cannot leave the README claiming it exists.
+        """
+        readme = (ROOT / "README.md").read_text()
+        targets = set(re.findall(r"\]\(([^)#\s]+)\)", readme))
+        targets |= set(re.findall(r'src="([^"]+)"', readme))
+        broken = sorted(
+            target
+            for target in targets
+            if not target.startswith(("http://", "https://", "mailto:", "#"))
+            and not (ROOT / target).exists()
+        )
+        assert broken == [], f"README links to paths that do not exist: {broken}"
+
+
+NOTICES_ROW = re.compile(
+    r"^\| `(?P<id>[a-z0-9_]+)` \| (?P<status>[a-z_]+) \| (?P<holder>.*) \| "
+    r"(?P<trademark>—|`[^`]+`) \| (?P<esc>yes|no) \| "
+    # `[^|]+`, not `[^)]+`: a DOI can contain parentheses — the Lancet DOI in the
+    # `precise_dapt` row is `10.1016/S0140-6736(17)30146-9`.
+    r"\[source\]\((?P<url>[^|]+)\) \| (?P<accessed>\d{4}-\d{2}-\d{2}) \|$",
+    re.M,
+)
+
+
+def _tracked(name: str) -> list[str]:
+    """Paths git actually tracks, so "not in the release" can be checked literally."""
+    out = subprocess.run(
+        ["git", "ls-files", name], cwd=ROOT, capture_output=True, text=True
+    )
+    return out.stdout.split()
+
+
+def _notices_rows() -> dict[str, dict[str, str]]:
+    """The instrument table, parsed rather than regenerated."""
+    text = (ROOT / "THIRD_PARTY_NOTICES.md").read_text()
+    rows = {
+        match.group("id"): {
+            "status": match.group("status"),
+            "holder": match.group("holder"),
+            # The generator wrote an em dash for "no trademark claimed"; compare it to
+            # the empty string the module uses.
+            "trademark": "" if match.group("trademark") == "—" else match.group("trademark").strip("`"),
+            "source_url": match.group("url"),
+            "accessed": match.group("accessed"),
+        }
+        for match in NOTICES_ROW.finditer(text)
+    }
+    assert rows, "no instrument rows parsed; this check would prove nothing"
+    return rows
 

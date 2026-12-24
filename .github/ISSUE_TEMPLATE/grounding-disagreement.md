@@ -9,8 +9,9 @@ labels: needs-triage, grounding
 
 Which field, and what it currently says. Copy the payload fragment if you have one:
 `guideline.bands`, `guideline.recommendation`, `scores[].band`,
-`scores[].actions[].clazz`, a warning message, or a row in
-`docs/audit/esc-calculator-matrix-2026-10.md`.
+`scores[].actions[].clazz`, a warning message, or `audit`. The 2026-10 calculator matrix
+that catalogued these claims per module is in git history:
+`git show v0.3.0:docs/audit/esc-calculator-matrix-2026-10.md`.
 
 ## The source you disagree with it
 

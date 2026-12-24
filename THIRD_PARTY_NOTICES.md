@@ -16,7 +16,8 @@ cover:
   and sometimes under a registered trademark;
 - **ESC guideline material** — the tables, figures and sentences this project cites and
   quotes in order to ground its claims;
-- **the ESC node-graph corpus index** under `docs/audit/esc-index/`.
+- **the ESC node-graph corpus index** — node identifiers, printed labels, section paths
+  and DOIs — which this repository no longer carries at all.
 
 An MIT notice on this repository grants you rights over the code. It grants you nothing
 over QRISK®, EuroSCORE II, PREVENT™, SCORE2 or the text of an ESC guideline, and a
@@ -43,13 +44,14 @@ of whatever the instrument's own authors say. The three that do not are
 `framingham_hard_chd`, `prevent_cvd_base10y` and `qrisk3`, whose instruments come from
 FHS, the AHA and the QRISK team respectively — each with its own terms below.
 
-This project's position: the guideline material it holds is the **shortest attributed
-quotation that settles a specific audit finding** (in `docs/audit/esc-grounding/`,
-`docs/audit/esc-calculator-matrix-2026-10.md` and `docs/calculators.md`), plus the
-corpus **index** rows for the 100 nodes it actually cites. The full 19,823-row corpus
-index is deliberately not redistributed (see `docs/audit/esc-index/PROVENANCE.md`). If
-your use is commercial, product-embedded, or a redistribution of more than that, ask the
-ESC first.
+This project's position, until 2026-12-24: the guideline material it held was the
+**shortest attributed quotation that settles a specific audit finding**, plus the corpus
+**index** rows for the 100 nodes it actually cited — a 42 KB subset of a 19,823-row
+index, with the full index kept local. Even that has now been taken out of the
+published tree; the quotations survive only in git history at tag `v0.3.0`
+(`git ls-tree -r --name-only v0.3.0 -- docs`), and the claims they supported are pinned
+by tests instead. If your use is commercial, product-embedded, or a redistribution of
+ESC material beyond a citation, ask the ESC first.
 
 ## Trademarks
 
@@ -62,9 +64,11 @@ market a derivative as "the QRISK3 calculator" or "the EuroSCORE II calculator".
 
 ## Instrument terms, per module
 
-Generated from `cardioriskmcp/core/usage_terms.py`, which is the same data
+Maintained from `cardioriskmcp/core/usage_terms.py`, which is the same data
 `list_calculators` and `get_calculator_schema` return as `usage_terms`. Grouped worst
-first. Regenerate with `python scripts/gen_third_party_notices.py`; CI checks it.
+first. `tests/test_publishable_repo.py` parses this table row by row and fails on any
+field that disagrees with the module, so the table cannot drift quietly; edit the module
+first, then the row.
 
 <!-- BEGIN instrument-terms -->
 | module | instrument status | rights holder | trademark | ESC guideline terms apply? | source | accessed |
@@ -101,7 +105,8 @@ first. Regenerate with `python scripts/gen_third_party_notices.py`; CI checks it
 | `rcri` | no_terms_found | Derivation: Lee TH et al., JAMA 1999;282(17):1583-90 (PMID 10553790) | — | yes | [source](https://doi.org/10.1001/jama.282.17.1583) | 2026-12-24 |
 | `smart` | no_terms_found | SMART derivation paper not resolved on the access date | — | yes | [source](https://www.escardio.org/guidelines/clinical-practice-guidelines/ESC-Guidelines-Copyright) | 2026-12-24 |
 | `smart2_hf` | no_terms_found | ESC Cardiovascular Risk Collaboration (article listed open access in PMC) | — | yes | [source](https://pmc.ncbi.nlm.nih.gov/articles/PMC13549727/) | 2026-12-24 |
-| `spesi` | no_terms_found | Derivation: Jiménez D et al., Arch Intern Med 2010 (PMID 20421555) | — | yes | [source](https://doi.org/10.1001/archinternmed.2010.199) | 2026-12-24 |<!-- END instrument-terms -->
+| `spesi` | no_terms_found | Derivation: Jiménez D et al., Arch Intern Med 2010 (PMID 20421555) | — | yes | [source](https://doi.org/10.1001/archinternmed.2010.199) | 2026-12-24 |
+<!-- END instrument-terms -->
 
 Per-module `note` text — the sentence each source actually said — is in
 `core/usage_terms.py` and in the API response. If a status there says
@@ -109,15 +114,17 @@ Per-module `note` text — the sentence each source actually said — is in
 
 ## Files this repository does not redistribute
 
-Three artifacts are useful evidence and not ours to publish, so they are gitignored and
-kept out of every release. They remain on the author's disk, and the checksums below let
-anyone fetch the source and confirm what the modules were built against.
+These artifacts are useful evidence and not ours to publish, so they are gitignored and
+kept out of every release. The first two remain on the author's disk as working material;
+the third left the repository entirely in the 2026-12-24 layout change and is recoverable
+from tag `v0.3.0`. The checksums and DOIs below let anyone fetch the source and confirm
+what the modules were built against.
 
 | file | what it is | why it is not shipped | how to verify the claim instead |
 |---|---|---|---|
-| `docs/ejhf3028-sup-0001-supinfo1.docx` | LIFE-HF supplementary material (lifetables behind `life_hf`) | EJHF 2023;25:1962-75 is **not open access** (Europe PMC `isOpenAccess=N`); Wiley permission would be needed | `doi:10.1002/ejhf.3028`, PMID 37691140 — `cardioriskmcp/calculators/life_hf.py` names the supplement and the tables it copies |
-| `docs/SCORE2-HF_calculator.xlsm` | the published SCORE2-HF workbook, used to check the module's arithmetic byte-for-byte | origin not established; ESC copyright materials may not be reproduced without written permission | md5 `2667a503e50ce8cea51a2cae8aa30866` recorded in `docs/calculators.md`; the article itself is CC BY 4.0 |
-| `docs/audit/esc-index/nodes.jsonl` | the complete ESC node-graph index (19,823 rows) | size, and ESC-derived `title`/`path_string` content beyond what this project cites | the tracked subset `cited_nodes.jsonl` (100 rows) plus `scripts/fetch_esc_corpus.py --check` |
+| `docs/ejhf3028-sup-0001-supinfo1.docx` | LIFE-HF supplementary material (lifetables behind `life_hf`) | EJHF 2023;25:1962-75 is **not open access** (Europe PMC `isOpenAccess=N`); Wiley permission would be needed | `doi:10.1002/ejhf.3028`, PMID 37691140 — `cardioriskmcp/calculators/life_hf.py` names the supplement and the tables it copies. One derived artifact **is** tracked: `tests/fixtures/life_hf_s12.json`, the 660 baseline-survival values transcribed mechanically from that supplement, which `TestTableS12BaselineSurvivals` compares against the module. If Wiley objects to any redistribution, that fixture is the file to remove first, and the test with it |
+| `docs/SCORE2-HF_calculator.xlsm` | the published SCORE2-HF workbook, used to check the module's arithmetic byte-for-byte | origin not established; ESC copyright materials may not be reproduced without written permission | md5 `2667a503e50ce8cea51a2cae8aa30866`, recorded in `cardioriskmcp/calculators/score2_hf.py` and in the 0.3.0 changelog; the article itself is CC BY 4.0 |
+| the ESC node-graph index (`nodes.jsonl`, 19,823 rows; its 100-row cited subset; `PROVENANCE.md`) | the machine-readable index of the ESC guideline articles this project was grounded against | size, and ESC-derived `title`/`path_string` content beyond what this project cites; the whole `docs/` tree was removed from the published repository on 2026-12-24 | `git show v0.3.0:docs/audit/esc-index/PROVENANCE.md` lists the 42 source articles with DOIs and the digest of the snapshot that was read; `cardioriskmcp/core/citation_index.py` is the artifact derived from it, and the payload's `corpus_stamp` (`esc-index/ed4c6b298d`) names it |
 
 ## What to do before shipping this publicly or commercially
 
@@ -149,8 +156,9 @@ anyone fetch the source and confirm what the modules were built against.
 
 Nothing here is a medical device and nothing here has been clinically validated as a
 product. The numbers are re-implementations of published equations, checked against the
-published worked examples and against guideline tables (`docs/audit/`), and the tests
-that encode those checks are in `tests/`. A calculation is one input to a clinician's
-judgement. The scores are also population instruments that do not apply to everyone —
-`docs/calculators.md` records each module's scope, and the payload warns when a caller
-is outside it.
+published worked examples and against guideline tables, and the tests that encode those
+checks are in `tests/`; the audit reports that recorded the guideline-side evidence are in
+git history at tag `v0.3.0`. A calculation is one input to a clinician's judgement. The
+scores are also population instruments that do not apply to everyone: each module states
+its population in `description`, its inputs are range-bounded in the schema, and the
+payload warns when a caller is outside the range a guideline studied.

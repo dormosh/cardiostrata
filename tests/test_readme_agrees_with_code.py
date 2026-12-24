@@ -1,16 +1,19 @@
-"""The README's payload examples are generated, so they cannot age (Task 14).
+"""The README's payload examples are re-rendered, so they cannot age.
 
-`docs/audit/esc-grounding-2026-10.md` §D5 found that a reader of the payload could
-not tell which edition of a guideline a result rested on; the README is the other
-place a reader learns the shape of a result, and its copies of the envelope had
-already drifted behind the code (raw node ids, a stale `"bands": "tbl_ehac237-T16"`).
-These tests re-render every marked example through the same registry the server uses
-and fail on any difference, which is what
-`scripts/gen_readme_examples.py --check` reports outside the suite.
+A 2026-10 audit found that a reader of the payload could not tell which edition of a
+guideline a result rested on; the README is the other place a reader learns the shape
+of a result, and its copies of the envelope had already drifted behind the code (raw
+node ids, a stale `"bands": "tbl_ehac237-T16"`). Every example block therefore has to
+equal `json.dumps(result.model_dump(), indent=2)` for the call registered below, on
+the same registry the server uses.
+
+The blocks used to be rewritten by `scripts/gen_readme_examples.py`. That script is
+gone, so the expected text is computed here and the refresh is a copy-paste: the
+command is in CONTRIBUTING.md, and a stale block fails the build either way.
 """
 from __future__ import annotations
 
-import importlib.util
+import json
 import pathlib
 import re
 
@@ -21,38 +24,77 @@ from cardioriskmcp.core.declaration import ByInput
 from cardioriskmcp.core.registry import CalculatorRegistry
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / "scripts" / "gen_readme_examples.py"
 README = ROOT / "README.md"
 
-_spec = importlib.util.spec_from_file_location("gen_readme_examples", SCRIPT)
-generator = importlib.util.module_from_spec(_spec)
-assert _spec.loader is not None
-_spec.loader.exec_module(generator)
+# name -> (calculator_id, parameters). Chosen for what each one shows, so changing
+# this is changing what the README teaches:
+#   cha2ds2_vasc — a banded points measure, a sex-keyed ladder, crossed graded
+#                  actions, and the standing superseded-instrument warning;
+#   pah_risk_3strata — an incomplete variable set, so the audit payload and the
+#                  `not_supplied` ledger rows are visible, plus a measure that is
+#                  null with a stated reason.
+EXAMPLES: dict[str, tuple[str, dict]] = {
+    "readme-payload-1": (
+        "cha2ds2_vasc",
+        {
+            "age": 67,
+            "sex": "female",
+            "congestive_heart_failure": False,
+            "hypertension": True,
+            "diabetes": True,
+            "stroke_tia_thromboembolism": False,
+            "vascular_disease": False,
+        },
+    ),
+    "readme-payload-2": (
+        "pah_risk_3strata",
+        {
+            "who_functional_class": 3,
+            "six_minute_walk_distance_m": 380,
+            "bnp_ng_l": 600,
+            "rap_mmhg": 10,
+            "cardiac_index_l_min_m2": 2.2,
+            "cmri_rvef_pct": 45,
+        },
+    ),
+}
 
 
-def _block(name: str) -> str:
-    # Read through the generator so a test can point it at a copy.
-    text = generator.README.read_text()
-    for found, start, end in generator.blocks(text):
-        if found == name:
-            return text[start:end]
-    raise AssertionError(f"no {name} block in README.md")
+def _render(name: str) -> str:
+    calculator_id, parameters = EXAMPLES[name]
+    result = CalculatorRegistry().calculate(calculator_id, parameters)
+    return json.dumps(result.model_dump(), indent=2)
 
 
-@pytest.mark.parametrize("name", sorted(generator.EXAMPLES))
+def _span(name: str, text: str) -> tuple[int, int]:
+    pattern = re.compile(
+        rf"(<!-- BEGIN {re.escape(name)} -->\n```json\n)(.*?)(\n```)"
+        rf"\n<!-- END {re.escape(name)} -->",
+        re.S,
+    )
+    match = pattern.search(text)
+    assert match is not None, f"README.md has no '{name}' marker block"
+    return match.start(2), match.end(2)
+
+
+def _block(name: str, text_from: pathlib.Path = README) -> str:
+    text = text_from.read_text()
+    start, end = _span(name, text)
+    return text[start:end]
+
+
+@pytest.mark.parametrize("name", sorted(EXAMPLES))
 def test_the_readme_payload_example_matches_a_live_call(name: str):
     """Byte-for-byte: the fenced block is `json.dumps(result, indent=2)`."""
-    assert _block(name) == generator.render(name), (
-        f"{name} is stale - run `python scripts/gen_readme_examples.py`"
+    assert _block(name) == _render(name), (
+        f"{name} is stale — refresh it with the command in CONTRIBUTING.md"
     )
 
 
-@pytest.mark.parametrize("name", sorted(generator.EXAMPLES))
+@pytest.mark.parametrize("name", sorted(EXAMPLES))
 def test_each_example_block_is_the_call_it_claims(name: str):
     """A block pasted from a different calculator would stay current and still lie."""
-    import json
-
-    calculator_id, _ = generator.EXAMPLES[name]
+    calculator_id, _ = EXAMPLES[name]
     assert CalculatorRegistry().has_calculator(calculator_id)
     shown = json.loads(_block(name))
     declared = CalculatorRegistry().describe_one(calculator_id)
@@ -61,22 +103,24 @@ def test_each_example_block_is_the_call_it_claims(name: str):
     assert shown["headline"] in declared.measure_keys
 
 
-def test_a_tampered_block_is_caught(tmp_path, monkeypatch):
+def test_a_tampered_block_is_caught(tmp_path):
     """Positive control: the comparison above can fail, so it can protect anything.
 
-    The 2026-10 grounding gate printed a clean report while matching nothing, which
-    is why every guard in this plan carries its own failure case.
+    The 2026-10 grounding gate printed a clean report while matching nothing, which is
+    why every guard carries its own failure case. One character inserted into the real
+    payload must make the byte comparison unequal — proving both that the block is read
+    from the README and that the rendered text is compared exactly.
     """
+    name = sorted(EXAMPLES)[0]
     text = README.read_text()
-    name = sorted(generator.EXAMPLES)[0]
     marker = '"headline": '
     start = text.index(f"<!-- BEGIN {name} -->")
     cut = text.index(marker, start) + len(marker)
-    tampered = text[:cut] + "X" + text[cut:]
     fake = tmp_path / "README.md"
-    fake.write_text(tampered)
-    monkeypatch.setattr(generator, "README", fake)
-    assert _block(name) != generator.render(name)
+    fake.write_text(text[:cut] + "X" + text[cut:])
+    assert _block(name, fake) != _render(name)
+    # And the untampered copy still matches, so the failure is the edit, not the reader.
+    assert _block(name, README) == _render(name)
 
 
 # ---------------------------------------------------------------------------

@@ -15,8 +15,8 @@ python -c "..."  # or the MCP tool call and its JSON result
 
 ## What you expected, and on what authority
 
-A published worked example, a guideline node, a docstring, or a line in
-`docs/calculators.md`. Name it.
+A published worked example, a guideline node, a docstring, or the `guideline` / `audit`
+block of the payload itself. Name it.
 
 ## Environment
 

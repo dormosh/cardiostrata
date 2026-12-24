@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cardioriskmcp"
-version = "0.3.0"
+version = "0.3.1"
 description = "Cardiovascular risk calculator MCP server: 33 ESC-grounded scores with citations, bands and grades in the payload"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -36,6 +36,6 @@ dev = [
 ]
 
 [tool.setuptools.packages.find]
-# Explicit, so auto-discovery cannot silently start shipping `tests/`, `docs/` or
-# `scripts/` in the wheel.
+# Explicit, so auto-discovery cannot silently start shipping `tests/` or a
+# repository directory that appears later in the wheel.
 include = ["cardioriskmcp*"]

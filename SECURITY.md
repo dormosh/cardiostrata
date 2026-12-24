@@ -16,11 +16,13 @@ supplies. It stores nothing, authenticates nobody, and makes no outbound calls a
 runtime. That narrows the interesting surface to four things.
 
 **1. Wrong clinical output.** The most serious defect class here is not a crash: it is a
-score, band or recommendation grade that does not match the guideline it cites. This is
-why the repository carries an audit chain (`docs/audit/`, `docs/audit/esc-grounding/`)
-and why the guards below are part of CI rather than optional. A finding of this kind is
-in scope for a report: name the calculator, the input, the expected value, and the node
-(table, figure or section) that says so.
+score, band or recommendation grade that does not match the guideline it cites. Every
+citation in this package names a guideline node, and the suite resolves each one against
+the shipped citation index (`cardioriskmcp/core/citation_index.py`) in CI — including the
+rule that a change table can never be cited as a live recommendation, and that no machine
+node id reaches a caller. A finding of this kind is in scope for a report: name the
+calculator, the input, the expected value, and the node (table, figure or section) that
+says so.
 
 **2. Network exposure.** `run_streamable_http` and the `cardioriskmcp` console script
 bind `127.0.0.1` by default. The server has **no authentication, no TLS and no rate

@@ -1,9 +1,9 @@
 """Every citation a calculator declares must name a real node, and reach the
 caller as that node's printed name.
 
-The 2026-10 audit chain broke in three ways that no test caught, all recorded in
-`docs/audit/esc-index/GATE.md` on 2026-10-14 and all still open ten weeks later
-because the gate was a markdown report rather than a check:
+The 2026-10 audit chain broke in three ways that no test caught, recorded on
+2026-10-14 and still open ten weeks later because the gate then was a markdown
+report rather than a check:
 
 - a citation string where a node id belongs (`lmna_risk_vta.bands` carried a
   PubMed reference), so the band ladder named nothing in the corpus;
@@ -24,8 +24,6 @@ from __future__ import annotations
 
 import pathlib
 import re
-import subprocess
-import sys
 
 import pytest
 
@@ -50,11 +48,6 @@ from tests.contract.samples import SAMPLE_INPUTS
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CALCULATOR_DIR = ROOT / "cardioriskmcp" / "calculators"
-# The tracked evidence subset: the corpus rows for every node this repository cites.
-# The full 19,823-row index is local-only (`.gitignore`, PROVENANCE.md), and nothing
-# here needs it - the ids under test are exactly the ids in the subset.
-INDEX = ROOT / "docs" / "audit" / "esc-index" / "cited_nodes.jsonl"
-GENERATOR = ROOT / "scripts" / "gen_citation_index.py"
 
 CITATION_FIELDS = ("definition", "bands", "recommendation")
 
@@ -106,20 +99,21 @@ def test_every_cited_id_is_represented_in_the_index():
     ids = {node for _, _, text in declared_citations() for node in cited_ids(text)}
     missing = sorted(ids - set(NODE_LABELS))
     assert missing == sorted(UNRESOLVED_CITATIONS), (
-        f"citations not in the index: {missing}; regenerate with "
-        "python scripts/gen_citation_index.py"
+        f"citations not in the shipped index: {missing}. Add them to "
+        "`core/citation_index.py` (it is generated from the ESC corpus; the generator "
+        "and the snapshot are in the release that last carried them, "
+        "`git show v0.3.0:scripts/gen_citation_index.py`), or fix the citation."
     )
 
 
-def test_the_citation_index_is_not_stale():
-    if not (INDEX.exists() and GENERATOR.exists()):
-        pytest.skip("the corpus index is not checked out; nothing to compare against")
-    result = subprocess.run(
-        [sys.executable, str(GENERATOR), "--check"],
-        capture_output=True,
-        text=True,
-    )
-    assert result.returncode == 0, result.stderr.strip()
+# The check that used to live here re-generated `core/citation_index.py` from the
+# corpus snapshot and diffed it. The snapshot and the generator are no longer in this
+# repository, so the index is a shipped artifact: what can still be proved is that
+# every citation resolves against it, that it covers every id in the modules, that
+# its rows carry their episode (`test_every_index_row_is_attributable`), and that its
+# digest is the one the payload stamps (`tests/test_core_errors.py`). Rebuilding the
+# index from the guideline text means the generator and the corpus from the last
+# release that carried them: `git show v0.3.0:scripts/gen_citation_index.py`.
 
 
 # ── A citation must name a node ───────────────────────────────────────────────

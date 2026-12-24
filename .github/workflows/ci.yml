@@ -25,27 +25,12 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
 
-      - name: Unit and contract suite
+      # The suite is the contract check: the arithmetic, the envelope invariants, the
+      # citation guards that resolve every declared guideline node against the shipped
+      # index, the licence and rights guards, and the README guards that re-render every
+      # payload example through the same registry the server uses.
+      - name: Unit, contract and documentation guards
         run: python -m pytest tests/ -q
-
-      # The reader-facing documents are generated from the code. Each of these
-      # fails when a declaration moves and its document does not, which is the
-      # drift the 2026-10 audit was written about; the suite covers the same thing
-      # from inside, and the `--check` modes keep the generators honest.
-      - name: Citation index is current
-        run: python scripts/gen_citation_index.py --check
-
-      - name: README payload examples are current
-        run: python scripts/gen_readme_examples.py --check
-
-      - name: Calculator matrix HTML is current
-        run: python tools/build_matrix_html.py --check
-
-      - name: Third-party instrument terms are current
-        run: python scripts/gen_third_party_notices.py --check
-
-      - name: Corpus snapshot matches its recorded provenance
-        run: python scripts/fetch_esc_corpus.py --check
 
   package:
     runs-on: ubuntu-latest
@@ -54,17 +39,40 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
       - name: Build
         run: |
           python -m pip install --upgrade pip build
           python -m build
+
+      # A wheel that only works inside a clone is a release defect: the citation index,
+      # the guideline editions and every calculator have to come out of the package.
+      # Run from /tmp so nothing in the repository is importable.
       - name: The wheel runs outside the repository
         run: |
           python -m venv .venv-check
           .venv-check/bin/pip install --no-deps dist/*.whl
           .venv-check/bin/pip install "fastmcp>=3.0.0,<4" "pydantic>=2.0.0,<3"
-          # Run from a directory with no package tree in it: the point is that the
-          # wheel is self-contained, so an import that only works inside the clone
-          # is a release defect.
           cd /tmp
-          "$GITHUB_WORKSPACE/.venv-check/bin/python" "$GITHUB_WORKSPACE/scripts/smoke_installed_package.py"
+          "$GITHUB_WORKSPACE/.venv-check/bin/python" - <<'PY'
+          from cardioriskmcp.core.registry import CalculatorRegistry
+          result = CalculatorRegistry().calculate("cha2ds2_vasc", {
+              "age": 67, "sex": "female", "congestive_heart_failure": False,
+              "hypertension": True, "diabetes": True,
+              "stroke_tia_thromboembolism": False, "vascular_disease": False,
+          })
+          payload = str(result.model_dump())
+          assert result.scores[0].band == "high", result.scores[0].band
+          assert result.guideline.edition == "2020", result.guideline.edition
+          assert result.provenance.contract_version
+          assert result.guideline.recommendation.startswith("Table 29")
+          for leak in ("tbl_", "fig_", "chk_", "sec_"):
+              assert leak not in payload, f"node id leaked into a payload: {leak}"
+          print("installed package OK:", result.provenance.model_dump())
+          PY
+
+      - name: The metadata a distributor reads
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "twine>=5"
+          python -m twine check dist/*
