@@ -237,7 +237,7 @@ The guideline's words (section prose): “For ambulatory patients, VTE risk shou
 **Predicts**
 
 - `vte_risk_points` — Khorana VTE risk points: venous thromboembolism, no horizon (a point score), points; higher is worse
-- `estimated_vte_risk_2.5m` — Estimated 2.5-month VTE risk: venous thromboembolism, 2.5m, percent; higher is worse
+- `estimated_vte_risk_2.5m` — Estimated 2.5-month VTE risk: venous thromboembolism, 2.5 months, percent; higher is worse
 
 **Developed in** — Khorana AA, Kuderer NM, Culakova E, Lyman GH, Francis CW. Development and validation of a predictive model for chemotherapy-associated thrombosis. Blood 2008;111(10):4902-4907. doi:10.1182/blood-2007-10-116327. PMID 18216292.
 
@@ -246,7 +246,7 @@ The guideline's words (section prose): “For ambulatory patients, VTE risk shou
 | Measure | Run ladder |
 |---|---|
 | `vte_risk_points` | `low` < 1, `intermediate` 1–< 2, `high` ≥ 2 |
-| `estimated_vte_risk_2.5m` | *no band ladder declared*: NotApplicable |
+| `estimated_vte_risk_2.5m` | *no band ladder applies to this measure* |
 
 Band provenance, as verified: partially - only the >= 2 high-risk floor is printed; the 0 = low / 1 = intermediate split is nowhere printed in ehac244, and no node lists the five Khorana components (searches for the components return only unrelated bleeding-risk text).
 
@@ -274,8 +274,8 @@ Grades present in the cited text but keyed to something other than this score's 
 
 **Predicts**
 
-- `death_risk_in_hospital` — In-hospital mortality: death during the hospital stay, in hospital, percent; higher is worse
-- `death_risk_6m` — 6-month mortality: death within 6 months, 6m, percent; higher is worse
+- `death_risk_in_hospital` — In-hospital mortality: death during the hospital stay, during the hospital stay, percent; higher is worse
+- `death_risk_6m` — 6-month mortality: death within 6 months, 6 months, percent; higher is worse
 - `death_risk_1y` — 1-year mortality: death within 1 year, 1 year, percent; higher is worse
 - `death_risk_3y` — 3-year mortality: death within 3 years, 3 years, percent; higher is worse
 - `death_or_mi_risk_1y` — 1-year mortality or MI: death or myocardial infarction within 1 year, 1 year, percent; higher is worse
@@ -376,8 +376,8 @@ The guideline's words (recommendation table row): “It is recommended that the 
 | `pe_points_other_scale` ← `simplified` | `low` < 4, `intermediate` 4–< 11, `high` ≥ 11 |
 | `pe_points_two_level` ← `original` | `pe_unlikely` < 6, `pe_likely` ≥ 6 |
 | `pe_points_two_level` ← `simplified` | `pe_unlikely` < 3, `pe_likely` ≥ 3 |
-| `estimated_pe_prevalence_pct` | *no band ladder declared*: NotApplicable |
-| `estimated_pe_prevalence_two_level_pct` | *no band ladder declared*: NotApplicable |
+| `estimated_pe_prevalence_pct` | *no band ladder applies to this measure* |
+| `estimated_pe_prevalence_two_level_pct` | *no band ladder applies to this measure* |
 
 Band provenance, as verified: printed - every cut-off in both the three-level and the two-level ladders is in Table 5, for the original and the simplified columns.
 
@@ -547,7 +547,7 @@ The guideline's words (section prose): “At follow-up, the four-strata model (T
 | Measure | Run ladder |
 |---|---|
 | `mean_stratum_grade` | `low` < 2, `intermediate_low` 2–< 3, `intermediate_high` 3–< 4, `high` ≥ 4 |
-| `estimated_1y_mortality_pct` | *no band ladder declared*: NotApplicable |
+| `estimated_1y_mortality_pct` | *no band ladder applies to this measure* |
 
 Band provenance, as verified: partially - the four strata, their point values and the WHO-FC / 6MWD / BNP cut-offs are printed in Table 18, but Table 18 prints no mortality bands; the observed 1-year mortality ranges (0-3%, 2-7%, 9-19%, >20%) are printed in section 6.2.7 prose (Section 6.2.7. Comprehensive prognostic evaluation, risk assessment, and treatment goals in the 2022 ESC/ERS Guidelines for the diagnosis and treatment of pulmonary hypertension), and the decimal sub-bands in the description (1.5-2.49, 2.5-3.49, >=3.5) are not printed in ehac237 at all.
 
@@ -906,8 +906,8 @@ The guideline's words (section prose (ungraded 'may be considered'); the score i
 |---|---|
 | `hf_risk_10y` | *no bands published by any cited node*: neither the SMART2-HF publication nor the 2026 ESC HF / CKD guidelines define cut-offs |
 | `hf_risk_lifetime` | *no bands published by any cited node*: neither the SMART2-HF publication nor the 2026 ESC HF / CKD guidelines define cut-offs |
-| `competing_non_hf_death_10y` | *no band ladder declared*: NotApplicable |
-| `hf_free_life_expectancy` | *no band ladder declared*: NotApplicable |
+| `competing_non_hf_death_10y` | *no band ladder applies to this measure* |
+| `hf_free_life_expectancy` | *no band ladder applies to this measure* |
 
 Band provenance, as verified: not printed (no risk bands anywhere); the code's T4-based population/age/do-not-sum claims match the printed table and footnote.
 
@@ -1106,13 +1106,13 @@ The guideline's words (section prose): “the more recent ESC initiated LIFE-HF 
 | `all_cause_death_risk_9y` | *no bands published by any cited node*: neither the LIFE-HF publication nor the 2026 ESC HF guideline defines risk categories |
 | `all_cause_death_risk_10y` | *no bands published by any cited node*: neither the LIFE-HF publication nor the 2026 ESC HF guideline defines risk categories |
 | `all_cause_death_risk_lifetime` | *no bands published by any cited node*: neither the LIFE-HF publication nor the 2026 ESC HF guideline defines risk categories |
-| `hf_hosp_or_death_free_survival_2y` | *no band ladder declared*: NotApplicable |
-| `overall_survival_2y` | *no band ladder declared*: NotApplicable |
-| `competing_non_cv_death_2y` | *no band ladder declared*: NotApplicable |
-| `cv_death_or_hfh_incidence_2y` | *no band ladder declared*: NotApplicable |
-| `hf_hosp_free_median_age` | *no band ladder declared*: NotApplicable |
-| `all_cause_median_survival_age` | *no band ladder declared*: NotApplicable |
-| `treatment_hazard_ratio` | *no band ladder declared*: NotApplicable |
+| `hf_hosp_or_death_free_survival_2y` | *no band ladder applies to this measure* |
+| `overall_survival_2y` | *no band ladder applies to this measure* |
+| `competing_non_cv_death_2y` | *no band ladder applies to this measure* |
+| `cv_death_or_hfh_incidence_2y` | *no band ladder applies to this measure* |
+| `hf_hosp_free_median_age` | *no band ladder applies to this measure* |
+| `all_cause_median_survival_age` | *no band ladder applies to this measure* |
+| `treatment_hazard_ratio` | *no band ladder applies to this measure* |
 
 Band provenance, as verified: not printed - consistent with the code.
 
@@ -1179,9 +1179,9 @@ The guideline's words (table row (informational score-overview table); ehag100 s
 | `hf_hosp_or_cv_death_risk_9y` | *no bands published by any cited node*: neither the LIFE-Preserved publication nor the 2026 ESC HF / CKD guidelines define cut-offs |
 | `hf_hosp_or_cv_death_risk_10y` | *no bands published by any cited node*: neither the LIFE-Preserved publication nor the 2026 ESC HF / CKD guidelines define cut-offs |
 | `hf_hosp_or_cv_death_risk_lifetime` | *no bands published by any cited node*: neither the LIFE-Preserved publication nor the 2026 ESC HF / CKD guidelines define cut-offs |
-| `competing_non_cv_death_2y` | *no band ladder declared*: NotApplicable |
-| `hf_hosp_free_life_expectancy` | *no band ladder declared*: NotApplicable |
-| `treatment_hazard_ratio` | *no band ladder declared*: NotApplicable |
+| `competing_non_cv_death_2y` | *no band ladder applies to this measure* |
+| `hf_hosp_free_life_expectancy` | *no band ladder applies to this measure* |
+| `treatment_hazard_ratio` | *no band ladder applies to this measure* |
 
 Band provenance, as verified: not printed - the code's population/age/do-not-sum claims match the printed T4 entry and footnote.
 
@@ -1214,7 +1214,7 @@ Grades present in the cited text but keyed to something other than this score's 
 
 **Predicts**
 
-- `in_hospital_mortality_pct` — Risk of in-hospital mortality after major cardiac surgery: death during the hospital stay, in hospital, percent; higher is worse
+- `in_hospital_mortality_pct` — Risk of in-hospital mortality after major cardiac surgery: death during the hospital stay, during the hospital stay, percent; higher is worse
 
 **Developed in** — Nashef SA, Roques F, Sharples LD, Nilsson J, Smith C, Goldstone AR, Lockowandt U. EuroSCORE II. Eur J Cardiothorac Surg 2012;41(4):734-744; discussion 744-745. doi:10.1093/ejcts/ezs043. PMID 22378855.
 
