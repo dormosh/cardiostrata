@@ -336,4 +336,10 @@ METHOD.md gained rule 10 from this: an absence claim must name the scope searche
 
 **Guard inventory.** `tests/test_calculators_doc_agrees_with_code.py` (the `docs/calculators.md` node-id ledger: ids match the declarations in both directions, grades match, waivers carry reasons and cannot go stale); `tests/test_core_citations.py` (ids resolve, no prose reference in a citation field, change tables labelled and never an action source, cross-episode ids attributed, no raw id in a payload, index not stale); `tests/test_band_action_consistency.py` (action floors on band floors, one excused mismatch with a reason, banded-measure-without-actions needs a written reason); `tests/test_matrix_agrees_with_code.py` (§A/§B cite only declared nodes or a written waiver, §G resolves, grades match); `tests/test_readme_agrees_with_code.py` (payload blocks byte-equal to live calls, every Table/Figure/§ in the table cited, every grade present, no raw id, positive control). Each carries a failure case of its own, because the 2026-10 gate passed by matching nothing.
 
+**Follow-on.** Publishability — licence file, corpus provenance and the tracked evidence
+subset, instrument rights in the API, payload provenance and typed failures (ADR-0007),
+packaging, CI, release history and the community surface — is planned and executed in
+`2026-12-24-publishability.md`, including what remains blocked on rights holders rather
+than on code.
+
 **Still open, recorded rather than fixed.** `has_bled`'s declared episode (`ehae176`) is the one guideline printing no HAS-BLED number — deliberate, and now commented in the module. `reveal2`'s published score range and strata remain unverified against a node; the reading of Table 20's ">7"/">10" as points is stated, not quoted. Grades quoted inside `guideline.recommendation` strings are verified by hand per node, not by a guard: no check can yet tell that a `(Class I, Level B)` beside an id matches that row. `duke_treadmill` still has no `definition` anchor in `ehae177`.

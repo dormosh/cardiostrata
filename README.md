@@ -6,7 +6,8 @@
 <p align="center">
   <a href="https://www.python.org/downloads/" alt="Python 3.12+"><img src="https://img.shields.io/badge/python-3.12%2B-blue"></a>
   <a href="LICENSE" alt="MIT License"><img src="https://img.shields.io/badge/license-MIT-green"></a>
-  <a href="#"><img src="https://img.shields.io/badge/tests-6720-passing"></a>
+  <a href="https://github.com/nomandormosh/cardiomcp/actions/workflows/ci.yml" alt="CI"><img src="https://github.com/nomandormosh/cardiomcp/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="CHANGELOG.md" alt="release 0.3.0"><img src="https://img.shields.io/badge/release-0.3.0-informational"></a>
 </p>
 
 <p align="center">
@@ -39,8 +40,8 @@ CardioRiskMCP splits the work: the **LLM extracts** variables from natural langu
 
 | Tool | Purpose |
 |------|---------|
-| `list_calculators` | Discover all available scores, each with its description and the measures it returns |
-| `get_calculator_schema` | Retrieve the input and output JSON Schemas for dynamic form and parser generation |
+| `list_calculators` | Discover all available scores: description, the measures each returns, and `usage_terms` — who holds rights to that instrument and what their published terms say |
+| `get_calculator_schema` | Retrieve the input and output JSON Schemas for dynamic form and parser generation, plus that calculator's `usage_terms` |
 | `calculate` | Execute deterministic computation and return the result envelope |
 
 ### Who It's For
@@ -56,25 +57,35 @@ CardioRiskMCP splits the work: the **LLM extracts** variables from natural langu
 ```bash
 git clone https://github.com/nomandormosh/cardiomcp.git
 cd cardiomcp
-pip install -e ".[dev]"
+pip install -e ".[dev]"        # or: pip install .   (there is no PyPI release yet)
 ```
 
-### Run the Server
+Python 3.12 or newer. Two runtime dependencies, both version-bounded: `fastmcp` and
+`pydantic`. The package ships its citation data — an installed copy needs no corpus
+server, no API key, and no network.
+
+### Run the server
 
 ```bash
-python -m cardioriskmcp.server
-# Streamable-HTTP on http://127.0.0.1:8000/mcp
+cardioriskmcp                    # streamable-HTTP on http://127.0.0.1:8000/mcp
+cardioriskmcp --stdio            # stdio transport: no socket at all
+cardioriskmcp --host 0.0.0.0 --port 8000   # deliberate exposure; read SECURITY.md first
 ```
 
-`python run.py` is equivalent and needs no `pip install` — it only puts the repo root on `sys.path`.
+`python -m cardioriskmcp.server` and `python run.py` are equivalent to the console script
+and need no install. The default bind address is loopback: the server has no
+authentication of its own, and exposing it is something you decide, not a default.
 
-### Run Tests
+### Run the tests
 
 ```bash
-pytest tests/ -q
+pytest tests/ -q          # ~7050 tests, no skips
+python -m build && python scripts/smoke_installed_package.py   # the wheel, run outside the repo
 ```
 
-The suite is 6720 tests at 0.2.0; the count is whatever `pytest` prints, so trust the run over this sentence.
+The count is whatever `pytest` prints; trust the run over this sentence. CI
+([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the suite on 3.12 and
+3.13 plus four `--check` guards that keep the generated documents equal to the code.
 
 ---
 
@@ -115,7 +126,21 @@ In your IDE's MCP settings (`mcp.json`):
 
 ### Stdio clients
 
-`run.py` starts the HTTP server, so a `command`/`args` block pointing at it will not work — a stdio client would spawn a process speaking HTTP and hang. For a stdio transport, launch it through the `fastmcp` CLI instead (no install needed beyond the dependency):
+Install the package and spawn the console script with `--stdio`; nothing listens on a
+port, and the client owns the process:
+
+```json
+{
+  "mcpServers": {
+    "cardioriskmcp": {
+      "command": "cardioriskmcp",
+      "args": ["--stdio"]
+    }
+  }
+}
+```
+
+Without an install, the `fastmcp` CLI route still works:
 
 ```json
 {
@@ -180,6 +205,11 @@ That is what the envelope actually says — the agent is reading `band`, `band_s
 ```json
 {
   "calculator_id": "cha2ds2_vasc",
+  "provenance": {
+    "contract_version": "1.0.0",
+    "package_version": "0.3.0",
+    "corpus_stamp": "esc-index/ed4c6b298d"
+  },
   "guideline": {
     "episode": "ehaa612",
     "definition": "Table 8 (CHA2DS2-VASc score) of the 2020 ESC Guidelines for the diagnosis and management of atrial fibrillation",
@@ -341,6 +371,11 @@ Calculators that accept an incomplete variable set return the grading detail as 
 ```json
 {
   "calculator_id": "pah_risk_3strata",
+  "provenance": {
+    "contract_version": "1.0.0",
+    "package_version": "0.3.0",
+    "corpus_stamp": "esc-index/ed4c6b298d"
+  },
   "guideline": {
     "episode": "ehac237",
     "definition": "Table 16 (Comprehensive risk assessment in pulmonary arterial hypertension (three-strata model)) of the 2022 ESC/ERS Guidelines for the diagnosis and treatment of pulmonary hypertension",
@@ -609,10 +644,90 @@ To add a calculator, start at [docs/adr/README.md](docs/adr/README.md): the ADR 
 
 ## Privacy & Security
 
-- **Local execution** — all calculations run on your machine
-- **No PII storage** — CardioRiskMCP is stateless
-- **No network calls** — zero outbound requests
+- **Local execution** — all calculations run on your machine; the default bind address is
+  loopback, and `--stdio` opens no socket at all
+- **No PII storage** — CardioRiskMCP is stateless: no database, no files, no log of the
+  parameters it is handed
+- **No outbound calls** — the citation data ships inside the package
 - **No API keys** — zero credentials to manage
+- **No authentication** — the server has none. If you bind it to a routable address, put
+  a proxy with TLS and authentication in front, and treat every request payload as
+  identifiable health data: whatever you put in front of this tool may keep it.
+  See [SECURITY.md](SECURITY.md).
+
+Anything you pass to `calculate` is patient-shaped data. Send the minimum a score needs:
+integer age rather than date of birth, a range rather than an exact measurement where the
+score accepts one.
+
+---
+
+## Provenance: what produced this number
+
+Every payload carries a `provenance` block:
+
+```json
+"provenance": {
+  "contract_version": "1.0.0",
+  "package_version": "0.3.0",
+  "corpus_stamp": "esc-index/ed4c6b298d"
+}
+```
+
+`contract_version` is the version of the envelope contract itself — it moves when a
+field is added or a field's meaning changes, so a consumer that pinned something can
+tell when to re-read. `package_version` is the release. `corpus_stamp` is the digest of
+the guideline index the citations in this payload resolved against
+([`docs/audit/esc-index/PROVENANCE.md`](docs/audit/esc-index/PROVENANCE.md)), so a result
+stored today can be re-interpreted in three years without guessing which edition of
+which table produced it. Payloads from before 0.3.0 have no `provenance` field; read
+that as contract version 0.
+
+Alongside it, `guideline.edition` names the edition a *citation* belongs to — "2017" for
+a focused update, "2024" for current AF text — and `warnings[]` says when the instrument
+is superseded, when the corpus itself disagrees with this ladder, or when the caller is
+outside the population a guideline studied.
+
+## Failure, as data
+
+`calculate` and `get_calculator_schema` do not throw at you; they answer with a payload:
+
+```json
+{
+  "ok": false,
+  "error": {
+    "code": "invalid_input",
+    "calculator_id": "cha2ds2_vasc",
+    "requested": "cha2ds2_vasc",
+    "errors": [
+      {"field": "sex", "type": "missing", "message": "Field required"},
+      {"field": "systolic_bp", "type": "extra_forbidden", "message": "Extra inputs are not permitted"}
+    ]
+  }
+}
+```
+
+Four codes: `unknown_calculator` and `invalid_input` are the caller's, and name the
+offending fields; `calculator_defect` and `internal_error` are ours. The Python API
+raises matching classes from `cardioriskmcp/core/errors.py`, all of them `ValueError`
+subclasses, with the same payload on `.details`. An unknown parameter key is an error,
+never a quiet omission — a score computed without a variable the caller believes it
+supplied is the failure mode this tool cannot have.
+
+## Rights: what the MIT licence does not cover
+
+`LICENSE` is MIT, and it covers this project's code, tests and documentation. It cannot
+cover the instruments: `QRISK®`, `EuroSCORE II`, `PREVENT™`, `SCORE2` and `HeartScore®`
+are trademarks or licensed products of other bodies, several derivation articles are not
+open access, and every calculator that declares a guideline edition cites ESC material
+whose terms read "personal and educational use only. No commercial use is authorised."
+
+So `list_calculators` and `get_calculator_schema` return a `usage_terms` block per
+calculator — status (`licence_required`, `ask_first`, `attribution_only`,
+`no_terms_found`), the rights holder, the sentence their source states, the URL, and the
+date it was read — and
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) is the long form, including what this
+repository deliberately does **not** redistribute. Read it before you ship anything
+beyond your own research.
 
 ---
 
@@ -624,4 +739,22 @@ CardioRiskMCP is for informational and research purposes only. It is **not** int
 
 ## License
 
-[MIT License](LICENSE)
+[MIT License](LICENSE) — this project's code, tests and documentation.
+
+That grant does not extend to the instruments or the guideline material referenced here.
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) records, per calculator, who holds
+rights, what their published terms say, and which files this repository deliberately
+does not redistribute. Trademarks (`QRISK®`, `EuroSCORE`/`EuroSCORE II`, `HeartScore®`,
+`PREVENT™`, `SCORE2`) are named descriptively to identify the scores implemented; this
+project is not affiliated with or endorsed by the ESC, AHA, ERS, EACTS, the QRISK team,
+Royal Papworth Hospital, or the Framingham Heart Study.
+
+## Governance and history
+
+- [CHANGELOG.md](CHANGELOG.md) — releases, and every change that moves a band or a grade
+- [CONTRIBUTING.md](CONTRIBUTING.md) — the citation rules, the guards, and how to add a calculator
+- [SECURITY.md](SECURITY.md) — supported versions, the threat model, private reporting
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
+- [docs/adr/README.md](docs/adr/README.md) — the design decisions and the ones still open
+- [docs/audit/](docs/audit/) — the grounding audits, the calculator matrix, and the
+  provenance of the corpus index they were checked against
