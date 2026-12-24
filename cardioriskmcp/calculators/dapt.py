@@ -128,10 +128,19 @@ class DaptCalculator(BaseCalculator[DaptInput]):
     # ("The use of risk scores designed to evaluate the benefits and risks of
     # different DAPT durations may be considered", Class IIb, Level A); it
     # attaches no action to a score threshold, so `actions` stays null.
+    # `chk_017_02_a44dfbb3` is the band source, not a fallback: Table 3, the
+    # guideline's own "risk scores validated for DAPT duration" table, prints a
+    # PRECISE-DAPT column and a DAPT score header with no cut-off row, so the
+    # only node that states "a high-risk score (i.e. >= 2)" is the prose. Citing
+    # the table for this ladder would attribute a number it does not print.
     guideline = Guideline(
         episode="ehx419",
         definition="chk_017_02_a44dfbb3",
-        bands="chk_017_02_a44dfbb3",
+        bands=(
+            "chk_017_02_a44dfbb3 (prose: a high-risk score is >= 2 and a "
+            "low-risk score < 2); tbl_ehx419-T3 is the risk-score table but "
+            "prints the PRECISE-DAPT cut-off only, so it cannot band this ladder"
+        ),
         recommendation="tbl_ehx419-T7 (Class IIb, Level A)",
     )
     measures = (DAPT_POINTS,)
@@ -146,7 +155,14 @@ class DaptCalculator(BaseCalculator[DaptInput]):
         return (
             "DAPT Score predicts which patients will benefit from prolonged dual antiplatelet therapy "
             "(>12 months) after coronary stent placement. Score >= 2 favors prolonged DAPT; "
-            "score < 2 favors standard 12-month DAPT."
+            "score < 2 favors standard 12-month DAPT. Both halves come from the "
+            "trial results the guideline reports, not from a graded recommendation: "
+            "at >= 2 a prolonged 30-month DAPT reduced ischaemic events (NNT for "
+            "benefit 34) with only a modest increase in bleeding (NNT for harm 272), "
+            "while below 2 prolongation gave no reduction in ischaemic events and a "
+            "significant increase in moderate/major bleeding (NNT for harm 64). The "
+            "harm below 2 is the half an escalation-only action ladder cannot state, "
+            "so it is spelled out here."
         )
 
     def get_input_model(self) -> type[DaptInput]:

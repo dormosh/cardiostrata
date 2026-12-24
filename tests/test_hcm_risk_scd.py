@@ -41,6 +41,7 @@ from cardioriskmcp.calculators.hcm_risk_scd import (
 from cardioriskmcp.core.envelope import RiskResult, Variable
 from cardioriskmcp.core.resolution import resolve_band
 from tests.helpers.envelope import (
+    cites,
     assert_action,
     assert_band,
     assert_headline,
@@ -357,6 +358,22 @@ class TestActionLadder:
         assert action.action == "ICD may be considered"
         assert [a.at_least for a in get_measure(result, KEY).actions] == [4.0]
 
+    def test_each_action_carries_the_class_the_flow_chart_prints(self, calculator):
+        """Figure 16 grades its boxes: "(Class IIb)" at 4 to <6%, "(Class IIa)" at >=6%.
+
+        It prints no level of evidence anywhere, so `level` stays null: the grade is
+        copied from the figure, not completed from a recommendation table that does
+        not grade this branch.
+        """
+        by_floor = {
+            action.at_least: action
+            for action in get_measure(
+                calculator.calculate(REFERENCE_PATIENT), KEY
+            ).actions
+        }
+        assert (by_floor[4.0].clazz, by_floor[4.0].level) == ("IIb", None)
+        assert (by_floor[6.0].clazz, by_floor[6.0].level) == ("IIa", None)
+
     def test_the_high_rung_crosses_both_actions_in_ascending_order(self, calculator):
         result = calculator.calculate(REFERENCE_PATIENT)
         assert_action(result, KEY, 4.0, ACTION_SOURCE)
@@ -484,10 +501,10 @@ class TestEnvelopeShape:
         `chk_062_13_d51a88dc` is where the score is named and described."""
         guideline = calculator.calculate(REFERENCE_PATIENT).guideline
         assert guideline.episode == "ehad194"
-        assert guideline.definition == "chk_062_13_d51a88dc"
-        assert guideline.bands == "fig_ehad194-f16"
-        assert "fig_ehad194-f16" in guideline.recommendation
-        assert "tbl_ehad194-ILT23" in guideline.recommendation
+        assert guideline.definition == cites("chk_062_13_d51a88dc")
+        assert guideline.bands == cites("fig_ehad194-f16")
+        assert cites("fig_ehad194-f16") in guideline.recommendation
+        assert cites("tbl_ehad194-ILT23") in guideline.recommendation
 
 
 class TestReferenceVerification:

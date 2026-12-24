@@ -16,8 +16,14 @@ from cardioriskmcp.core.base import (
     Computation,
     normalize_sex,
 )
-from cardioriskmcp.core.declaration import Band, BandLadder, ByInput, MeasureSpec
-from cardioriskmcp.core.envelope import Guideline
+from cardioriskmcp.core.declaration import (
+    Band,
+    BandLadder,
+    BucketLadder,
+    ByInput,
+    MeasureSpec,
+)
+from cardioriskmcp.core.envelope import Action, Guideline
 
 
 
@@ -207,19 +213,63 @@ CVD_10Y = MeasureSpec(
         field="age",
         bucket=_age_bucket,
         ladders={
-            "under_50": BandLadder(
-                bands=[
-                    Band(slug="low_to_moderate", at_least=None),
-                    Band(slug="high", at_least=2.5),
-                    Band(slug="very_high", at_least=7.5),
-                ]
+            "under_50": BucketLadder(
+                band=BandLadder(
+                    bands=[
+                        Band(slug="low_to_moderate", at_least=None),
+                        Band(slug="high", at_least=2.5),
+                        Band(slug="very_high", at_least=7.5),
+                    ]
+                ),
+                actions=[
+                    Action(
+                        at_least=2.5,
+                        action=(
+                            "treatment of ASCVD risk factors should be considered, "
+                            "taking risk modifiers, lifetime risk, treatment benefit "
+                            "and patient preferences into account"
+                        ),
+                        source="tbl_ehab484-T23",
+                        clazz="IIa",
+                        level="C",
+                    ),
+                    Action(
+                        at_least=7.5,
+                        action="treatment of ASCVD risk factors is recommended",
+                        source="tbl_ehab484-T23",
+                        clazz="I",
+                        level="C",
+                    ),
+                ],
             ),
-            "age_50_69": BandLadder(
-                bands=[
-                    Band(slug="low_to_moderate", at_least=None),
-                    Band(slug="high", at_least=5.0),
-                    Band(slug="very_high", at_least=10.0),
-                ]
+            "age_50_69": BucketLadder(
+                band=BandLadder(
+                    bands=[
+                        Band(slug="low_to_moderate", at_least=None),
+                        Band(slug="high", at_least=5.0),
+                        Band(slug="very_high", at_least=10.0),
+                    ]
+                ),
+                actions=[
+                    Action(
+                        at_least=5.0,
+                        action=(
+                            "treatment of ASCVD risk factors should be considered, "
+                            "taking risk modifiers, lifetime risk, treatment benefit "
+                            "and patient preferences into account"
+                        ),
+                        source="tbl_ehab484-T23",
+                        clazz="IIa",
+                        level="C",
+                    ),
+                    Action(
+                        at_least=10.0,
+                        action="treatment of ASCVD risk factors is recommended",
+                        source="tbl_ehab484-T23",
+                        clazz="I",
+                        level="C",
+                    ),
+                ],
             ),
         },
     ),
@@ -271,7 +321,15 @@ class Score2Calculator(BaseCalculator[Score2Input]):
         return (
             "SCORE2 (Systematic COronary Risk Evaluation 2) estimates 10-year "
             "coronary heart disease risk for patients without prior CVD or diabetes. Valid for ages "
-            "40-69."
+            "40-69. The risk categories are age-specific: under 50 the cut-offs "
+            "are 2.5% and 7.5%, at 50-69 they are 5% and 10%. Treatment of ASCVD "
+            "risk factors is recommended in the very-high band and should be "
+            "considered in the high band (Class I, Level C and Class IIa, Level C), "
+            "with risk modifiers, lifetime risk, treatment benefit and patient "
+            "preferences taken into account. The bottom rung is what the guideline "
+            "calls low-to-moderate CVD risk, where risk factor treatment is "
+            "generally not recommended - a floor-band statement the action ladder "
+            "cannot carry, so it is stated here."
         )
 
     def get_input_model(self) -> type[Score2Input]:

@@ -71,6 +71,7 @@ from cardioriskmcp.core.declaration import (
     NOT_APPLICABLE,
     Band,
     BandLadder,
+    BucketLadder,
     ByInput,
     MeasureSpec,
     NoBandsPublished,
@@ -97,19 +98,23 @@ AGE_LADDER = ByInput(
     field="age",
     bucket=lambda age: "under_50" if age < 50 else "age_50_69",
     ladders={
-        "under_50": BandLadder(
-            bands=[
-                Band(slug="low_to_moderate", at_least=None),
-                Band(slug="high", at_least=2.5),
-                Band(slug="very_high", at_least=7.5),
-            ]
+        "under_50": BucketLadder(
+            band=BandLadder(
+                bands=[
+                    Band(slug="low_to_moderate", at_least=None),
+                    Band(slug="high", at_least=2.5),
+                    Band(slug="very_high", at_least=7.5),
+                ]
+            )
         ),
-        "age_50_69": BandLadder(
-            bands=[
-                Band(slug="low_to_moderate", at_least=None),
-                Band(slug="high", at_least=5.0),
-                Band(slug="very_high", at_least=10.0),
-            ]
+        "age_50_69": BucketLadder(
+            band=BandLadder(
+                bands=[
+                    Band(slug="low_to_moderate", at_least=None),
+                    Band(slug="high", at_least=5.0),
+                    Band(slug="very_high", at_least=10.0),
+                ]
+            )
         ),
     },
 )
@@ -321,7 +326,9 @@ def test_a_by_input_ladder_resolving_to_no_bands_still_records_the_bucket():
                 bands=ByInput(
                     field="sex",
                     bucket=lambda sex: sex,
-                    ladders={"male": NoBandsPublished(reason=UNBANDED_REASON)},
+                    ladders={
+                        "male": BucketLadder(band=NoBandsPublished(reason=UNBANDED_REASON))
+                    },
                 ),
             ),
         )

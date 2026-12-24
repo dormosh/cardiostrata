@@ -26,6 +26,7 @@ from cardioriskmcp.calculators.duke_treadmill import (
 from cardioriskmcp.core.envelope import RiskResult
 from tests.helpers.envelope import (
     assert_band,
+    cites,
     assert_headline,
     assert_value,
     get_measure,
@@ -380,7 +381,7 @@ class TestEnvelopeShape:
         """
         low = get_measure(calculator.calculate(_input(10.0, 0.0, 0)), SCORE_KEY)
         assert [(a.at_least, a.source) for a in low.actions] == [
-            (5.0, "chk_021_03_6bfde87d")
+            (5.0, cites("chk_021_03_6bfde87d"))
         ]
         moderate = get_measure(calculator.calculate(_input(0.0, 2.0, 0)), SCORE_KEY)
         assert moderate.actions == []

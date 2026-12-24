@@ -15,12 +15,16 @@ moves DOWNWARD under round-then-band (design §6.3.1): the deleted
 `TestGridBoundary` pins both directions on real patients found in the input space,
 and the migration commit body records the sweep count.
 
-Two disclosures are pinned here. Design §9.4's saturation rule is value-triggered,
+Three disclosures are pinned here. Design §9.4's saturation rule is value-triggered,
 not clamp-triggered, and this module has no clamp: `exp(L) / (1 + exp(L))` is
 confined to (0, 1), so the only reachable branch is `saturation_risk`, and the
-salvage patient at 99.49% is where it fires. And no `assumptions` record is
-produced, because the five defaulted categorical inputs are the model's published
-reference categories rather than selectors the calculator picked between (§9.1).
+salvage patient at 99.49% is where it fires. The band-ladder provenance warning
+(plan Task 6) is standing rather than value-triggered: ESC prints one EuroSCORE II
+cut-off and it is a <4% ceiling, so `TestBandLadderGapDisclosure` pins that every
+result says the middle and high rungs are this module's triage. And no `assumptions`
+record is produced, because the five defaulted categorical inputs are the model's
+published reference categories rather than selectors the calculator picked between
+(§9.1).
 
 `sex` is the input field name. It used to be `gender` — the only calculator in the
 corpus that spelled it that way — and Task 28 renamed it to match the rest of the
@@ -45,6 +49,7 @@ from cardioriskmcp.calculators.euroscore_ii import (
 from cardioriskmcp.core.envelope import RiskResult
 from cardioriskmcp.core.resolution import resolve_band
 from tests.helpers.envelope import (
+    cites,
     assert_band,
     assert_headline,
     assert_value,
@@ -443,6 +448,42 @@ class TestSaturationDisclosure:
         assert not _saturation_disclosures(94.99)
 
 
+class TestBandLadderGapDisclosure:
+    """The rungs ESC does not print are disclosed, not quietly kept (plan Task 6).
+
+    `ehaf194` prints one EuroSCORE II number and it is a <4% ceiling. `ehy394`
+    Sec 5.3.1 states there are no established cut-offs for this score at all, and
+    the <4% / 4-8% / >8% tiers belong to STS-PROM. The ladder is kept because a
+    caller still needs a triage of surgical risk, so the gap travels with every
+    result as a standing `guideline_gap` warning.
+    """
+
+    @pytest.mark.parametrize("patient", [
+        BELOW_MODERATE_FLOOR, ON_RAW_HIGH_EDGE, ON_HIGH_FLOOR, SALVAGE_PATIENT,
+    ])
+    def test_the_gap_is_standing_not_rung_dependent(self, calculator, patient):
+        warnings = assert_warning(calculator.calculate(patient), "guideline_gap")
+        assert len(warnings) == 1
+
+    def test_the_message_says_which_score_prints_the_tiers(self, calculator):
+        message = assert_warning(
+            calculator.calculate(ON_HIGH_FLOOR), "guideline_gap"
+        )[0].message
+        assert cites("chk_030_02_01178252") in message
+        assert (
+            "There are no established cut-offs for low predicted surgical mortality "
+            "based on the EuroSCORE II or STS score" in message
+        )
+        assert "printed for STS-PROM, not for this score" in message
+        assert cites("chk_050_01_7bf4125b") in message
+        assert cites("chk_103_02_92555a7c") in message
+        # The population where a >8% reading was ever used, and the caveat on it.
+        assert "overestimate risk in patients considered for TAVI" in message
+        assert cites("chk_023_01_1a65491a") in message
+        # Whether the caller sees an id is pinned globally by
+        # tests/test_core_citations.py::test_no_payload_string_carries_a_raw_node_id.
+
+
 class TestEnvelopeShape:
     def test_result_is_a_risk_result_with_one_measure(self, calculator):
         result = calculator.calculate(ON_HIGH_FLOOR)
@@ -501,14 +542,24 @@ class TestEnvelopeShape:
         """
         guideline = calculator.calculate(ON_HIGH_FLOOR).guideline
         assert guideline.episode == "ehaf194"
-        assert guideline.bands == (
-            "tbl_ehaf194-ILT4 (footnote \u1d05: low surgical risk = "
-            "STS-PROM and EuroSCORE II <4%)"
-        )
+        bands = guideline.bands
+        # Task 6: the payload names which rung the footnote prints and which does
+        # not come from EuroSCORE II text at all.
+        assert bands.startswith(cites("tbl_ehaf194-ILT4"))
+        assert "prints one EuroSCORE II number, a ceiling" in bands
+        assert "The 8.01 floor is printed for EuroSCORE II nowhere in ehaf194" in bands
+        assert "the <4% / 4-8% / >8% triple is the STS-PROM" in bands
+        assert cites("chk_050_01_7bf4125b") in bands
+        assert cites("chk_103_02_92555a7c") in bands
+        assert cites("chk_030_02_01178252") in bands
+        # Each cross-episode node is attributed to its own guideline section.
+        assert "ehae177 Sec 4.4.4" in bands
+        assert "ehab368 Sec 12.3.1" in bands
+        assert "ehy394 Sec" in bands
         assert "2021" in guideline.recommendation
         assert "superseded" in guideline.recommendation
         assert "Class I, Level B" in guideline.recommendation
-        assert guideline.definition == "chk_023_01_1a65491a"
+        assert guideline.definition == cites("chk_023_01_1a65491a")
         assert "Nashef" in guideline.primary_publication
 
 

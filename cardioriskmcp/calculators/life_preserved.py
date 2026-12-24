@@ -1256,10 +1256,19 @@ class LifePreservedCalculator(BaseCalculator[LifePreservedInput]):
     # footnote is the source of the do-not-sum warning below.
     guideline = Guideline(
         episode="ehag100",
-        definition="tbl_ehag098-T4",
+        # Both slots sit in the declared episode; the 2026 CKD table that lists
+        # the score is cited for the population and the kidney-failure footnote,
+        # not as this guideline's definition of it.
+        definition=(
+            "chk_030_01_7dc0a3e4 (ehag100 Sec 4.3 names LIFE-Preserved and "
+            "states what it estimates: HF hospitalization or CV death in "
+            "established HFpEF)"
+        ),
         recommendation=(
-            "chk_030_01_7dc0a3e4 (ehag100 Sec 4.3 names LIFE-Preserved; no "
-            "recommendation class assigned)"
+            "chk_030_01_7dc0a3e4 (ehag100 Sec 4.3: the scores 'may be helpful in "
+            "identifying high-risk patients'; no recommendation class assigned); "
+            "population, age criterion and the do-not-sum footnote are "
+            "tbl_ehag098-T4 (2026 CKD/ESC-ERA Table 4)"
         ),
         primary_publication=(
             "Reitsma TH, Savarese G, Kuzma L, Deo SV, Pennells L, Hageman SHJ, "

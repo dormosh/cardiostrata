@@ -497,16 +497,20 @@ class TestSexSelectedLadder:
         assert STROKE_RISK_POINTS.precision == 0
         assert STROKE_RISK_POINTS.bands.field == "sex"
         assert sorted(STROKE_RISK_POINTS.bands.ladders) == ["female", "male"]
-        for ladder in STROKE_RISK_POINTS.bands.ladders.values():
+        for record in STROKE_RISK_POINTS.bands.ladders.values():
             floors = [
-                band.at_least for band in ladder.bands if band.at_least is not None
+                band.at_least
+                for band in record.band.bands
+                if band.at_least is not None
             ]
             assert all(floor == round(floor) for floor in floors)
         assert [
-            band.at_least for band in STROKE_RISK_POINTS.bands.ladders["male"].bands
+            band.at_least
+            for band in STROKE_RISK_POINTS.bands.ladders["male"].band.bands
         ] == [None, 1.0, 2.0]
         assert [
-            band.at_least for band in STROKE_RISK_POINTS.bands.ladders["female"].bands
+            band.at_least
+            for band in STROKE_RISK_POINTS.bands.ladders["female"].band.bands
         ] == [None, 2.0, 3.0]
 
 
@@ -573,12 +577,83 @@ class TestEnvelopeShape:
 
     def test_interpretation_is_the_banded_template(self, calculator):
         """No proximity clause: on an integer ladder a value is either exactly on a
-        closed edge (suppressed) or a whole point away from it (design §8.3)."""
-        measure = get_measure(calculator.calculate(INPUT_BY_SCORE["female"][3]), POINTS_KEY)
-        assert measure.interpretation == f"{measure.label}: 3.0 points — high."
+        closed edge (suppressed) or a whole point away from it (design §8.3).
 
-    def test_no_warnings_are_recorded(self, calculator):
-        """The measure is banded under both ladders, so the base emits no standing
-        warning, and nothing else is defaulted, imputed or capped."""
+        The action clause follows the band clause, and one clause carries any number
+        of crossed thresholds (design §8.2, Review Focus 4): at 3 a woman has crossed
+        both the IIa/B rung (>= 2 in women) and the I/A rung (>= 3 in women), so the
+        two declared sentences are joined by a semicolon rather than emitted twice.
+        """
+        measure = get_measure(calculator.calculate(INPUT_BY_SCORE["female"][3]), POINTS_KEY)
+        assert measure.interpretation == (
+            f"{measure.label}: 3.0 points — high. oral anticoagulation should be "
+            "considered to prevent thrombo-embolic events; oral anticoagulation is "
+            "recommended to prevent thrombo-embolic events."
+        )
+
+    def test_the_only_warning_is_the_superseded_instrument(self, calculator):
+        """The measure is banded under both ladders, so the base emits no §6.6
+        warning, and nothing is defaulted, imputed or capped. What stays on every
+        result is the disclosure that the 2024 AF guideline replaced the
+        instrument: a caller choosing between this calculator and `cha2ds2_va`
+        cannot tell them apart from the number alone."""
         result = calculator.calculate(INPUT_BY_SCORE["male"][2])
-        assert result.warnings == []
+        assert [warning.code for warning in result.warnings] == [
+            "instrument_superseded"
+        ]
+        message = result.warnings[0].message
+        assert "CHA2DS2-VA" in message
+        assert "cha2ds2_va" in message
+
+
+class TestSexKeyedActionLadder:
+    """Table 29 of the 2020 AF guideline grades anticoagulation by sex.
+
+    "Oral anticoagulation is recommended ... >=2 in men or >=3 in women" is
+    Class I, Level A, and "should be considered ... 1 in men or 2 in women" is
+    Class IIa, Level B. A flat action list would hand a woman at 2 points the
+    Class I sentence that belongs to her at 3.
+    """
+
+    @pytest.fixture
+    def calculator(self):
+        return Cha2ds2VascCalculator()
+
+    def test_each_sex_declares_its_own_thresholds(self):
+        assert [
+            (a.at_least, a.clazz, a.level)
+            for a in STROKE_RISK_POINTS.bands.ladders["male"].actions
+        ] == [(1, "IIa", "B"), (2, "I", "A")]
+        assert [
+            (a.at_least, a.clazz, a.level)
+            for a in STROKE_RISK_POINTS.bands.ladders["female"].actions
+        ] == [(2, "IIa", "B"), (3, "I", "A")]
+
+    def test_two_points_in_a_woman_is_not_yet_the_recommended_threshold(self, calculator):
+        woman = get_measure(calculator.calculate(INPUT_BY_SCORE["female"][2]), POINTS_KEY)
+        assert woman.band == "moderate"
+        assert [(a.at_least, a.clazz, a.level) for a in woman.actions] == [
+            (2, "IIa", "B")
+        ]
+        man = get_measure(calculator.calculate(INPUT_BY_SCORE["male"][2]), POINTS_KEY)
+        assert man.band == "high"
+        assert [(a.at_least, a.clazz, a.level) for a in man.actions] == [
+            (1, "IIa", "B"),
+            (2, "I", "A"),
+        ]
+
+    def test_the_lowest_reachable_score_crosses_nothing_under_either_ladder(
+        self, calculator
+    ):
+        """A man at 0 and a woman at her floor (1, for the sex point) get no action.
+
+        The Class I/A negative row of Table 29 — no antithrombotic therapy at 0 in
+        men or 1 in women — is a prohibition, so the escalation-only ladder cannot
+        carry it; the empty action list is as far as the data goes.
+        """
+        for sex in ("male", "female"):
+            floor = min(INPUT_BY_SCORE[sex])
+            measure = get_measure(
+                calculator.calculate(INPUT_BY_SCORE[sex][floor]), POINTS_KEY
+            )
+            assert measure.actions == []

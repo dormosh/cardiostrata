@@ -148,7 +148,11 @@ class PreciseDaptCalculator(BaseCalculator[PreciseDaptInput]):
         return (
             "PRECISE-DAPT Score estimates out-of-hospital bleeding risk in patients treated with "
             "dual antiplatelet therapy (DAPT) after percutaneous coronary intervention (PCI). "
-            "Score >= 25 indicates High Bleeding Risk (HBR)."
+            "Score >= 25 indicates High Bleeding Risk (HBR). The guideline's "
+            "risk-score table reads the cut-off in both directions: >= 25 points to "
+            "short DAPT (3-6 months), < 25 to standard/long DAPT (12-24 months). "
+            "Only the >= 25 side can be an action here - the other is a floor-band "
+            "statement, and the escalation-only ladder has no ceiling form."
         )
 
     def get_input_model(self) -> type[PreciseDaptInput]:

@@ -61,13 +61,14 @@ from cardioriskmcp.core.base import (
     Computation,
 )
 from cardioriskmcp.core.declaration import (
+    BucketLadder,
     NOT_APPLICABLE,
     Band,
     BandLadder,
     ByInput,
     MeasureSpec,
 )
-from cardioriskmcp.core.envelope import Assumption, Guideline, Warning
+from cardioriskmcp.core.envelope import Action, Assumption, Guideline, Warning
 from cardioriskmcp.core.resolution import resolve_band
 
 
@@ -178,6 +179,74 @@ TWO_LEVEL_BANDS: dict[GenevaVersion, BandLadder] = {
             Band(slug="pe_likely", at_least=3),
         ]
     ),
+}
+
+# The one action Table 17 conditions on this rule's output: "Initiation of
+# anticoagulation is recommended without delay in patients with high or
+# intermediate clinical probability of PE while diagnostic workup is in progress"
+# (Class I, Level C). High or intermediate is the floor of the `intermediate` rung,
+# which Table 5 prints in points for each scale, so the action ladder is keyed to
+# the same `version` bucket as the band ladder: 4 original, 2 simplified.
+# Table 17's other two rows cannot be declared here: D-dimer measurement is
+# recommended at LOW or intermediate probability (Class I, Level A) and is "not
+# recommended" at high probability (Class III, Level A) — a ceiling and a
+# prohibition, and the action ladder is escalation-only (ADR-0004 known gap 3).
+# Both are stated in `description` instead.
+ANTICOAGULATION_ACTIONS: dict[GenevaVersion, list[Action]] = {
+    GenevaVersion.ORIGINAL: [
+        Action(
+            at_least=4,
+            action=(
+                "initiate anticoagulation without delay while the diagnostic "
+                "workup is in progress"
+            ),
+            source="tbl_ehz405-T17",
+            clazz="I",
+            level="C",
+        )
+    ],
+    GenevaVersion.SIMPLIFIED: [
+        Action(
+            at_least=2,
+            action=(
+                "initiate anticoagulation without delay while the diagnostic "
+                "workup is in progress"
+            ),
+            source="tbl_ehz405-T17",
+            clazz="I",
+            level="C",
+        )
+    ],
+}
+
+# The same rule on the two-level classification: PE-likely is 6 original, 3
+# simplified (Table 5), which is where Table 17's "high or intermediate clinical
+# probability" and the likely/unlikely algorithm branch coincide.
+ANTICOAGULATION_ACTIONS_TWO_LEVEL: dict[GenevaVersion, list[Action]] = {
+    GenevaVersion.ORIGINAL: [
+        Action(
+            at_least=6,
+            action=(
+                "initiate anticoagulation without delay while the diagnostic "
+                "workup is in progress"
+            ),
+            source="tbl_ehz405-T17",
+            clazz="I",
+            level="C",
+        )
+    ],
+    GenevaVersion.SIMPLIFIED: [
+        Action(
+            at_least=3,
+            action=(
+                "initiate anticoagulation without delay while the diagnostic "
+                "workup is in progress"
+            ),
+            source="tbl_ehz405-T17",
+            clazz="I",
+            level="C",
+        )
+    ],
 }
 
 # Highest reachable total per version, from enumerating every combination of
@@ -374,9 +443,20 @@ def _version_bucket(version: Any) -> str:
     return GenevaVersion(version).value
 
 
-def _ladders_by_bucket(bands: dict[GenevaVersion, BandLadder]) -> dict[str, BandLadder]:
-    """The same declared ladders keyed by bucket name, for a `ByInput` declaration."""
-    return {version.value: ladder for version, ladder in bands.items()}
+def _ladders_by_bucket(
+    bands: dict[GenevaVersion, BandLadder], actions: dict[GenevaVersion, list[Action]]
+) -> dict[str, BucketLadder]:
+    """Band and action ladders of one bucket, keyed by bucket name, for `ByInput`.
+
+    Table 17's anticoagulation row is graded on clinical probability, and Table 5
+    prints that probability in points for BOTH scales: `>= 4` original, `>= 2`
+    simplified. One flat action list would apply one scale's threshold to the other
+    scale's patients, so the action ladder travels with the band ladder.
+    """
+    return {
+        version.value: BucketLadder(band=ladder, actions=actions[version])
+        for version, ladder in bands.items()
+    }
 
 
 # The selected scale's total, banded on the three-level ladder that moves with
@@ -392,7 +472,7 @@ PE_POINTS = MeasureSpec(
     bands=ByInput(
         field="version",
         bucket=_version_bucket,
-        ladders=_ladders_by_bucket(THREE_LEVEL_BANDS),
+        ladders=_ladders_by_bucket(THREE_LEVEL_BANDS, ANTICOAGULATION_ACTIONS),
     ),
 )
 
@@ -410,9 +490,16 @@ PE_POINTS_OTHER_SCALE = MeasureSpec(
     bands=ByInput(
         field="version",
         bucket=_version_bucket,
+        # No actions: this measure reports what the OTHER scale's total would be,
+        # so attaching the anticoagulation ladder here would state the same advice
+        # twice in one response, on a number that is not the one being acted on.
         ladders={
-            GenevaVersion.ORIGINAL.value: THREE_LEVEL_BANDS[GenevaVersion.SIMPLIFIED],
-            GenevaVersion.SIMPLIFIED.value: THREE_LEVEL_BANDS[GenevaVersion.ORIGINAL],
+            GenevaVersion.ORIGINAL.value: BucketLadder(
+                band=THREE_LEVEL_BANDS[GenevaVersion.SIMPLIFIED]
+            ),
+            GenevaVersion.SIMPLIFIED.value: BucketLadder(
+                band=THREE_LEVEL_BANDS[GenevaVersion.ORIGINAL]
+            ),
         },
     ),
 )
@@ -432,7 +519,7 @@ PE_POINTS_TWO_LEVEL = MeasureSpec(
     bands=ByInput(
         field="version",
         bucket=_version_bucket,
-        ladders=_ladders_by_bucket(TWO_LEVEL_BANDS),
+        ladders=_ladders_by_bucket(TWO_LEVEL_BANDS, ANTICOAGULATION_ACTIONS_TWO_LEVEL),
     ),
 )
 
@@ -501,7 +588,14 @@ class GenevaCalculator(BaseCalculator[GenevaInput]):
         episode="ehz405",
         definition="tbl_ehz405-T5",
         bands="tbl_ehz405-T5",
-        recommendation="tbl_ehz405-T17 (Class I, Level A)",
+        recommendation=(
+            "tbl_ehz405-T17 (Class I, Level A: the diagnostic strategy is based on "
+            "clinical probability assessed by a validated prediction rule; Class I, "
+            "Level C: anticoagulation without delay at high or intermediate "
+            "probability, declared as the action ladder; Class III, Level A: D-dimer "
+            "is not recommended at high clinical probability, a prohibition the "
+            "escalation-only action ladder cannot carry)"
+        ),
     )
     measures = (
         PE_POINTS,

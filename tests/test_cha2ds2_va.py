@@ -21,6 +21,7 @@ from cardioriskmcp.calculators.cha2ds2_va import (
 from cardioriskmcp.core.envelope import RiskResult
 from tests.helpers.envelope import (
     assert_band,
+    cites,
     assert_headline,
     assert_value,
     get_measure,
@@ -473,13 +474,12 @@ class TestEnvelopeShape:
     def test_the_two_published_thresholds_are_declared_as_actions(self, calculator):
         """Both action floors come from the same recommendations table (design §7)."""
         at_one = get_measure(calculator.calculate(INPUT_BY_SCORE[1]), POINTS_KEY)
-        assert [(a.at_least, a.source) for a in at_one.actions] == [
-            (1, "tbl_ehae176-ILT6")
-        ]
+        source = cites("tbl_ehae176-ILT6")
+        assert [(a.at_least, a.source) for a in at_one.actions] == [(1, source)]
         at_two = get_measure(calculator.calculate(INPUT_BY_SCORE[2]), POINTS_KEY)
         assert [(a.at_least, a.action, a.source) for a in at_two.actions] == [
-            (1, "oral anticoagulation should be considered", "tbl_ehae176-ILT6"),
-            (2, "oral anticoagulation is recommended", "tbl_ehae176-ILT6"),
+            (1, "oral anticoagulation should be considered", source),
+            (2, "oral anticoagulation is recommended", source),
         ]
         at_zero = get_measure(calculator.calculate(INPUT_BY_SCORE[0]), POINTS_KEY)
         assert at_zero.actions == []
@@ -490,3 +490,23 @@ class TestEnvelopeShape:
         result = calculator.calculate(INPUT_BY_SCORE[2])
         assert result.assumptions == []
         assert result.warnings == []
+
+    def test_each_action_carries_the_grade_the_table_prints(self, calculator):
+        """Recommendation Table 6 prints I / C at score >= 2 and IIa / C at score 1.
+
+        The grade used to live only inside `guideline.recommendation` prose, where a
+        consumer could not read it as data. It now travels on the action itself,
+        copied from the two rows of Recommendation Table 6 that name the score:
+        "A CHA2DS2-VA score of 2 or more is recommended as an indicator of elevated
+        thromboembolic risk" (I, C) and "A CHA2DS2-VA score of 1 should be considered
+        an indicator of elevated thromboembolic risk" (IIa, C).
+        """
+        at_one = get_measure(calculator.calculate(INPUT_BY_SCORE[1]), POINTS_KEY)
+        assert [(a.at_least, a.clazz, a.level) for a in at_one.actions] == [
+            (1, "IIa", "C")
+        ]
+        at_two = get_measure(calculator.calculate(INPUT_BY_SCORE[2]), POINTS_KEY)
+        assert [(a.at_least, a.clazz, a.level) for a in at_two.actions] == [
+            (1, "IIa", "C"),
+            (2, "I", "C"),
+        ]

@@ -27,6 +27,7 @@ from cardioriskmcp.calculators.geneva import (
 )
 from cardioriskmcp.core.envelope import RiskResult
 from tests.helpers.envelope import (
+    cites,
     assert_band,
     assert_headline,
     assert_no_band,
@@ -688,10 +689,14 @@ class TestEnvelopeShape:
             make_input(TestPublishedWorkedExample.WORKED_EXAMPLE)
         )
         assert get_measure(result, PE_POINTS).interpretation == (
-            "Geneva points, three-level clinical probability: 16.0 points — high."
+            "Geneva points, three-level clinical probability: 16.0 points — high. "
+            "initiate anticoagulation without delay while the diagnostic workup is "
+            "in progress."
         )
         assert get_measure(result, TWO_LEVEL).interpretation == (
-            "Geneva points, two-level PE-unlikely / PE-likely split: 16.0 points — pe_likely."
+            "Geneva points, two-level PE-unlikely / PE-likely split: 16.0 points — pe_likely. "
+            "initiate anticoagulation without delay while the diagnostic workup is "
+            "in progress."
         )
 
     def test_a_value_on_a_rung_floor_takes_that_rung(self, calculator):
@@ -723,15 +728,23 @@ class TestEnvelopeShape:
             calculator.calculate(_input_for_original_score(4)), PE_POINTS
         )
         assert measure.interpretation == (
-            "Geneva points, three-level clinical probability: 4.0 points — intermediate."
+            "Geneva points, three-level clinical probability: 4.0 points — intermediate. "
+            "initiate anticoagulation without delay while the diagnostic workup is "
+            "in progress."
         )
 
     def test_guideline_cites_the_table_that_defines_items_and_bands(self, calculator):
         guideline = calculator.calculate(make_input()).guideline
         assert guideline.episode == "ehz405"
-        assert guideline.definition == "tbl_ehz405-T5"
-        assert guideline.bands == "tbl_ehz405-T5"
-        assert guideline.recommendation == "tbl_ehz405-T17 (Class I, Level A)"
+        assert guideline.definition == cites("tbl_ehz405-T5")
+        assert guideline.bands == cites("tbl_ehz405-T5")
+        assert guideline.recommendation.startswith(f"{cites('tbl_ehz405-T17')} (")
+        assert "Class I, Level A" in guideline.recommendation
+        assert "Class I, Level C" in guideline.recommendation
+        # Class III, Level A: D-dimer is not recommended at high clinical
+        # probability. A prohibition cannot be an escalation-only action, so the
+        # grade survives in the citation where the ladder cannot carry it.
+        assert "Class III, Level A" in guideline.recommendation
         assert guideline.primary_publication is None
 
 
@@ -791,3 +804,53 @@ def _input_for_simplified_score(score: int, version: str = "simplified") -> dict
     data = dict(_SIMPLIFIED_LOOKUP[score])
     data["version"] = version
     return data
+
+
+class TestVersionKeyedActionLadder:
+    """Table 17's anticoagulation row is graded, and Table 5 prints its threshold
+    in points for each scale: >= 4 original, >= 2 simplified (Class I, Level C).
+    """
+
+    def test_the_original_scale_acts_at_four_points(self, calculator):
+        below = get_measure(
+            calculator.calculate(_input_for_original_score(3)), PE_POINTS
+        )
+        assert below.actions == []
+        on_floor = get_measure(
+            calculator.calculate(_input_for_original_score(4)), PE_POINTS
+        )
+        assert [(a.at_least, a.clazz, a.level) for a in on_floor.actions] == [
+            (4, "I", "C")
+        ]
+
+    def test_the_simplified_scale_acts_at_two_points(self, calculator):
+        below = get_measure(
+            calculator.calculate(_input_for_simplified_score(1)), PE_POINTS
+        )
+        assert below.actions == []
+        on_floor = get_measure(
+            calculator.calculate(_input_for_simplified_score(2)), PE_POINTS
+        )
+        assert [(a.at_least, a.clazz, a.level) for a in on_floor.actions] == [
+            (2, "I", "C")
+        ]
+
+    def test_the_two_level_split_acts_on_its_own_floors(self, calculator):
+        original = get_measure(
+            calculator.calculate(_input_for_original_score(6)), TWO_LEVEL
+        )
+        assert [(a.at_least, a.clazz) for a in original.actions] == [(6, "I")]
+        simplified = get_measure(
+            calculator.calculate(_input_for_simplified_score(3)), TWO_LEVEL
+        )
+        assert [(a.at_least, a.clazz) for a in simplified.actions] == [(3, "I")]
+
+    def test_the_other_scale_measure_declares_no_actions(self, calculator):
+        """It reports the other scale's total; the advice belongs to one of them.
+
+        `actions` is null (declares none), never `[]` (crossed none) — design §5.4.
+        """
+        measure = get_measure(
+            calculator.calculate(_input_for_original_score(11)), OTHER_SCALE
+        )
+        assert measure.actions is None

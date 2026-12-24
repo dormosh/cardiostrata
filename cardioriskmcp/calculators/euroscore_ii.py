@@ -11,6 +11,23 @@ and the base bands the rounded value (design §6.3, §6.3.1). This is the corpus
 reference case for that convention, and the only calculator whose band assignment
 moves downward as a result.
 
+**Band provenance (plan Task 6).** One ESC node prints one EuroSCORE II number:
+`ehaf194` Recommendation Table 4 footnote ᴅ defines "low surgical risk" as
+"STS-PROM … and EuroSCORE II … <4%", so `moderate` starting at 4.0 is that ceiling
+seen from below. The 8.01 floor is printed for EuroSCORE II nowhere in `ehaf194`, and
+the `<4% / 4-8% / >8%` triple belongs to a **different score**: `ehae177` Sec 4.4.4
+(`chk_050_01_7bf4125b`) states it for STS-PROM, in a guideline that prefers STS-PROM
+over EuroSCORE II. The only `>8%` EuroSCORE II sentence in the corpus is the 2021
+heart failure guideline's TAVI threshold (`ehab368` Sec 12.3.1,
+`chk_103_02_92555a7c`), which the 2025 VHD guideline replaced with an age,
+morphology and anatomy rule. `ehy394` Sec 5.3.1 (`chk_030_02_01178252`) says outright
+that "there are no established cut-offs for low predicted surgical mortality based on
+the EuroSCORE II or STS score", and `ehaf194` Sec 5.2 (`chk_023_01_1a65491a`) that in
+patients considered for TAVI these scores "tend to overestimate the risk of events" —
+the population where a >8% reading was ever used. `guideline.bands` carries that split
+and every result carries a standing `guideline_gap` warning saying the same, because
+the ladder is kept for triage, not re-derived from a source that denies it.
+
 This module contains no clamp, so design §9.4 leaves only the value branch of the
 disclosure: a reported value at or above 95% is named by a `saturation_risk`
 warning. The logistic form asymptotes toward 100, so a value in that region says
@@ -318,6 +335,39 @@ IN_HOSPITAL_MORTALITY_PCT = MeasureSpec(
 _SATURATION_WARNING_PCT = 95.0
 
 
+def _band_ladder_gap_warning() -> Warning:
+    """The standing disclosure that this ladder is weaker than its three rungs look.
+
+    A banded measure tells the caller the categories are published. For EuroSCORE II
+    they are not: `ehy394` Sec 5.3.1 (`chk_030_02_01178252`) states that no
+    established cut-offs exist for this score's predicted surgical mortality, and the
+    one number the declared episode does print (`ehaf194` Recommendation Table 4
+    footnote ᴅ) is a <4% ceiling, not a three-rung ladder. `guideline_gap` is the
+    right code rather than `scales_disagree`: no two ESC sources disagree here, the
+    corpus is simply silent about the middle and high rungs - and where it does
+    speak about them (`ehab368` Sec 12.3.1), it is superseded text about a
+    population the score measures worst, which `ehaf194` Sec 5.2
+    (`chk_023_01_1a65491a`) records as overestimated by surgical risk scores.
+    """
+    return Warning(
+        code="guideline_gap",
+        message=(
+            "Only one EuroSCORE II cut-off is ESC-printed, and it is a ceiling: "
+            "tbl_ehaf194-ILT4 footnote \u1d05 defines low surgical risk as "
+            "STS-PROM and EuroSCORE II <4%. chk_030_02_01178252 states that 'There "
+            "are no established cut-offs for low predicted surgical mortality based "
+            "on the EuroSCORE II or STS score', and the <4% / 4-8% / >8% tiers this "
+            "ladder resembles are printed for STS-PROM, not for this score "
+            "(chk_050_01_7bf4125b). The >8% EuroSCORE II threshold that ever "
+            "conditioned a recommendation is 2021 text (chk_103_02_92555a7c), and "
+            "chk_023_01_1a65491a warns that surgical risk scores tend to "
+            "overestimate risk in patients considered for TAVI - the population that "
+            "reading was aimed at. Read `moderate` and `high` as this calculator's "
+            "triage, not as ESC categories."
+        ),
+    )
+
+
 def _saturation_disclosures(reported_value: float) -> list[Warning]:
     """The §9.4 disclosure for a saturated value, or none below the threshold.
 
@@ -394,8 +444,18 @@ class EuroscoreIICalculator(BaseCalculator[EuroscoreIIInput]):
         episode="ehaf194",
         definition="chk_023_01_1a65491a",
         bands=(
-            "tbl_ehaf194-ILT4 (footnote \u1d05: low surgical risk = "
-            "STS-PROM and EuroSCORE II <4%)"
+            "tbl_ehaf194-ILT4 footnote \u1d05 prints one EuroSCORE II number, a "
+            "ceiling: 'Surgical risk based on STS-PROM and EuroSCORE II <4% and "
+            "Heart Team assessment'; this ladder's `moderate` floor at 4.0 is that "
+            "ceiling read from below. The 8.01 floor is printed for EuroSCORE II "
+            "nowhere in ehaf194, and the <4% / 4-8% / >8% triple is the STS-PROM "
+            "tiering - chk_050_01_7bf4125b (ehae177 Sec 4.4.4) states it for "
+            "STS-PROM, not for this score. The only >8% EuroSCORE II threshold in "
+            "the corpus is chk_103_02_92555a7c (ehab368 Sec 12.3.1, 2021 heart "
+            "failure), where it conditioned TAVI; chk_030_02_01178252 (ehy394 Sec "
+            "5.3.1) states there are no established EuroSCORE II cut-offs at all, "
+            "so the middle and high rungs are this module's triage, disclosed by a "
+            "standing guideline_gap warning"
         ),
         recommendation=(
             "tbl_ehaf194-ILT4 (Class I, Level B — the grade attaches to 'SAVR is "
@@ -436,9 +496,10 @@ class EuroscoreIICalculator(BaseCalculator[EuroscoreIIInput]):
         the same `max(1, int(age) - 59)` age term, the same log-odds sum and the
         same logistic function. What leaves is the `round(risk_percent, 2)` and the
         `_get_risk_level` branch, because the base rounds to the declared 2 dp
-        precision and bands the rounded value (design §10.1, §6.3.1). The only
-        warning is the §9.4 saturation disclosure, read off the value the caller is
-        shown rather than off a clamp, because this module has no clamp.
+        precision and bands the rounded value (design §10.1, §6.3.1). Two warnings
+        leave here: the standing disclosure that the middle and high rungs have no
+        ESC source, and the §9.4 saturation disclosure, read off the value the
+        caller is shown rather than off a clamp, because this module has no clamp.
         """
         c = _EUROSCORE_II_COEFFICIENTS
 
@@ -530,8 +591,11 @@ class EuroscoreIICalculator(BaseCalculator[EuroscoreIIInput]):
 
         return Computation(
             values={"in_hospital_mortality_pct": risk_percent},
-            warnings=_saturation_disclosures(
-                round(risk_percent, IN_HOSPITAL_MORTALITY_PCT.precision)
-            ),
+            warnings=[
+                _band_ladder_gap_warning(),
+                *_saturation_disclosures(
+                    round(risk_percent, IN_HOSPITAL_MORTALITY_PCT.precision)
+                ),
+            ],
         )
         

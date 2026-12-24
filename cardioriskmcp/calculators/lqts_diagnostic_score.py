@@ -18,6 +18,12 @@ Diagnostic rule, same section (chunk `chk_055_02_e97522ca`):
     syncope or CA, a QTc >=460 ms is sufficient to consider a diagnosis of
     LQTS."
 
+That chunk prints one number for this score - ">3" - and it is a
+clinical-diagnosis rule, not a three-rung ladder. The probability bands the
+measure is banded on (<=1 low, 1.5-3 intermediate, >=3.5 high) are the 1993
+Schwartz scale the guideline adopted, and only the >3 end of them is ESC text;
+`guideline.bands` states which floor is whose.
+
 Primary literature: Schwartz PJ, Moss AJ, Vincent GM, Crampton RS. Diagnostic
 criteria for the long QT syndrome. An update. Circulation 1993;88(2):782-4 -
 PMID 8339437. The ESC "modified" version adds the pathogenic-mutation criterion
@@ -372,11 +378,21 @@ class LqtsDiagnosticScoreCalculator(BaseCalculator[LqtsDiagnosticScoreInput]):
     # measure's 0.5 grid. The `intermediate` floor at 1.5 is printed by no node in
     # `ehac262`; it comes from the 1993 Schwartz paper, which is why
     # `primary_publication` carries that source (design §16 step 5). Recorded in
-    # docs/calculators.md.
+    # docs/calculators.md. `bands` says the same split in the payload, not only
+    # here, so a caller reading `band_thresholds: [1.5, 3.5]` can tell which floor
+    # the guideline printed.
     guideline = Guideline(
         episode="ehac262",
         definition="tbl_ehac262-T10",
-        bands="chk_055_02_e97522ca",
+        bands=(
+            "chk_055_02_e97522ca prints one number for this score - 'a LQTS risk "
+            "score >3' for clinical diagnosis - which is where this ladder's "
+            "`high` rung starts (3.5, the next reachable value above 3 on the "
+            "score's 0.5 grid). The `intermediate` floor at 1.5 is printed by no "
+            "node in ehac262: the <=1 / 1.5-3 / >=3.5 probability bands are the "
+            "1993 modified Schwartz scale carried in `primary_publication`, which "
+            "the guideline adopted without re-stating its middle rung"
+        ),
         recommendation="chk_055_02_e97522ca (diagnostic criterion: QTc >=480 ms "
                        "or LQTS risk score >3; no class assigned to the score)",
         primary_publication=(

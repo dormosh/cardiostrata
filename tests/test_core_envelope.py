@@ -85,6 +85,10 @@ def test_minimal_result_round_trips_through_model_dump():
         "bands": "tbl_ehab484-T5",
         "recommendation": None,
         "primary_publication": None,
+        # `title` and `edition` are filled by the result assembly, not by a
+        # hand-written declaration: a directly-constructed `Guideline` has neither.
+        "title": None,
+        "edition": None,
     }
     assert dumped["audit"] is None
     assert dumped["assumptions"] == []
@@ -114,20 +118,63 @@ def test_measure_carries_its_optional_fields_when_set():
                 at_least=5.0,
                 action="consider blood pressure lowering treatment",
                 source="tbl_ehab484-T23",
-            )
+                clazz="IIa",
+                level="C",
+            ),
+            Action(
+                at_least=7.5,
+                action="blood pressure lowering treatment is recommended",
+                source="tbl_ehx419-T3",
+            ),
         ],
         interpretation="10-year risk of fatal and non-fatal atherothrombotic CVD: 3.7%.",
     )
 
     assert measure.model_dump()["band_scale"] == ["low_to_moderate", "high", "very_high"]
     assert measure.model_dump()["band_thresholds"] == [2.5, 7.5]
+    # A graded action carries `clazz`/`level`; an ungraded one carries both as null
+    # rather than dropping the keys, so a consumer reads one shape.
     assert measure.model_dump()["actions"] == [
         {
             "at_least": 5.0,
             "action": "consider blood pressure lowering treatment",
             "source": "tbl_ehab484-T23",
-        }
+            "clazz": "IIa",
+            "level": "C",
+        },
+        {
+            "at_least": 7.5,
+            "action": "blood pressure lowering treatment is recommended",
+            "source": "tbl_ehx419-T3",
+            "clazz": None,
+            "level": None,
+        },
     ]
+
+
+def test_an_action_may_carry_a_class_that_the_source_prints_alone():
+    """Figure 9 of the 2022 ESC/ERS PH guidelines prints "(Class IIa)", no level.
+
+    Completing the level from elsewhere would attribute an evidence grade the
+    guideline did not give, so the shape that ships is the shape that is printed.
+    """
+    action = Action(
+        at_least=2.5,
+        action="add an intravenous prostacyclin analogue",
+        source="fig_ehac237-f9",
+        clazz="IIa",
+    )
+    assert action.level is None
+
+
+def test_a_level_never_travels_without_its_class():
+    with pytest.raises(ValidationError):
+        Action(
+            at_least=2.5,
+            action="add an intravenous prostacyclin analogue",
+            source="fig_ehac237-f9",
+            level="C",
+        )
 
 
 def test_guideline_fields_are_all_optional():
@@ -137,6 +184,8 @@ def test_guideline_fields_are_all_optional():
         "bands": None,
         "recommendation": None,
         "primary_publication": None,
+        "title": None,
+        "edition": None,
     }
 
 

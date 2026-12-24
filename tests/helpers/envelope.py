@@ -24,7 +24,21 @@ presence of a structured record return it (`assert_action` returns the `Action`,
 prose fields the signature does not name.
 """
 
+from cardioriskmcp.core.citations import render_citation
 from cardioriskmcp.core.envelope import Action, Measure, RiskResult, Warning
+
+
+def cites(node_id: str) -> str:
+    """The name a caller is shown for a node id the calculator declares.
+
+    A calculator cites `fig_ehad194-f16` because the audit chain resolves ids; the
+    payload renders the name the guideline prints, "Figure 16 (Flow chart for
+    implantation of an implantable cardioverter defibrillator …) of the 2023 ESC
+    Guidelines for the management of cardiomyopathies". Tests keep naming the node
+    by id — one spelling, no maintenance of long strings — and this helper applies
+    the same render the base does.
+    """
+    return render_citation(node_id)
 
 
 def get_measure(result: RiskResult, key: str) -> Measure:
@@ -112,8 +126,9 @@ def assert_action(result: RiskResult, key: str, at_least: float, source: str) ->
             f"{_where(result, key)} declares no actions at all (actions is null), "
             f"expected one at at_least={at_least} sourced to '{source}'."
         )
+    expected_source = cites(source)
     for action in measure.actions:
-        if action.at_least == at_least and action.source == source:
+        if action.at_least == at_least and action.source == expected_source:
             return action
     crossed = (
         ", ".join(f"at_least={a.at_least} source='{a.source}'" for a in measure.actions)

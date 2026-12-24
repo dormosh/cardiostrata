@@ -57,6 +57,7 @@ import pytest
 
 import cardioriskmcp
 from cardioriskmcp.core.base import BaseCalculator, Computation
+from cardioriskmcp.core.citations import render_citation
 from cardioriskmcp.core.declaration import (
     BandLadder,
     ByInput,
@@ -526,6 +527,11 @@ def test_12_standing_warnings_are_one_per_reason_naming_exactly_their_own_keys(c
     exactly the keys that share that reason, and no banded or not-applicable key
     named anywhere. The reason text is stripped before the key scan so a reason that
     happens to quote a measure key cannot be mistaken for a naming of it.
+
+    The comparison renders first: a `NoBandsPublished` reason may name the node behind
+    it (`rcri` cites `ehac270 chk_028_02_d096a019` so the calibration rates it quotes
+    are not authorless), and the base renders every warning message, so the raw
+    declaration and the emitted prose differ by exactly that substitution.
     """
     declared_keys = list(case.specs())
     expected: dict[str, list[str]] = {}
@@ -540,13 +546,13 @@ def test_12_standing_warnings_are_one_per_reason_naming_exactly_their_own_keys(c
         f"{[w.message for w in emitted]}"
     )
     for warning in emitted:
-        candidates = [
-            reason
-            for reason, keys in expected.items()
-            if reason in warning.message
-            and sorted(_keys_named_in(warning.message.replace(reason, " "), declared_keys))
-            == sorted(keys)
-        ]
+        candidates = []
+        for reason, keys in expected.items():
+            rendered = render_citation(reason)
+            if rendered in warning.message and sorted(
+                _keys_named_in(warning.message.replace(rendered, " "), declared_keys)
+            ) == sorted(keys):
+                candidates.append(reason)
         assert len(candidates) == 1, (
             f"warning '{warning.message}' names no reason group exactly; expected "
             f"reason -> keys: {expected}"

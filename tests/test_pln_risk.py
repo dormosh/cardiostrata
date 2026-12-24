@@ -1,25 +1,28 @@
 """Tests for PLN R14del Risk Calculator, migrated to the standard result envelope.
 
 Every expected number carries over verbatim from the pre-migration file (design
-§17.1): `result.score < 5.0` becomes `get_measure(result, KEY).value < 5.0`,
-`result.risk_level == "low"` becomes `assert_band(result, KEY, "low",
-[5.0, 15.01])`, and the five `_get_risk_level` probes (1.0, 4.9, 5.0, 10.0, 15.0,
-15.1, 30.0) survive as probes of the declared ladder through the core resolver,
-because the function they tested is deleted (design §6.2). `result.score_type ==
-"percentage"` becomes the measure's own `unit == "percent"`: the envelope carries
-the unit per measure, not per calculator.
+§17.1): `result.score < 5.0` becomes `get_measure(result, KEY).value < 5.0`, and
+`result.risk_level` becomes `assert_no_band(result, KEY)`: Task 5 decided this
+measure publishes no risk categories, so the ladder and the seven
+`_get_risk_level`-style probes of it are gone - there is no floor at 5.0 or 15.01
+to probe, because no ESC node prints either for this score, and `unit ==
+"percent"` still replaces the old `result.score_type`.
 
-The `high` floor is the point of this calculator's ladder: the guideline's top rung
-is a strict `>15%` and the deleted `_get_risk_level` wrote `score <= 15.0 →
-intermediate`, so the floor is declared `at_least=15.01` on the 2 dp grid (design
-§6.3). `TestRoundThenBand` pins the two patients the migration sweep found on the
-wrong side of a floor — one moving down from `high`, one moving up from `low` — and
-the commit body carries the sweep count.
+Three things this calculator pins:
 
-The ICD action ladder is escalation-only (design §7): the two closed rungs carry
-their action, and a low-risk patient gets `actions: []` rather than `actions:
-null`, which is the difference between "nothing is indicated for you" and "no
-action ladder is published here at all".
+- **The unbanded declaration and its disclosure.** `TestNoPublishedCategories`
+  asserts the measure is declared `NoBandsPublished` and that the base emits
+  `no_published_risk_categories` naming `arrhythmic_event_risk_5y`, with the
+  source-specific reason beside it.
+- **The threshold limitation on the result itself.** `TestThresholdGapDisclosure`
+  pins the standing `guideline_gap` naming both numbers the corpus weighs for a
+  variant-specific score (10% at 5 years; >=7%, specificity 26%) and the guideline
+  they belong to.
+- **No action ladder** (design §7): `actions` is null, not the empty list a
+  declared ladder emits when nothing is crossed.
+
+The two migration-sweep patients survive as `TestRoundingAtDeclaredPrecision`,
+pinning the reported value (15.0, 5.0) without any band beside it.
 """
 
 import math
@@ -33,17 +36,18 @@ from cardioriskmcp.calculators.pln_risk import (
     PlnRiskInput,
     _MODEL_COEFFS,
 )
+from cardioriskmcp.core.declaration import NoBandsPublished
 from cardioriskmcp.core.envelope import RiskResult
-from cardioriskmcp.core.resolution import resolve_band
 from tests.helpers.envelope import (
-    assert_band,
     assert_headline,
+    assert_no_band,
     assert_value,
+    assert_warning,
+    cites,
     get_measure,
 )
 
 KEY = "arrhythmic_event_risk_5y"
-THRESHOLDS = [5.0, 15.01]
 
 
 @pytest.fixture
@@ -52,7 +56,8 @@ def calculator() -> PlnRiskCalculator:
 
 
 # The three patients the pre-migration `TestPlnRiskCalculate` pinned by band, kept
-# as the samples the contract suite runs first.
+# as the samples the contract suite runs first; their names describe the clinical
+# profile, not a category the envelope no longer publishes.
 LOW_RISK_PATIENT = {
     "lvef": 60.0, "twi_count": 0, "low_amplitude_qrs": False, "pvc_burden": 50.0,
 }
@@ -63,18 +68,18 @@ HIGH_RISK_PATIENT = {
     "lvef": 25.0, "twi_count": 8, "low_amplitude_qrs": True, "pvc_burden": 1000.0,
 }
 
-# The two patients the migration sweep found on the wrong side of a floor before
-# round-then-band (design §6.3.1); the raw value is in each comment.
+# The two patients whose raw value falls between grid points, kept from the
+# migration sweep; the raw value is in each comment. With no ladder left they pin
+# one thing: the number beside the null band triple is the raw value rounded to the
+# measure's declared 2 dp precision (design §10.1).
 
-# raw 15.0029436773643 -> reported 15.0. Pre-migration this patient claimed `high`
-# while the module's own rule was `<= 15.0 -> intermediate`; the declared floor is
-# 15.01, so the corrected assignment puts it back on `intermediate`.
-RAW_OVER_INTERMEDIATE_CEILING = {
+# raw 15.0029436773643 -> reported 15.0.
+RAW_JUST_OVER_15 = {
     "lvef": 17.5, "twi_count": 4, "low_amplitude_qrs": True, "pvc_burden": 10.0,
 }
 
-# raw 4.999823811423088 -> reported 5.0, the `intermediate` floor.
-RAW_UNDER_INTERMEDIATE_FLOOR = {
+# raw 4.999823811423088 -> reported 5.0.
+RAW_JUST_UNDER_5 = {
     "lvef": 36.0, "twi_count": 0, "low_amplitude_qrs": False, "pvc_burden": 50.0,
 }
 
@@ -87,6 +92,14 @@ class TestPlnRiskCalculatorProperties:
         assert "5-year risk" in calculator.description
         assert "PLN" in calculator.description
         assert "ventricular arrhythmia" in calculator.description
+
+    def test_description_does_not_promise_bands_the_measure_omits(self, calculator):
+        """Task 5 deleted the ladder, so the description may not describe one: no
+        `<5 / 5-15 / >15` prose survives, and it says why there are no categories."""
+        description = calculator.description
+        assert "no published risk categories" in description
+        assert "5-15" not in description
+        assert "15.01" not in description
 
     def test_get_input_model(self, calculator):
         assert calculator.get_input_model() is PlnRiskInput
@@ -227,7 +240,7 @@ class TestPlnRiskCalculate:
         result = calculator.calculate(LOW_RISK_PATIENT)
         assert get_measure(result, KEY).unit == "percent"
         assert_value(result, KEY, 2.12)
-        assert_band(result, KEY, "low", THRESHOLDS)
+        assert_no_band(result, KEY)
         assert get_measure(result, KEY).value < 5.0
         assert_headline(result, KEY)
 
@@ -236,7 +249,7 @@ class TestPlnRiskCalculate:
         result = calculator.calculate(HIGH_RISK_PATIENT)
         assert get_measure(result, KEY).unit == "percent"
         assert_value(result, KEY, 52.17)
-        assert_band(result, KEY, "high", THRESHOLDS)
+        assert_no_band(result, KEY)
         assert get_measure(result, KEY).value > 15.0
 
     def test_calculation_intermediate_risk(self, calculator):
@@ -244,7 +257,7 @@ class TestPlnRiskCalculate:
         result = calculator.calculate(INTERMEDIATE_RISK_PATIENT)
         assert get_measure(result, KEY).unit == "percent"
         assert_value(result, KEY, 12.86)
-        assert_band(result, KEY, "intermediate", THRESHOLDS)
+        assert_no_band(result, KEY)
 
     def test_calculation_formula_correctness(self, calculator):
         """Verify the calculation matches the published formula."""
@@ -358,66 +371,100 @@ class TestPlnRiskCalculate:
             })
 
 
-class TestLadderBoundaries:
-    """The pre-migration `_get_risk_level` probes, now probes of the ladder.
+class TestNoPublishedCategories:
+    """Task 5's decision: this measure publishes no risk categories.
 
-    `_get_risk_level` is deleted (design §6.2), so the same seven numbers are fed
-    to the core resolver against the declared ladder and every expected band
-    carries over verbatim — including 15.0 as `intermediate` and 15.1 as `high`,
-    which is what the `at_least=15.01` floor exists to preserve (design §6.3).
+    The `low`/None · `intermediate`/5.0 · `high`/15.01 ladder and the seven resolver
+    probes that tested it are deleted. The grounding audit
+    (`docs/audit/esc-grounding/pln_risk.md` §4) records both floors as "NOT GROUNDED
+    in ESC" and §6.2 names the decisive evidence: `lmna_risk_vta` carried the
+    identical pair for an unrelated instrument, so the floors were copied, not
+    published. The numbers the corpus does weigh beside a variant-specific score are
+    LMNA's - 10% at 5 years and a >=7% cut-off reported as overestimating risk
+    (`chk_068_05_0e064e24`) - and design §6.1 admits a ladder only with a source
+    behind it.
     """
 
-    def test_low_risk(self):
-        assert resolve_band(1.0, ARRHYTHMIC_EVENT_RISK_5Y.bands)[0] == "low"
-        assert resolve_band(4.9, ARRHYTHMIC_EVENT_RISK_5Y.bands)[0] == "low"
-
-    def test_intermediate_risk(self):
-        assert resolve_band(5.0, ARRHYTHMIC_EVENT_RISK_5Y.bands)[0] == "intermediate"
-        assert resolve_band(10.0, ARRHYTHMIC_EVENT_RISK_5Y.bands)[0] == "intermediate"
-        assert resolve_band(15.0, ARRHYTHMIC_EVENT_RISK_5Y.bands)[0] == "intermediate"
-
-    def test_high_risk(self):
-        assert resolve_band(15.1, ARRHYTHMIC_EVENT_RISK_5Y.bands)[0] == "high"
-        assert resolve_band(30.0, ARRHYTHMIC_EVENT_RISK_5Y.bands)[0] == "high"
-
-    def test_boundary_exact_5(self):
-        assert resolve_band(5.0, ARRHYTHMIC_EVENT_RISK_5Y.bands)[0] == "intermediate"
-
-    def test_boundary_exact_15(self):
-        assert resolve_band(15.0, ARRHYTHMIC_EVENT_RISK_5Y.bands)[0] == "intermediate"
-
-    def test_the_grid_points_around_both_floors(self):
-        ladder = ARRHYTHMIC_EVENT_RISK_5Y.bands
-        expected = {
-            4.99: "low", 5.0: "intermediate", 5.01: "intermediate",
-            15.0: "intermediate", 15.01: "high", 15.02: "high",
-        }
-        for value, band in expected.items():
-            assert resolve_band(value, ladder)[0] == band
-
-    def test_the_high_floor_is_the_grid_point_above_the_guideline_bound(self):
-        floors = {band.slug: band.at_least for band in ARRHYTHMIC_EVENT_RISK_5Y.bands.bands}
-        assert floors == {"low": None, "intermediate": 5.0, "high": 15.01}
+    def test_the_measure_is_declared_no_bands_published(self):
+        assert isinstance(ARRHYTHMIC_EVENT_RISK_5Y.bands, NoBandsPublished)
         assert ARRHYTHMIC_EVENT_RISK_5Y.precision == 2
 
+    def test_the_reason_names_the_thresholds_esc_weighs_instead(self):
+        reason = ARRHYTHMIC_EVENT_RISK_5Y.bands.reason
+        assert "10% 5-year risk" in reason
+        assert ">=7% predicted 5-year risk" in reason
+        assert "never publishes risk categories for PLN" in reason
 
-class TestRoundThenBand:
-    """The band-only moves the correction of design §6.3.1 produces on this model.
+    def test_the_standing_warning_names_this_measure_key(self, calculator):
+        [warning] = assert_warning(
+            calculator.calculate(HIGH_RISK_PATIENT), "no_published_risk_categories"
+        )
+        assert warning.message.startswith(f"No published risk categories exist for {KEY} — ")
+        assert warning.message.endswith(
+            "Do not assign a risk category; report the numeric value with its horizon."
+        )
 
-    The `high` case runs DOWNWARD, which is why it is pinned: the deleted
-    `_get_risk_level` compared the unrounded value with `<= 15.0`, so a raw
-    15.0029 was `high` while the number beside it read 15.0.
+    def test_no_call_ever_reports_a_band(self, calculator):
+        for patient in (LOW_RISK_PATIENT, INTERMEDIATE_RISK_PATIENT, HIGH_RISK_PATIENT):
+            assert_no_band(calculator.calculate(patient), KEY)
+
+
+class TestThresholdGapDisclosure:
+    """The limitation sits on every result, not only in the module docstring.
+
+    `chk_068_05_0e064e24` weighs "a higher threshold of 10% risk at 5 years" and
+    then reports that "a recent study validating the LMNA-risk VTA calculator
+    overestimated arrhythmic risk when using >=7% predicted 5-year risk as threshold
+    (specificity 26%, C-statistic 0.85), despite a high sensitivity". Both numbers
+    are LMNA's; for PLN the corpus is silent, which is a wider gap. A caller told
+    only "no categories" could still borrow one of those two thresholds, so the
+    module states the whole position in a standing `guideline_gap`.
     """
 
-    def test_a_raw_value_just_over_15_reports_15_0_and_is_intermediate(self, calculator):
-        result = calculator.calculate(RAW_OVER_INTERMEDIATE_CEILING)
-        assert_value(result, KEY, 15.0)
-        assert_band(result, KEY, "intermediate", THRESHOLDS)
+    def test_every_call_carries_the_guideline_gap(self, calculator):
+        for patient in (LOW_RISK_PATIENT, INTERMEDIATE_RISK_PATIENT, HIGH_RISK_PATIENT):
+            assert_warning(calculator.calculate(patient), "guideline_gap")
 
-    def test_a_raw_value_just_under_5_reports_5_0_and_is_intermediate(self, calculator):
-        result = calculator.calculate(RAW_UNDER_INTERMEDIATE_FLOOR)
+    def test_the_message_names_both_thresholds_and_the_overestimation(self, calculator):
+        [warning] = assert_warning(
+            calculator.calculate(LOW_RISK_PATIENT), "guideline_gap"
+        )
+        assert "10% risk at 5 years" in warning.message
+        assert ">=7% predicted 5-year risk" in warning.message
+        assert "overestimated arrhythmic risk" in warning.message
+        assert "specificity 26%" in warning.message
+
+    def test_the_message_says_which_guideline_the_10_percent_rule_is_from(self, calculator):
+        """The >=10% rule is quoted in the payload, so the payload must also say whose
+        rule it is: the 2022 VA/SCD guideline (`ehac262`), not the declared
+        `ehad194`, and it is an LMNA statement with no PLN equivalent."""
+        [warning] = assert_warning(
+            calculator.calculate(LOW_RISK_PATIENT), "guideline_gap"
+        )
+        assert cites("chk_049_06_73aaf57c") in warning.message
+        assert "manifest cardiac phenotype" in warning.message
+        assert "neither is a PLN boundary" in warning.message
+
+
+class TestRoundingAtDeclaredPrecision:
+    """The two sweep patients, now pinning the number alone.
+
+    They used to pin a band move (raw 15.0029 read `high` beside a printed 15.0,
+    and round-then-band put it down a rung; raw 4.9998 moved up). With no ladder
+    there is no rung to move, and what survives is the part that was never about
+    bands: the base rounds to this measure's 2 dp precision, so these two raw
+    values report 15.0 and 5.0.
+    """
+
+    def test_a_raw_value_just_over_15_reports_15_0(self, calculator):
+        result = calculator.calculate(RAW_JUST_OVER_15)
+        assert_value(result, KEY, 15.0)
+        assert_no_band(result, KEY)
+
+    def test_a_raw_value_just_under_5_reports_5_0(self, calculator):
+        result = calculator.calculate(RAW_JUST_UNDER_5)
         assert_value(result, KEY, 5.0)
-        assert_band(result, KEY, "intermediate", THRESHOLDS)
+        assert_no_band(result, KEY)
 
 
 class TestNoActionLadder:
@@ -444,17 +491,21 @@ class TestNoActionLadder:
         measure = get_measure(calculator.calculate(HIGH_RISK_PATIENT), KEY)
         assert measure.actions is None
 
-    def test_the_interpretation_claims_no_action(self, calculator):
+    def test_the_interpretation_claims_no_action_or_category(self, calculator):
+        """The §8.2 template for an unbanded measure: the number, then the sentence
+        telling the caller not to invent a category for it."""
         measure = get_measure(calculator.calculate(HIGH_RISK_PATIENT), KEY)
         assert measure.interpretation == (
-            "5-year risk of sustained ventricular arrhythmia: 52.17% \u2014 high."
+            "5-year risk of sustained ventricular arrhythmia: 52.17%. "
+            "No published risk categories \u2014 do not categorise."
         )
         assert "ICD" not in measure.interpretation
 
-    def test_the_low_rung_interpretation_claims_no_action(self, calculator):
+    def test_the_low_value_interpretation_is_the_same_shape(self, calculator):
         measure = get_measure(calculator.calculate(LOW_RISK_PATIENT), KEY)
         assert measure.interpretation == (
-            "5-year risk of sustained ventricular arrhythmia: 2.12% \u2014 low."
+            "5-year risk of sustained ventricular arrhythmia: 2.12%. "
+            "No published risk categories \u2014 do not categorise."
         )
         assert "ICD" not in measure.interpretation
 
@@ -504,27 +555,50 @@ class TestEnvelopeShape:
         for sentinel in ("Not available", "Not applicable"):
             assert sentinel not in dumped
 
-    def test_no_disclosure_is_recorded(self, calculator):
+    def test_only_the_two_standing_disclosures_are_recorded(self, calculator):
         """Nothing is defaulted, imputed, capped or clamped on any call.
 
-        Every input field is required, the band ladder is published so the base's
-        standing warning cannot fire, and the model never leaves (0, 100) inside the
-        accepted box, so design §9.3 has no row for this calculator.
+        Every input field is required, `pvc_burden > 0` is enforced by the input
+        model, and the model never leaves (0, 100) inside the accepted box, so
+        design §9.3 has no row for this calculator. What every call carries instead
+        is the pair of standing disclosures: the base's
+        `no_published_risk_categories`, emitted from the `NoBandsPublished`
+        declaration, and this module's `guideline_gap` about the thresholds ESC does
+        discuss - in that order, and never a third warning.
         """
-        for patient in (LOW_RISK_PATIENT, HIGH_RISK_PATIENT, RAW_OVER_INTERMEDIATE_CEILING):
+        for patient in (LOW_RISK_PATIENT, HIGH_RISK_PATIENT, RAW_JUST_OVER_15):
             result = calculator.calculate(patient)
             assert result.assumptions == []
-            assert result.warnings == []
+            assert [warning.code for warning in result.warnings] == [
+                "guideline_gap",
+                "no_published_risk_categories",
+            ]
 
     def test_guideline_is_anchored_to_the_cardiomyopathy_episode(self, calculator):
-        """Task 29 read `ehad194`. `tbl_ehad194-T21` is the node that names the PLN
-        risk score and states what it estimates; the Class IIa, Level C row belongs to
-        `tbl_ehad194-ILT26`, not to T21; and no node in the corpus prints the
-        <5 / 5-15 / >15 categories, so `bands` cites the score's own publication."""
+        """Task 29 read `ehad194`; Task 5 put its findings in the declaration.
+        `tbl_ehad194-T21` names the PLN risk score and states what it estimates, and
+        the Class IIa, Level C row belongs to `tbl_ehad194-ILT26`, not to T21.
+        `chk_074_02_2ac60757` is the sentence that endorses using the score, with no
+        class attached, and it treats PLN and LMNA together; `chk_068_05_0e064e24`
+        carries the threshold discussion, which is about LMNA. `bands` is null: the
+        ladder it used to cite came from the score's own publication, and a PubMed
+        string in a node-id field names nothing, so the publication stays in
+        `primary_publication` and the categories go unpublished with it."""
         guideline = calculator.calculate(HIGH_RISK_PATIENT).guideline
         assert guideline.episode == "ehad194"
-        assert guideline.definition == "tbl_ehad194-T21"
-        assert "Verstraelen" in guideline.bands
-        assert guideline.bands == guideline.primary_publication
-        assert "tbl_ehad194-ILT26" in guideline.recommendation
+        assert guideline.definition == cites("tbl_ehad194-T21")
+        assert guideline.bands is None
+        assert "Verstraelen" in guideline.primary_publication
+        assert cites("tbl_ehad194-ILT26") in guideline.recommendation
         assert "Class IIa, Level C" in guideline.recommendation
+        assert cites("tbl_ehad194-T21") in guideline.recommendation
+        assert cites("chk_074_02_2ac60757") in guideline.recommendation
+        assert "variant-specific" in guideline.recommendation
+        assert "should be used to guide primary prevention ICD implantation" in (
+            guideline.recommendation
+        )
+        assert "no class or level attached" in guideline.recommendation
+        assert cites("chk_068_05_0e064e24") in guideline.recommendation
+        assert "10% risk at 5 years" in guideline.recommendation
+        assert "specificity 26%" in guideline.recommendation
+        assert cites("chk_049_06_73aaf57c") in guideline.recommendation

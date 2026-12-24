@@ -40,6 +40,7 @@ from cardioriskmcp.calculators.prevent_cvd_base10y import (
 )
 from cardioriskmcp.core.envelope import RiskResult, Variable
 from tests.helpers.envelope import (
+    cites,
     assert_band,
     assert_headline,
     assert_no_band,
@@ -910,3 +911,22 @@ class TestCalculatorMetadata:
         guideline = calculator.calculate(_BASE_INPUT).guideline
         assert guideline.episode is None
         assert "PREVENT" in guideline.primary_publication
+
+    def test_bands_say_the_ladder_has_no_corroborating_source(self, calculator):
+        """Task 6: the one band scheme in the corpus nothing else corroborates.
+
+        `ehag100` names a PREVENT score once - the AHA PREVENT-HF heart-failure
+        model, a different instrument - so the citation in `bands` is a near-miss
+        record, and the 3% / 5% / 10% rungs stay attributed to the AHA paper alone.
+        """
+        bands = calculator.calculate(_BASE_INPUT).guideline.bands
+        assert "no corpus node corroborates this ladder" in bands
+        assert cites("chk_024_01_5845df18") in bands
+        assert "PREVENT-HF heart-failure model" in bands
+        assert "AHA PREVENT publication alone" in bands
+
+    def test_recommendation_calls_the_prevent_hf_mention_a_mention(self, calculator):
+        rec = calculator.calculate(_BASE_INPUT).guideline.recommendation
+        assert cites("chk_024_01_5845df18") in rec
+        assert "a mention of a different PREVENT instrument, not an endorsement" in rec
+        assert "no ESC guideline assigns this calculator a class" in rec

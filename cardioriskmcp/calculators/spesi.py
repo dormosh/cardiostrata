@@ -119,7 +119,14 @@ class SpesiCalculator(BaseCalculator[SpesiInput]):
         return (
             "Simplified Pulmonary Embolism Severity Index (sPESI) risk-stratifies patients "
             "with acute pulmonary embolism into low-risk (score 0) and high-risk (score >0) groups. "
-            "Each of the 6 criteria contributes 1 point. Higher scores indicate greater 30-day mortality risk."
+            "Each of the 6 criteria contributes 1 point. Higher scores indicate greater 30-day mortality risk. "
+            "Three limits belong on the result, not on the number: early discharge and "
+            "treatment at home is for carefully selected low-risk patients (Class IIa, "
+            "Level A) and is a ceiling the action ladder cannot express; right "
+            "ventricular assessment should still be considered at sPESI 0 (Class IIa, "
+            "Level B); and a score of 0 does not carry the same meaning as in the "
+            "original PESI - sPESI classifies cancer patients as non-low-risk, and it "
+            "has not been prospectively used to guide management."
         )
 
     def get_input_model(self) -> type[SpesiInput]:

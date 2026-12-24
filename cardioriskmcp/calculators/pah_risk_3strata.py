@@ -42,7 +42,6 @@ from cardioriskmcp.core.declaration import (
     Band,
     BandLadder,
     MeasureSpec,
-    NOT_APPLICABLE,
 )
 from cardioriskmcp.core.envelope import Action, Guideline, Warning
 from cardioriskmcp.core.resolution import resolve_band
@@ -1083,16 +1082,29 @@ MEAN_STRATUM_GRADE = MeasureSpec(
             at_least=2.5,
             action="add an intravenous or subcutaneous prostacyclin analogue to initial oral therapy",
             source="fig_ehac237-f9",
+            # The algorithm figure prints "(Class IIa)" with no level of evidence;
+            # completing one would attribute an evidence grade the guideline did
+            # not give, so `level` stays null (design §7).
+            clazz="IIa",
         ),
     ],
 )
 
-# Table 16's mortality column prints an observed RANGE per stratum ("<5", "5-20",
-# ">20"), not a point estimate, and the top range is open-ended. This model cannot
-# produce a number for it, so the measure is always null with the reason stated
-# (design §5.4) and the published range stays in the audit payload. Declaring a
-# ladder would mean banding a number that does not exist; `NOT_APPLICABLE` keeps
-# the concept visible in `scores[]` without inventing a value.
+# The ladder is the one the guideline itself prints. `tbl_ehac237-T16`'s header
+# row names each stratum by its estimated 1-year mortality: "Determinants of
+# prognosis (estimated 1-year mortality) | Low risk (<5%) | Intermediate risk
+# (5-20%) | High risk (>20%)". The slugs reuse the guideline's own words. On this
+# measure's 1 dp grid the printed range "5-20%" bounds the intermediate rung at
+# both ends, so `intermediate` starts at 5.0, 20.0 stays intermediate, and the
+# top rung, printed ">20%", starts at the next grid value, 20.1 (design §6.3).
+# Unlike the four-strata tool - whose Sec 6.2.7 rates are overlapping observed
+# ranges and cannot form a ladder (see `pah_risk_4strata`) - these columns are
+# stated as cut-offs ON the mortality rate. Table 16's footnotes qualify the
+# per-variable cells (syncope, 6MWD, biomarker and cMRI cut-offs), never the
+# mortality columns, so nothing narrows what the headers band.
+# The model still produces no value here: the columns publish an observed range
+# per stratum, not a point estimate, so the measure stays null with the reason
+# stated (design §5.4) and the published range stays in the audit payload.
 ESTIMATED_1Y_MORTALITY_PCT = MeasureSpec(
     key="estimated_1y_mortality_pct",
     label="Estimated 1-year mortality",
@@ -1101,7 +1113,13 @@ ESTIMATED_1Y_MORTALITY_PCT = MeasureSpec(
     horizon="1y",
     outcome="all_cause_mortality",
     precision=1,
-    bands=NOT_APPLICABLE,
+    bands=BandLadder(
+        bands=[
+            Band(slug="low", at_least=None),
+            Band(slug="intermediate", at_least=5.0),
+            Band(slug="high", at_least=20.1),
+        ]
+    ),
     null_reason=(
         "the 2022 ESC/ERS three-strata table publishes an observed 1-year "
         "mortality range per stratum, not a point estimate"

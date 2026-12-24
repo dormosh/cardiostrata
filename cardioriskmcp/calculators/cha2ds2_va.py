@@ -89,11 +89,15 @@ STROKE_RISK_POINTS = MeasureSpec(
             at_least=1,
             action="oral anticoagulation should be considered",
             source="tbl_ehae176-ILT6",
+            clazz="IIa",
+            level="C",
         ),
         Action(
             at_least=2,
             action="oral anticoagulation is recommended",
             source="tbl_ehae176-ILT6",
+            clazz="I",
+            level="C",
         ),
     ],
 )
@@ -134,8 +138,16 @@ class Cha2ds2VaCalculator(BaseCalculator[Cha2ds2VaInput]):
             "CHA2DS2-VA score calculates stroke risk in patients with "
             "non-valvular atrial fibrillation. Sex-neutral version of "
             "CHA2DS2-VASc endorsed by 2024 ESC AF guidelines. Score ranges "
-            "from 0 to 8. Unified thresholds: 0 (no anticoagulation), "
-            "1 (consider anticoagulation), >= 2 (start anticoagulation)."
+            "from 0 to 8. The guideline's term is elevated thromboembolic "
+            "risk: a score of 1 or more is an indicator of it (score 1 "
+            "Class IIa, Level C; score 2 or more Class I, Level C), so the "
+            "low/moderate/high band names here are this calculator's "
+            "vocabulary, not the guideline's. A score of 0 is not a "
+            "recommendation against anticoagulation - no graded row says "
+            "that for CHA2DS2-VA. One exception sits outside the score "
+            "altogether: anticoagulation is recommended in all patients "
+            "with AF and hypertrophic cardiomyopathy or cardiac "
+            "amyloidosis regardless of CHA2DS2-VA score (Class I, Level B)."
         )
 
     def get_input_model(self) -> type[Cha2ds2VaInput]:

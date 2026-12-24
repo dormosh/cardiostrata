@@ -437,11 +437,16 @@ class Score2DiabetesCalculator(BaseCalculator[Score2DiabetesInput]):
         episode="ehad192",
         definition="chk_028_03_7883376e",
         bands="tbl_ehad192-T7",
+        # `tbl_ehad192-T3` is the 2023 guideline's "New recommendations" change
+        # table: the row is real, but a change table is commentary, and the same
+        # row is printed live in the 'What to do' table (T12). Recommendation
+        # Table 2 — the section's own recommendations table — omits it, which is
+        # why T12 is cited and not ILT2.
         recommendation=(
-            "tbl_ehad192-T3 (Class I, Level B: estimate 10-year CVD risk via "
-            "SCORE2-Diabetes in T2DM without symptomatic ASCVD or severe TOD); "
-            "tbl_ehag098-ILT7 (Class I, Level B in CKD without symptomatic "
-            "ASCVD)"
+            "tbl_ehad192-T12 (Class I, Level B: estimate 10-year CVD risk via "
+            "SCORE2-Diabetes in T2DM without symptomatic ASCVD or severe TOD; "
+            "the row is absent from tbl_ehad192-ILT2); tbl_ehag098-ILT7 "
+            "(Class I, Level B in CKD without symptomatic ASCVD)"
         ),
     )
     measures = (CVD_10Y,)

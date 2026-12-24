@@ -64,6 +64,7 @@ from cardioriskmcp.calculators.smart2_hf import (
 from cardioriskmcp.core.declaration import NOT_APPLICABLE, NoBandsPublished
 from cardioriskmcp.core.envelope import RiskResult, Variable
 from tests.helpers.envelope import (
+    cites,
     assert_headline,
     assert_no_band,
     assert_value,
@@ -665,9 +666,9 @@ class TestCalculatorMetadata:
         """
         guideline = calc.calculate(_params(age=60)).guideline
         assert guideline.episode == "ehag100"
-        assert guideline.definition == "tbl_ehag098-T4"
+        assert guideline.definition.startswith(cites("chk_024_01_5845df18"))
         assert guideline.bands is None
-        assert guideline.recommendation.startswith("chk_024_01_5845df18")
+        assert guideline.recommendation.startswith(cites("chk_024_01_5845df18"))
         assert "PMID 41810961" in guideline.primary_publication
 
 

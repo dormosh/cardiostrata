@@ -16,6 +16,12 @@ still computes; what changed is what it may be used for, and design §9.2 puts t
 in a warning rather than in control flow. `guideline.recommendation` carries both
 citations with their classes, and `TestSupersededRecommendationWarning` pins the
 standing `recommendation_superseded` warning that quotes the Class III.
+
+The second disclosure this file pins is about the ladder itself (plan Task 6): no ESC
+node prints the 2 / 3 / 5 floors, and the corpus's only numeric HAS-BLED statement
+puts the low-risk cut at 2, not 1. `guideline.bands` names that statement, and
+`TestBandLadderProvenance` pins the standing `scales_disagree` warning that says
+which boundary belongs to which source.
 """
 
 import pytest
@@ -28,6 +34,7 @@ from cardioriskmcp.calculators.has_bled import (
 )
 from cardioriskmcp.core.envelope import RiskResult
 from tests.helpers.envelope import (
+    cites,
     assert_band,
     assert_headline,
     assert_value,
@@ -295,7 +302,64 @@ class TestCalculatorMetadata:
         guideline = calculator.guideline
         assert guideline.episode == "ehae176"
         assert "ehaa612-T29 (Class I, Level B, 2020 AF)" in guideline.recommendation
-        assert "ehae176-ILT12 (Class III, Level B, 2024 AF)" in guideline.recommendation
+        assert "ehae176-ILT12 (Class III, Level B, 2024 AF" in guideline.recommendation
+        # The component table is named with the edition it belongs to: 2024 AF
+        # prints no HAS-BLED component table of its own.
+        assert "tbl_ehaa612-T10 (2020 AF" in guideline.definition
+
+
+class TestBandLadderProvenance:
+    """The declared ladder's floors are this module's, and the payload says so.
+
+    Task 6 found no ESC node that prints 2 / 3 / 5 for HAS-BLED, and one that
+    contradicts the low/moderate boundary: `ehaa612` Sec 10.1.2 calls "HAS-BLED
+    0 - 2" low risk of bleeding, while this ladder calls 2 moderate. The rungs are
+    kept because the corpus publishes no category ladder to put in their place, so
+    the disclosure is `guideline.bands` plus a standing `scales_disagree` warning,
+    never a silent category a caller reads as the guideline's own.
+    """
+
+    @pytest.fixture
+    def calculator(self):
+        return HasBledCalculator()
+
+    def test_bands_names_the_only_numeric_statement_and_denies_the_rungs(
+        self, calculator
+    ):
+        bands = calculator.guideline.bands
+        assert "no ESC node prints this ladder's 2 / 3 / 5 floors" in bands
+        # The corpus statement that does exist, cited with the episode it lives in
+        # so the cross-episode check can attribute it.
+        assert "chk_052_03_c45101e7" in bands
+        assert "ehaa612" in bands
+        assert "chk_045_02_22634bdf" in bands
+
+    @pytest.mark.parametrize("score", [0, 1, 2, 3, 5, 9])
+    def test_the_disagreement_is_standing_not_value_dependent(self, calculator, score):
+        warnings = assert_warning(
+            calculator.calculate(_input(**_items(score))), "scales_disagree"
+        )
+        assert len(warnings) == 1
+
+    def test_the_message_names_both_ladders_both_sources_and_the_boundary(
+        self, calculator
+    ):
+        message = assert_warning(
+            calculator.calculate(_input(**_items(2))), "scales_disagree"
+        )[0].message
+        # This ladder.
+        assert "0-1 low, 2-3 moderate, 3-4 high and >=5 very high" in message
+        # The corpus's ladder, quoted and attributed by rendered name, not by id.
+        assert cites("chk_052_03_c45101e7") in message
+        assert "'HAS-BLED 0 - 2' low" in message
+        # The boundary that differs, and which side of it disagrees.
+        assert "the boundary that differs is 2" in message
+        assert "'moderate' here and 'low risk' there" in message
+        # The 2024 AF text that says the corpus has no ladder to substitute.
+        assert cites("chk_045_02_22634bdf") in message
+        assert "recommends no specific bleeding" in message
+        # No raw id survives into what the caller is handed.
+        assert "chk_" not in message
 
 
 class TestPublishedBandLadder:
@@ -359,8 +423,8 @@ class TestSupersededRecommendationWarning:
         assert _CLASS_III_QUOTE in message
         assert "Class III" in message
         assert "Class I" in message
-        assert "ehaa612-T29" in message
-        assert "ehae176-ILT12" in message
+        assert cites("ehaa612-T29") in message
+        assert cites("ehae176-ILT12") in message
 
     def test_the_message_says_what_the_score_may_still_be_used_for(self, calculator):
         """The score still computes; only its use for OAC decisions is withdrawn."""
@@ -369,11 +433,16 @@ class TestSupersededRecommendationWarning:
         )
         assert "modifiable" in warnings[0].message
 
-    def test_no_other_warning_is_emitted(self, calculator):
-        """The band ladder is published, so the base emits no §6.6 warning."""
+    def test_only_the_two_standing_warnings_are_emitted(self, calculator):
+        """The supersession and the band provenance, and nothing from the base.
+
+        The measure declares a ladder, so the base emits no `§6.6`
+        `no_published_risk_categories` warning; both disclosures here are
+        written by this module and are standing, not value-dependent.
+        """
         result = calculator.calculate(_input(**_items(4)))
         codes = [warning.code for warning in result.warnings]
-        assert codes == ["recommendation_superseded"]
+        assert codes == ["scales_disagree", "recommendation_superseded"]
 
 
 class TestEnvelopeShape:

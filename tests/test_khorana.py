@@ -1,21 +1,29 @@
 """Tests for the Khorana Risk Score calculator.
 
 Every expected number carries over verbatim from the pre-envelope assertions
-(design §17.1): the points total is the `vte_risk_points` measure, and the
-risk group is its band on the Appendix A ladder `low`/None · `intermediate`/1 ·
-`high`/3. The old `score_type` assertion becomes the measure's own `unit`.
+(design §17.1): the points total is the `vte_risk_points` measure, and the risk
+group is its band on the ladder `low`/None · `intermediate`/1 · `high`/2. The
+old `score_type` assertion becomes the measure's own `unit`.
 
-Two things this file exists to pin beyond the arithmetic.
+Three things this file exists to pin beyond the arithmetic.
 
-- **Actions are a ladder of their own** (design §7, plan Review Focus 4). The
-  2022 ESC Cardio-Oncology chunk `chk_072_07_856b54d0` supports apixaban
-  thromboprophylaxis at Khorana >= 2, while 2 is still `intermediate` in the
-  band ladder. `TestActionsAreSeparateFromBands` pins both halves of that at a
-  score of exactly 2: band `intermediate` **and** a non-empty `actions` list.
+- **The band names the risk group the guideline names.** `chk_072_07_856b54d0`
+  speaks of "high-risk ambulatory patients receiving systemic cancer therapy
+  (Khorana score >= 2)", so `high` starts at 2 and a patient who earns the
+  apixaban action is never labelled a milder group.
+  `TestBandAndActionAgreeAtTheGuidelineThreshold` pins band plus action at a
+  score of exactly 2, and `test_no_value_at_or_above_an_action_floor_is_banded_below_it`
+  pins the rule in general so the old contradiction cannot come back.
+- **Actions are still a ladder of their own** (design §7, plan Review Focus 4).
+  The action list is non-empty because the declared threshold was crossed, not
+  because a band says so; below 2 the measure declares actions and crosses none,
+  which is an empty list and not null.
 - **A published range is not a point estimate** (design §5.4). The 2.5-month VTE
-  rates (0.3-0.8 / 1.8-2.0 / 6.7-7.1%) are observed ranges per risk group and no
-  source prints a point, so `estimated_vte_risk_2.5m` is always null with its
-  reason stated and the range string stays in `KhoranaAudit`.
+  rates (0.3-0.8 / 1.8-2.0 / 6.7-7.1%) are observed ranges per tertile of the
+  primary publication and no source prints a point, so `estimated_vte_risk_2.5m`
+  is always null with its reason stated and the range string stays in
+  `KhoranaAudit` — keyed by the points total, so moving a band floor can never
+  move an incidence figure with it.
 """
 
 import pytest
@@ -24,7 +32,6 @@ from pydantic import ValidationError
 from cardioriskmcp.calculators.khorana import (
     ESTIMATED_VTE_RISK_2_5M,
     HIGH_RISK_CANCERS,
-    VTE_PCT_RANGE_BY_BAND,
     VTE_RISK_POINTS,
     CancerType,
     KhoranaAudit,
@@ -33,8 +40,10 @@ from cardioriskmcp.calculators.khorana import (
     VERY_HIGH_RISK_CANCERS,
 )
 from cardioriskmcp.core.envelope import RiskResult
+from cardioriskmcp.core.resolution import resolve_band
 from tests.helpers.envelope import (
     assert_action,
+    cites,
     assert_band,
     assert_headline,
     assert_no_band,
@@ -46,14 +55,22 @@ from tests.helpers.envelope import (
 POINTS_KEY = "vte_risk_points"
 RATE_KEY = "estimated_vte_risk_2.5m"
 
-# Appendix A: `low`/None · `intermediate`/1 · `high`/3, stated on this measure's
-# integer grid (design §6.3).
-POINTS_BANDS = [1.0, 3.0]
+# `low`/None · `intermediate`/1 · `high`/2, stated on this measure's integer grid
+# (design §6.3). `high` is at 2 because `chk_072_07_856b54d0` calls a Khorana of
+# 2 high risk; the 2008 publication's own high tertile (>= 3) is what the audit
+# incidence table follows, not the ladder.
+POINTS_BANDS = [1.0, 2.0]
 
 # The one guideline action this score carries, and the threshold it hangs on —
-# inside the `intermediate` rung, which is the point of declaring it separately.
+# the same point where `high` begins, which is the agreement the guideline
+# states and this ladder now keeps.
 ACTION_SOURCE = "chk_072_07_856b54d0"
-ACTION_TEXT = "consider thromboprophylaxis with apixaban 2.5 mg twice daily"
+ACTION_FLOOR = 2.0
+ACTION_TEXT = (
+    "consider thromboprophylaxis with apixaban 2.5 mg twice daily "
+    "(over 180 days this lowered the rate of VTE, though major bleeding was "
+    "more frequent than with placebo)"
+)
 
 # The reason the rate measure states when it returns no value. Spelled here
 # rather than read from the declaration, so the prose a caller is handed is
@@ -64,19 +81,34 @@ _RATE_NULL_REASON = (
 )
 
 
-def published_band(score: int) -> str:
-    """The Khorana risk groups as the source states them: 0 / 1-2 / >=3.
+def esc_band(score: int) -> str:
+    """The risk groups as ESC uses them: 0 low · 1 intermediate · >=2 high.
 
-    The oracle the declared ladder is checked against, written from the
-    published prose rather than imported from the calculator: the deleted
-    `_get_risk_level` used to hold this comparison, and design §6.2 keeps band
-    logic out of the module.
+    The oracle the declared ladder is checked against, written from
+    `chk_072_07_856b54d0` ("high-risk ambulatory patients receiving systemic
+    cancer therapy (Khorana score >= 2)") rather than imported from the
+    calculator: the deleted `_get_risk_level` used to hold this comparison, and
+    design §6.2 keeps band logic out of the module.
     """
     if score == 0:
         return "low"
-    if score <= 2:
+    if score == 1:
         return "intermediate"
     return "high"
+
+
+def published_tertile_range(score: int) -> str:
+    """The observed 2.5-month rate range for the primary publication's tertile.
+
+    The 2008 paper groups its incidence at 0 / 1-2 / >=3, which is not this
+    module's band ladder. The audit payload keeps the paper's grouping so a
+    2-point patient is still quoted the rate measured in patients who scored 2.
+    """
+    if score == 0:
+        return "0.3-0.8"
+    if score <= 2:
+        return "1.8-2.0"
+    return "6.7-7.1"
 
 
 # One input per reachable score, each built from the same item thresholds the
@@ -376,7 +408,7 @@ class TestKhoranaScoring:
     # -- Cancer site scoring --
 
     def test_score_2_stomach_cancer_only(self, calculator):
-        """Score 2: stomach cancer (very high risk) alone."""
+        """Score 2: stomach cancer (very high risk) alone → high."""
         result = calculator.calculate({
             "cancer_type": "stomach",
             "platelet_count_x10e9_per_l": 200,
@@ -386,10 +418,10 @@ class TestKhoranaScoring:
             "receiving_erythropoiesis_stimulating_agent": False,
         })
         assert_value(result, POINTS_KEY, 2)
-        assert_band(result, POINTS_KEY, "intermediate", POINTS_BANDS)
+        assert_band(result, POINTS_KEY, "high", POINTS_BANDS)
 
     def test_score_2_pancreas_cancer_only(self, calculator):
-        """Score 2: pancreas cancer (very high risk) alone."""
+        """Score 2: pancreas cancer (very high risk) alone → high."""
         result = calculator.calculate({
             "cancer_type": "pancreas",
             "platelet_count_x10e9_per_l": 200,
@@ -399,7 +431,7 @@ class TestKhoranaScoring:
             "receiving_erythropoiesis_stimulating_agent": False,
         })
         assert_value(result, POINTS_KEY, 2)
-        assert_band(result, POINTS_KEY, "intermediate", POINTS_BANDS)
+        assert_band(result, POINTS_KEY, "high", POINTS_BANDS)
 
     def test_score_1_lung_cancer_only(self, calculator):
         """Score 1: lung cancer (high risk) alone."""
@@ -576,7 +608,7 @@ class TestKhoranaScoring:
         })
         assert_value(result, POINTS_KEY, 1)
 
-    # -- Intermediate risk (score 1-2) --
+    # -- Intermediate risk (score 1) --
 
     def test_score_1_single_factor(self, calculator):
         """Score 1: other cancer + one risk factor → intermediate."""
@@ -592,7 +624,7 @@ class TestKhoranaScoring:
         assert_band(result, POINTS_KEY, "intermediate", POINTS_BANDS)
 
     def test_score_2_high_cancer_plus_factor(self, calculator):
-        """Score 2: high-risk cancer + one factor → intermediate."""
+        """Score 2: high-risk cancer + one factor → high."""
         result = calculator.calculate({
             "cancer_type": "lung",
             "platelet_count_x10e9_per_l": 400,
@@ -602,9 +634,9 @@ class TestKhoranaScoring:
             "receiving_erythropoiesis_stimulating_agent": False,
         })
         assert_value(result, POINTS_KEY, 2)
-        assert_band(result, POINTS_KEY, "intermediate", POINTS_BANDS)
+        assert_band(result, POINTS_KEY, "high", POINTS_BANDS)
 
-    # -- High risk (score >= 3) --
+    # -- High risk (score >= 2) --
 
     def test_score_3_high_risk(self, calculator):
         """Score 3: very high-risk cancer + one factor → high."""
@@ -702,8 +734,8 @@ class TestKhoranaScoring:
         })
         assert_band(result, POINTS_KEY, "intermediate", POINTS_BANDS)
 
-    def test_band_intermediate_at_2(self, calculator):
-        """Band is `intermediate` at score 2."""
+    def test_band_high_at_2(self, calculator):
+        """Band is `high` at score 2: ESC names ≥2 high risk, so the ladder does too."""
         result = calculator.calculate({
             "cancer_type": "stomach",
             "platelet_count_x10e9_per_l": 200,
@@ -712,7 +744,7 @@ class TestKhoranaScoring:
             "bmi_kg_m2": 22,
             "receiving_erythropoiesis_stimulating_agent": False,
         })
-        assert_band(result, POINTS_KEY, "intermediate", POINTS_BANDS)
+        assert_band(result, POINTS_KEY, "high", POINTS_BANDS)
 
     def test_band_high_at_3(self, calculator):
         """Band is `high` at score 3."""
@@ -727,14 +759,17 @@ class TestKhoranaScoring:
         assert_band(result, POINTS_KEY, "high", POINTS_BANDS)
 
 
-# ── Band ladder against the published prose ──────────────────────────────────
+# ── Band ladder against ESC's own usage of the score ─────────────────────────
 
-class TestPublishedBandLadder:
-    """The declared ladder must reproduce the guideline's 0 / 1-2 / >=3 groups.
+class TestEscBandLadder:
+    """The declared ladder must reproduce the risk groups ESC itself uses.
 
-    Checked against `published_band`, written from the published prose rather
-    than from the module, over every reachable score — so a floor moved by one
-    point fails here even though the arithmetic is unchanged.
+    Checked against `esc_band`, written from `chk_072_07_856b54d0`'s "high-risk
+    … (Khorana score ≥ 2)" rather than from the module, over every reachable
+    score — so a floor moved by one point fails here even though the arithmetic
+    is unchanged. The primary publication's ≥ 3 tertile is not the ladder; it is
+    what the audit incidence table is keyed to, and
+    `TestEstimatedVteRiskMeasure` pins it separately.
     """
 
     @pytest.fixture
@@ -742,10 +777,10 @@ class TestPublishedBandLadder:
         return KhoranaCalculator()
 
     @pytest.mark.parametrize("score", sorted(INPUT_BY_SCORE))
-    def test_every_reachable_score_takes_the_published_band(self, calculator, score):
+    def test_every_reachable_score_takes_the_esc_band(self, calculator, score):
         result = calculator.calculate(INPUT_BY_SCORE[score])
         assert_value(result, POINTS_KEY, score)
-        assert_band(result, POINTS_KEY, published_band(score), POINTS_BANDS)
+        assert_band(result, POINTS_KEY, esc_band(score), POINTS_BANDS)
 
     def test_ladder_is_stated_on_the_integer_grid_it_bands(self):
         """Precision 0 means the base rounds to whole points before banding.
@@ -758,19 +793,59 @@ class TestPublishedBandLadder:
             band.at_least for band in VTE_RISK_POINTS.bands.bands
             if band.at_least is not None
         ]
-        assert floors == [1.0, 3.0]
+        assert floors == [1.0, 2.0]
         assert all(floor == round(floor) for floor in floors)
 
+    def test_the_high_band_starts_where_esc_puts_it(self, calculator):
+        """Floors `low`/None · `intermediate`/1 · `high`/2, and 2 is treated as high.
 
-# ── Actions are a separate ladder from the bands (design §7) ────────────────
+        The single assertion that ties the ladder to the guideline: at exactly 2
+        the patient is banded `high` **and** carries the apixaban action, because
+        `chk_072_07_856b54d0` defines that population as the high-risk one.
+        """
+        assert [band.at_least for band in VTE_RISK_POINTS.bands.bands] == [None, 1.0, 2.0]
+        assert_band(calculator.calculate(INPUT_BY_SCORE[2]), POINTS_KEY, "high", POINTS_BANDS)
+        assert get_measure(calculator.calculate(INPUT_BY_SCORE[2]), POINTS_KEY).actions
+        assert_band(calculator.calculate(INPUT_BY_SCORE[1]), POINTS_KEY, "intermediate", POINTS_BANDS)
+        assert get_measure(calculator.calculate(INPUT_BY_SCORE[1]), POINTS_KEY).actions == []
 
-class TestActionsAreSeparateFromBands:
-    """The plan's Review Focus 4 reference case.
+    def test_no_value_at_or_above_an_action_floor_is_banded_below_it(self):
+        """The guard that would have failed the old ladder.
 
-    `chk_072_07_856b54d0` supports apixaban thromboprophylaxis at Khorana >= 2,
-    and 2 is still `intermediate` in the band ladder. If actions hung off bands
-    the guideline's only recommendation for this score would be invisible to a
-    patient who needs it most.
+        `high` used to sit at 3 while `chk_072_07_856b54d0` fired its apixaban
+        action at 2, so a treated patient was labelled a milder group in the same
+        payload. A value at or above a declared action floor must land in the band
+        that floor itself lands in — here the top rung, because the only
+        recommendation this score carries is addressed to ESC's high-risk group.
+        """
+        ladder = VTE_RISK_POINTS.bands
+        lowest_floor = min(action.at_least for action in VTE_RISK_POINTS.actions)
+        action_band, _, _ = resolve_band(lowest_floor, ladder)
+        assert action_band == "high", (
+            "the band the action threshold falls in is the risk group the "
+            "guideline names for that threshold"
+        )
+        for points in range(0, 10):
+            band, _, _ = resolve_band(float(points), ladder)
+            if points >= lowest_floor:
+                assert band == action_band, (
+                    f"a {points}-point patient crosses the {lowest_floor:g} "
+                    f"threshold but is banded '{band}'"
+                )
+
+
+# ── The action and the band now name the same threshold (design §7) ──────────
+
+class TestBandAndActionAgreeAtTheGuidelineThreshold:
+    """The plan's Review Focus 4 reference case, as the guideline states it.
+
+    `chk_072_07_856b54d0` supports apixaban thromboprophylaxis at Khorana >= 2
+    and calls that same population high-risk, so at exactly 2 the band ladder and
+    the action ladder must both say so: band `high` **and** a non-empty `actions`
+    list. They stay two declarations — the action is reported because its
+    threshold was crossed, and `below_the_action_threshold_crosses_nothing` shows
+    a declared-but-uncrossed action still reports an empty list rather than null —
+    but they no longer disagree about the patient in front of them.
 
     This is the band-plus-actions half of Review Focus 4 only. The third clause,
     the proximity trigger, cannot occur on this measure: on an integer grid the
@@ -784,16 +859,16 @@ class TestActionsAreSeparateFromBands:
     def calculator(self):
         return KhoranaCalculator()
 
-    def test_score_two_is_intermediate_and_carries_the_action(self, calculator):
-        """Score exactly 2: band `intermediate` AND a non-empty actions list."""
+    def test_score_two_is_high_and_carries_the_action(self, calculator):
+        """Score exactly 2: band `high` AND a non-empty actions list."""
         result = calculator.calculate(INPUT_BY_SCORE[2])
-        assert_band(result, POINTS_KEY, "intermediate", POINTS_BANDS)
+        assert_band(result, POINTS_KEY, "high", POINTS_BANDS)
         measure = get_measure(result, POINTS_KEY)
         assert measure.actions, (
-            "a Khorana 2 is intermediate but the guideline says treat: the "
-            "action must be reported even though no band boundary was crossed"
+            "a Khorana 2 is the high-risk population the guideline names, and "
+            "the apixaban recommendation hangs on the same number"
         )
-        action = assert_action(result, POINTS_KEY, 2.0, ACTION_SOURCE)
+        action = assert_action(result, POINTS_KEY, ACTION_FLOOR, ACTION_SOURCE)
         assert action.action == ACTION_TEXT
 
     @pytest.mark.parametrize("score", [0, 1])
@@ -810,18 +885,21 @@ class TestActionsAreSeparateFromBands:
     @pytest.mark.parametrize("score", [3, 4, 5, 6])
     def test_at_and_above_the_threshold_the_action_is_crossed(self, calculator, score):
         measure = get_measure(calculator.calculate(INPUT_BY_SCORE[score]), POINTS_KEY)
-        assert [(a.at_least, a.source) for a in measure.actions] == [(2.0, ACTION_SOURCE)]
+        assert [(a.at_least, a.source) for a in measure.actions] == [
+            (ACTION_FLOOR, cites(ACTION_SOURCE))
+        ]
 
     def test_interpretation_carries_band_then_action(self, calculator):
         """One sentence for the band, one for the crossed action (design §8.2).
 
-        The action text is the guideline's own wording, verbatim, and the only
-        generator-composed numeral is the value itself — the 2.5 mg inside the
-        action is declared copy and exempt (design §8.4).
+        The band word is the one the guideline uses for this threshold, and the
+        action text is declared copy — the only generator-composed numeral is the
+        value itself, and the 2.5 mg inside the action is declared copy and
+        exempt (design §8.4).
         """
         result = calculator.calculate(INPUT_BY_SCORE[2])
         assert get_measure(result, POINTS_KEY).interpretation == (
-            "Khorana VTE risk points: 2.0 points — intermediate. "
+            "Khorana VTE risk points: 2.0 points — high. "
             f"{ACTION_TEXT}."
         )
 
@@ -886,20 +964,25 @@ class TestEstimatedVteRiskMeasure:
         """
         schema = KhoranaAudit.model_json_schema()
         assert schema["properties"]["vte_risk_pct_range"]["description"] == (
-            "Observed 2.5-month VTE rate range for the band this patient scored into."
+            "Observed 2.5-month VTE rate range for the score tertile this "
+            "patient falls into (0 / 1-2 / >=3 in the primary publication)."
         )
 
-    def test_audit_range_follows_the_declared_band_not_a_second_ladder(self, calculator):
-        """The module looks the range up by the resolver's slug.
+    def test_audit_range_follows_the_published_tertile_not_the_band(self, calculator):
+        """The incidence figure is keyed to the points total, not to the band slug.
 
-        If the declaration and this table ever disagreed about which band a
-        score is in, the audit string would stop matching the band in the same
-        payload — which is what this asserts against.
+        The two groupings really do differ here: a 2-point patient is `high` on
+        ESC's ladder and sits in the 1-2 tertile the primary publication measured
+        at 1.8-2.0%. Keying the table by band would have rewritten that number as
+        a side effect of moving the floor, so this pins both halves — the range
+        the audit reports, and the fact that the band does not decide it.
         """
         for score, params in INPUT_BY_SCORE.items():
             result = calculator.calculate(params)
-            band = get_measure(result, POINTS_KEY).band
-            assert result.audit.vte_risk_pct_range == VTE_PCT_RANGE_BY_BAND[band]
+            assert result.audit.vte_risk_pct_range == published_tertile_range(score)
+        at_two = calculator.calculate(INPUT_BY_SCORE[2])
+        assert get_measure(at_two, POINTS_KEY).band == "high"
+        assert at_two.audit.vte_risk_pct_range == "1.8-2.0"
 
 
 # ── Envelope shape ───────────────────────────────────────────────────────────

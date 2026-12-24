@@ -53,6 +53,7 @@ from cardioriskmcp.calculators.score2_hf import (
 )
 from cardioriskmcp.core.envelope import RiskResult, Variable
 from tests.helpers.envelope import (
+    cites,
     assert_headline,
     assert_no_band,
     assert_value,
@@ -1057,9 +1058,9 @@ class TestCalculatorMetadata:
         """
         guideline = calculator.calculate({**EXCEL_PATIENT, "region": "low"}).guideline
         assert guideline.episode == "ehag100"
-        assert guideline.definition == "tbl_ehag098-T4"
+        assert guideline.definition.startswith(cites("chk_024_01_5845df18"))
         assert guideline.bands is None
-        assert guideline.recommendation.startswith("chk_024_01_5845df18")
+        assert guideline.recommendation.startswith(cites("chk_024_01_5845df18"))
         assert "PMID 41810943" in guideline.primary_publication
 
 

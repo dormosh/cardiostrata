@@ -26,6 +26,7 @@ from cardioriskmcp.calculators.score2_diabetes import (
 )
 from cardioriskmcp.core.envelope import RiskResult
 from tests.helpers.envelope import (
+    cites,
     assert_band,
     assert_headline,
     assert_value,
@@ -370,10 +371,16 @@ class TestEnvelopeShape:
         """
         guideline = calculator.calculate(self._valid_data()).guideline
         assert guideline.episode == "ehad192"
-        assert guideline.recommendation.startswith("tbl_ehad192-T3 (Class I, Level B")
-        assert "tbl_ehag098-ILT7 (Class I, Level B in CKD" in guideline.recommendation
-        assert guideline.bands == "tbl_ehad192-T7"
-        assert guideline.definition == "chk_028_03_7883376e"
+        assert guideline.recommendation.startswith(cites("tbl_ehad192-T12"))
+        assert "Class I, Level B" in guideline.recommendation
+        assert cites("tbl_ehad192-ILT2") in guideline.recommendation
+        assert "tbl_ehad192-T3" not in guideline.recommendation
+        assert (
+            f"{cites('tbl_ehag098-ILT7')} (Class I, Level B in CKD"
+            in guideline.recommendation
+        )
+        assert guideline.bands == cites("tbl_ehad192-T7")
+        assert guideline.definition == cites("chk_028_03_7883376e")
 
     def test_audit_is_null(self, calculator):
         """Design §18 decision 12: no per-item breakdown, so no audit payload."""

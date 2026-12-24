@@ -573,7 +573,14 @@ class TestMeasureDeclarations:
         # this measure's 0.5 grid. The `intermediate` floor at 1.5 is printed by no
         # node in the episode, so `primary_publication` carries the 1993 paper for
         # that half (design §16 step 5).
-        assert guideline.bands == "chk_055_02_e97522ca"
+        bands = guideline.bands
+        assert bands.startswith("chk_055_02_e97522ca")
+        # Task 6: the payload states the split too - the ESC-printed rung and the
+        # one that comes from the 1993 scale.
+        assert "prints one number for this score" in bands
+        assert "'a LQTS risk score >3'" in bands
+        assert "The `intermediate` floor at 1.5 is printed by no node" in bands
+        assert "modified Schwartz scale" in bands
         assert guideline.recommendation.startswith("chk_055_02_e97522ca")
         assert "PMID 8339437" in guideline.primary_publication
 

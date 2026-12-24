@@ -24,7 +24,15 @@ because it is still what identifies modifiable bleeding risk factors, but a cons
 must not read a high score as a reason to withhold anticoagulation.
 
 One measure, banded on the rungs this module declares: `low`(<=1) / `moderate`(2) /
-`high`(3-4) / `very_high`(>=5). `actions` stays null: the 2024 recommendation that
+`high`(3-4) / `very_high`(>=5). No ESC node prints those three floors, and
+`guideline.bands` says so while naming the one numeric HAS-BLED statement the corpus
+does have (`ehaa612` `chk_052_03_c45101e7`, which calls HAS-BLED 0-2 low risk). That
+statement disagrees with this ladder about where low risk ends — at 2 rather than at
+1 — and the rungs are kept only because there is no ESC category ladder to put in
+their place. Every result therefore carries a standing `scales_disagree` warning
+naming both ladders, both sources and the boundary that differs.
+
+`actions` stays null: the 2024 recommendation that
 carries a class is a prohibition on using the score to decide anticoagulation
 (`tbl_ehae176-ILT12`, Class III, Level B), not an action attached to a threshold, and
 the 2020 Class I, Level B row in `tbl_ehaa612-T29` keys its "early and more frequent
@@ -112,6 +120,10 @@ class HasBledInput(CalculatorInput):
 # was low, `score == 2` moderate, `score <= 4` high, otherwise very_high, so
 # `high` starts at 3 and `very_high` at 5 with no rung renamed and no band
 # changing hands.
+#
+# None of the three floors is printed by an ESC node - the corpus's only numeric
+# HAS-BLED statement puts the low-risk cut at 2, and `guideline.bands` names it.
+# The ladder is this module's, so `_compute` discloses the disagreement.
 MAJOR_BLEEDING_POINTS = MeasureSpec(
     key="major_bleeding_points",
     label="HAS-BLED major bleeding points",
@@ -131,6 +143,34 @@ MAJOR_BLEEDING_POINTS = MeasureSpec(
 )
 
 
+def _scales_disagree_warning() -> Warning:
+    """The standing disclosure that the corpus and this ladder band 0-2 differently.
+
+    The registered `scales_disagree` code, used here as it is used in `geneva`: two
+    published ways of reading one total give different categories. This calculator
+    bands `low` 0-1 / `moderate` 2-3; `ehaa612` Sec 10.1.2 calls "HAS-BLED 0 - 2"
+    low risk of bleeding. Both are ESC texts about the same instrument, so the
+    result must say which boundary is whose rather than let `band` read as the
+    guideline's own category. The rungs stay because no ESC node publishes a
+    category ladder for HAS-BLED at all (Sec 6.7.1 of the 2024 guideline
+    recommends no specific bleeding score).
+    """
+    return Warning(
+        code="scales_disagree",
+        message=(
+            "Two different bandings of this same total are in play. This "
+            "calculator's ladder calls 0-1 low, 2-3 moderate, 3-4 high and >=5 "
+            "very high. The corpus's only numeric HAS-BLED statement "
+            "(chk_052_03_c45101e7) calls 'HAS-BLED 0 - 2' low "
+            "risk of bleeding, so the boundary that differs is 2: a score of 2 is "
+            "'moderate' here and 'low risk' there. No ESC node publishes the 2 / 3 "
+            "/ 5 floors above - the 2024 guideline recommends no specific bleeding "
+            "risk score at all (chk_045_02_22634bdf) - so report the total and say "
+            "which ladder a category came from."
+        ),
+    )
+
+
 class HasBledCalculator(BaseCalculator[HasBledInput]):
     """HAS-BLED major bleeding risk calculator for patients on anticoagulation."""
 
@@ -143,22 +183,44 @@ class HasBledCalculator(BaseCalculator[HasBledInput]):
     # III, Level B one ("Use of bleeding risk scores to decide on starting or
     # withdrawing oral anticoagulation is not recommended").
     #
-    # `bands` is null, and this is a found contradiction rather than an unfound
-    # citation. No node in `ehaa612` or `ehae176` publishes the 2 / 3 / 5 rungs
-    # this ladder declares. The one numeric HAS-BLED statement in the corpus is
-    # `chk_052_03_c45101e7`: "... there was no long-term advantage of ABC-bleeding
-    # over HAS-BLED score (Table ehaa612-T10), whereas HAS-BLED was better in
-    # identifying patients at low risk of bleeding (HAS-BLED 0 - 2)" — the
-    # guideline calls 0-2 LOW risk, which is where this calculator puts
-    # `low` (0) and `moderate` (2-3). A future reader does not need to re-search
-    # this: the boundary exists, and it is not the one we implement. Recorded in
-    # docs/calculators.md.
+    # `bands` names the only numeric HAS-BLED statement in the corpus, and this is
+    # a found contradiction rather than an unfound citation. No node in `ehaa612`
+    # or `ehae176` publishes the 2 / 3 / 5 rungs this ladder declares. The one
+    # number the corpus does state is `chk_052_03_c45101e7`: "... there was no
+    # long-term advantage of ABC-bleeding over HAS-BLED score (Table
+    # ehaa612-T10), whereas HAS-BLED was better in identifying patients at low risk
+    # of bleeding (HAS-BLED 0 - 2)" — the guideline calls 0-2 LOW risk, which is
+    # where this calculator puts `low` (0-1) and `moderate` (2-3). A future reader
+    # does not need to re-search this: the boundary exists, and it is not the one
+    # we implement. Recorded in docs/calculators.md. Because the rungs are kept
+    # (there is no ESC ladder to substitute) and the corpus's own reading of 0-2
+    # contradicts them, the disagreement is disclosed on every result by the
+    # `scales_disagree` warning in `_compute`.
+    # The component table is a 2020 node and no 2024 replacement exists: ehae176
+    # Sec 6.7.1 (`chk_045_02_22634bdf`) sends the components to Supplementary
+    # Table S5 and states that "this task force does not recommend a specific
+    # bleeding risk score", so the 2020 components are the last ESC-published
+    # definition of the instrument, and 2024 prints no categories either.
     guideline = Guideline(
         episode="ehae176",
-        definition="tbl_ehaa612-T10",
+        definition=(
+            "tbl_ehaa612-T10 (2020 AF; the 2024 AF guideline prints no HAS-BLED "
+            "component table and recommends no specific bleeding score)"
+        ),
+        bands=(
+            "no ESC node prints this ladder's 2 / 3 / 5 floors. The corpus's only "
+            "numeric HAS-BLED statement is chk_052_03_c45101e7 (ehaa612 Sec "
+            "10.1.2), which calls 'HAS-BLED 0 - 2' low risk of bleeding - it puts "
+            "the low/moderate boundary one point higher than this ladder does, "
+            "and every result carries a `scales_disagree` warning naming both. "
+            "chk_045_02_22634bdf (ehae176 Sec 6.7.1) recommends no specific "
+            "bleeding score and sends its components to supplementary data, so the "
+            "2024 guideline offers no category ladder to adopt in their place"
+        ),
         recommendation=(
             "tbl_ehaa612-T29 (Class I, Level B, 2020 AF) / tbl_ehae176-ILT12 "
-            "(Class III, Level B, 2024 AF)"
+            "(Class III, Level B, 2024 AF: bleeding scores are not to be used to "
+            "decide on starting or withdrawing anticoagulation)"
         ),
     )
     measures = (MAJOR_BLEEDING_POINTS,)
@@ -233,6 +295,7 @@ class HasBledCalculator(BaseCalculator[HasBledInput]):
         return Computation(
             values={"major_bleeding_points": score},
             warnings=[
+                _scales_disagree_warning(),
                 Warning(
                     code="recommendation_superseded",
                     message=(

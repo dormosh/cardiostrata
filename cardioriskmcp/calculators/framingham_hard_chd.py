@@ -7,7 +7,10 @@ heart disease event in percent at 2 dp, banded `low` / `moderate` / `high` again
 the 10% and 20% thresholds the score has always been read against. Those thresholds
 have no ESC corpus node — the audit records no ESC anchor for this score — so the
 `Guideline` carries `episode: null` plus the primary publication and every result
-emits a `no_esc_anchor` warning (design §16 step 4).
+emits a `no_esc_anchor` warning (design §16 step 4). `guideline.bands` states where
+the ladder comes from anyway: the NCEP ATP III 10-year categories, with the two
+corpus passages that mention the score named as mentions and neither offered as a
+band source.
 
 The module keeps its `max(0.0, min(1.0, risk_probability))` guard untouched, but the
 guard is inert for every input the model accepts: `1 - S ** exp(L)` with `0 < S < 1`
@@ -239,11 +242,18 @@ class FraminghamHardCHDCalculator(BaseCalculator[FraminghamHardCHDInput]):
 
     # No ESC corpus episode defines this score or its cut-offs (audit §3: episode
     # `—`, definition/band/recommendation all ❓). Design §16 step 4 therefore puts
-    # the primary publication here and leaves `episode`, `definition`, `bands` and
+    # the primary publication here and leaves `episode`, `definition` and
     # `recommendation` null; every result carries a `no_esc_anchor` warning saying
     # so. The 10% / 20% thresholds are the NCEP ATP III categories the deleted
     # `_get_risk_level` docstring cited, and they are named in that warning rather
     # than cited to a node that does not exist.
+    #
+    # Task 6 fills `bands` with that provenance rather than leaving it null, and
+    # the node ids it names are corpus **mentions**, not sources for the ladder:
+    # the only place the corpus puts a number beside the Framingham score is
+    # `ehy339` Sec 8.1.2, which lists "a Framingham 10 year coronary risk score
+    # >20%" among the features associated with resistant hypertension - another
+    # outcome, another use, no band for this measure.
     #
     # Task 29 searched all 42 episodes. The Framingham score appears only as a
     # comparator, never as a definition or a threshold we implement: `ehae177`
@@ -254,6 +264,17 @@ class FraminghamHardCHDCalculator(BaseCalculator[FraminghamHardCHDInput]):
     # >20%" as a feature of pseudo-resistant hypertension — a different outcome, a
     # different use, and no action). The nulls are checked, not unsearched.
     guideline = Guideline(
+        bands=(
+            "no ESC node bands this score. The corpus's only numeric Framingham "
+            "threshold is chk_079_03_c94b0083 (ehy339 Sec 8.1.2), which lists 'a "
+            "Framingham 10 year coronary risk score >20%' among the features "
+            "associated with resistant hypertension - a different outcome, a "
+            "different use, and no category for this measure; "
+            "chk_013_01_e42cf959 (ehae179 Sec 4.2) names Framingham only as one "
+            "of the traditional risk-factor tools. The 10% / 20% ladder is the "
+            "NCEP ATP III 10-year category scheme the score has always been read "
+            "against, not an ESC threshold"
+        ),
         primary_publication=(
             "D'Agostino RB Sr, Vasan RS, Pencina MJ, et al. General cardiovascular "
             "risk profile for use in primary care: the Framingham Heart Study. "

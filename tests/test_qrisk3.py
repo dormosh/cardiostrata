@@ -30,6 +30,7 @@ from cardioriskmcp.calculators.qrisk3 import (
 from cardioriskmcp.core.envelope import RiskResult
 from cardioriskmcp.core.resolution import resolve_band
 from tests.helpers.envelope import (
+    cites,
     assert_band,
     assert_headline,
     assert_value,
@@ -355,13 +356,35 @@ class TestMeasureDeclaration:
 class TestNoEscAnchor:
     def test_guideline_has_no_episode_and_carries_the_publication(self, calculator):
         """Design §16 step 4, as audit §3 records it: episode `—`, definition
-        ❓ QRISK3, bands ❓ NICE, recommendation ❓ no ESC anchor."""
+        ❓ QRISK3, bands ❓ NICE, recommendation ❓ no ESC anchor. Task 6 fills the
+        two citation strings with what the corpus actually says, not with a
+        cut-off it never printed."""
         guideline = calculator.calculate(_base_input()).guideline
         assert guideline.episode is None
         assert guideline.definition is None
-        assert guideline.bands is None
-        assert guideline.recommendation is None
         assert "Hippisley-Cox" in guideline.primary_publication
+
+    def test_bands_name_the_mention_and_flag_the_score2_coincidence(self, calculator):
+        """5% and 10% are ESC numbers - for SCORE2, in another instrument's table.
+
+        `ehab484` Table 5 prints 5.0 / 10.0 as the SCORE2 50-69 year boundaries.
+        A caller holding a QRISK3 total and an ESC table can match those two
+        numbers, so the payload says they are a coincidence, not a shared ladder.
+        """
+        bands = calculator.calculate(_base_input()).guideline.bands
+        assert "no ESC node bands this score" in bands
+        assert cites("chk_023_01_af86d4a3") in bands
+        assert "QRISK3's own publication" in bands
+        assert cites("tbl_ehab484-T5") in bands
+        assert "SCORE2 boundaries for ages 50-69" in bands
+        assert "different instrument and different outcome" in bands
+
+    def test_recommendation_calls_the_only_mention_a_mention(self, calculator):
+        rec = calculator.calculate(_base_input()).guideline.recommendation
+        assert cites("chk_023_01_af86d4a3") in rec
+        assert "QRISK3 findings in the UK" in rec
+        assert "as a mention rather than an endorsement" in rec
+        assert "no ESC guideline assigns QRISK3 a class" in rec
 
     def test_every_result_warns_that_there_is_no_esc_anchor(self, calculator):
         warnings = assert_warning(calculator.calculate(_base_input()), "no_esc_anchor")

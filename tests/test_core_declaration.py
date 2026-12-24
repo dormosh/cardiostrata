@@ -15,6 +15,7 @@ from cardioriskmcp.core.declaration import (
     NOT_APPLICABLE,
     Band,
     BandLadder,
+    BucketLadder,
     ByInput,
     MeasureSpec,
     NoBandsPublished,
@@ -46,13 +47,15 @@ DUKE_LADDER = BandLadder(
     ]
 )
 
-# Appendix A: `khorana` vte_risk_points at precision 0 —
-# low/None · intermediate/1 · high/3.
+# `khorana` vte_risk_points at precision 0 — low/None · intermediate/1 · high/2.
+# The 2 sits where the cardio-oncology guideline states high risk
+# ("high-risk ambulatory patients receiving systemic cancer therapy (Khorana score
+# >= 2)"), so the band and the `at_least=2` thromboprophylaxis action agree.
 KHORANA_LADDER = BandLadder(
     bands=[
         Band(slug="low", at_least=None),
         Band(slug="intermediate", at_least=1),
-        Band(slug="high", at_least=3),
+        Band(slug="high", at_least=2),
     ]
 )
 
@@ -63,19 +66,23 @@ def score2_age_ladder() -> ByInput:
         field="age",
         bucket=lambda age: "under_50" if age < 50 else "age_50_69",
         ladders={
-            "under_50": BandLadder(
-                bands=[
-                    Band(slug="low_to_moderate", at_least=None),
-                    Band(slug="high", at_least=2.5),
-                    Band(slug="very_high", at_least=7.5),
-                ]
+            "under_50": BucketLadder(
+                band=BandLadder(
+                    bands=[
+                        Band(slug="low_to_moderate", at_least=None),
+                        Band(slug="high", at_least=2.5),
+                        Band(slug="very_high", at_least=7.5),
+                    ]
+                )
             ),
-            "age_50_69": BandLadder(
-                bands=[
-                    Band(slug="low_to_moderate", at_least=None),
-                    Band(slug="high", at_least=5.0),
-                    Band(slug="very_high", at_least=10.0),
-                ]
+            "age_50_69": BucketLadder(
+                band=BandLadder(
+                    bands=[
+                        Band(slug="low_to_moderate", at_least=None),
+                        Band(slug="high", at_least=5.0),
+                        Band(slug="very_high", at_least=10.0),
+                    ]
+                )
             ),
         },
     )
@@ -292,9 +299,10 @@ def test_measure_spec_carries_actions_when_declared():
 
     Design §7 forbids writing an action string without a node id or PMID behind
     it, and a test fixture is not a source: a fabricated threshold-and-action pair
-    on a real measure key is what the rule exists to stop. `at_least=2` sits
-    inside `khorana`'s `intermediate` rung on purpose — actions attach to
-    thresholds, not to bands.
+    on a real measure key is what the rule exists to stop. The floor is a threshold,
+    not a band: an `Action` hangs off its own `at_least` ladder even where that
+    happens to coincide with a band floor, which is what the corrected `khorana`
+    ladder now does at 2.
     """
     spec = make_spec(
         key="vte_risk_points",
@@ -398,7 +406,7 @@ def test_by_input_rejects_a_bucket_key_missing_from_ladders():
     by_input = ByInput(
         field="version",
         bucket=lambda version: str(version),
-        ladders={"original": EUROSCORE_LADDER},
+        ladders={"original": BucketLadder(band=EUROSCORE_LADDER)},
     )
     with pytest.raises(ValueError) as excinfo:
         by_input.ladder_for("simplified")
@@ -410,7 +418,7 @@ def test_by_input_rejects_a_bucket_that_is_not_a_string():
     by_input = ByInput(
         field="version",
         bucket=lambda version: 3,
-        ladders={"3": EUROSCORE_LADDER},
+        ladders={"3": BucketLadder(band=EUROSCORE_LADDER)},
     )
     with pytest.raises(ValueError):
         by_input.ladder_for("anything")
@@ -422,14 +430,16 @@ def test_by_input_ladders_may_map_to_no_bands_published():
         field="outcome",
         bucket=lambda outcome: str(outcome),
         ladders={
-            "death_risk_6m": BandLadder(
-                bands=[
-                    Band(slug="low", at_least=None),
-                    Band(slug="intermediate", at_least=3.0),
-                    Band(slug="high", at_least=8.01),
-                ]
+            "death_risk_6m": BucketLadder(
+                band=BandLadder(
+                    bands=[
+                        Band(slug="low", at_least=None),
+                        Band(slug="intermediate", at_least=3.0),
+                        Band(slug="high", at_least=8.01),
+                    ]
+                )
             ),
-            "death_risk_1y": UNBANDED,
+            "death_risk_1y": BucketLadder(band=UNBANDED),
         },
     )
     assert by_input.ladder_for("death_risk_1y") is UNBANDED
@@ -442,7 +452,7 @@ def test_by_input_ladders_may_not_map_to_not_applicable():
         ByInput(
             field="outcome",
             bucket=lambda outcome: str(outcome),
-            ladders={"death_risk_1y": NOT_APPLICABLE},
+            ladders={"death_risk_1y": BucketLadder(band=NOT_APPLICABLE)},
         )
 
 
@@ -457,7 +467,7 @@ def test_by_input_requires_a_field_name():
         ByInput(
             field="",
             bucket=lambda age: "under_50",
-            ladders={"under_50": EUROSCORE_LADDER},
+            ladders={"under_50": BucketLadder(band=EUROSCORE_LADDER)},
         )
 
 
@@ -474,15 +484,133 @@ def test_by_input_ladder_is_validated_on_declaration():
             bucket=lambda age: "under_50",
             ladders={
                 "under_50": {
-                    "bands": [
-                        {"slug": "low", "at_least": None},
-                        {"slug": "high", "at_least": 1.0},
-                        {"slug": "moderate", "at_least": 0.5},
-                    ]
+                    "band": {
+                        "bands": [
+                            {"slug": "low", "at_least": None},
+                            {"slug": "high", "at_least": 1.0},
+                            {"slug": "moderate", "at_least": 0.5},
+                        ]
+                    }
                 }
             },
         )
     assert "ascending" in str(excinfo.value)
+
+
+# --------------------------------------------------------------------------
+# Bucket records: band ladder and action ladder together (design §6.4, §7)
+# --------------------------------------------------------------------------
+
+
+def test_a_bucket_record_carries_its_own_action_ladder():
+    """`tbl_ehab484-T23` treats >=7.5% as very high under 50 and >=10% at 50-69.
+
+    One flat list would attach one age band's threshold to the other band's
+    patients, which is the failure ADR-0004 known gap 2 recorded and this shape
+    removes.
+    """
+    under_50 = Action(
+        at_least=7.5, action="treatment is recommended", source="tbl_ehab484-T23"
+    )
+    age_50_69 = Action(
+        at_least=10.0, action="treatment is recommended", source="tbl_ehab484-T23"
+    )
+    by_input = ByInput(
+        field="age",
+        bucket=lambda age: "under_50" if age < 50 else "age_50_69",
+        ladders={
+            "under_50": BucketLadder(band=EUROSCORE_LADDER, actions=[under_50]),
+            "age_50_69": BucketLadder(band=EUROSCORE_LADDER, actions=[age_50_69]),
+        },
+    )
+    assert by_input.actions_for(45) == [under_50]
+    assert by_input.actions_for(55) == [age_50_69]
+    assert by_input.ladder_for(45) is EUROSCORE_LADDER
+
+
+def test_a_bucket_may_declare_no_actions_at_all():
+    """`None` (declares none) stays distinguishable from `[]` (crossed none)."""
+    by_input = ByInput(
+        field="age",
+        bucket=lambda age: "under_50",
+        ladders={"under_50": BucketLadder(band=EUROSCORE_LADDER)},
+    )
+    assert by_input.actions_for(45) is None
+
+
+def test_an_undeclared_bucket_raises_for_actions_as_it_does_for_bands():
+    by_input = ByInput(
+        field="age",
+        bucket=lambda age: "over_70",
+        ladders={"under_50": BucketLadder(band=EUROSCORE_LADDER)},
+    )
+    with pytest.raises(ValueError) as excinfo:
+        by_input.actions_for(72)
+    assert "under_50" in str(excinfo.value)
+
+
+def test_a_bucketed_measure_may_not_also_declare_flat_actions():
+    """Two action ladders for one measure is the drift this shape exists to stop."""
+    with pytest.raises(ValidationError) as excinfo:
+        MeasureSpec(
+            key="cvd_risk_10y",
+            label="10-year CVD risk",
+            unit="percent",
+            direction="higher_is_worse",
+            horizon="10y",
+            precision=2,
+            bands=score2_age_ladder(),
+            actions=[
+                Action(at_least=7.5, action="treat", source="tbl_ehab484-T23")
+            ],
+        )
+    assert "BucketLadder" in str(excinfo.value)
+
+
+def test_an_action_grade_is_copied_and_a_closed_vocabulary():
+    """An invented class or level is a fabrication, not a typo.
+
+    A class alone is legal — an algorithm figure prints "(Class IIa)" and no level —
+    while a level with no class is a grade mis-copied from a recommendation table.
+    """
+    Action(
+        at_least=2.5,
+        action="add a prostacyclin analogue",
+        source="fig_ehac237-f9",
+        clazz="IIa",
+    )
+    with pytest.raises(ValidationError) as half:
+        Action(
+            at_least=7.5,
+            action="treatment is recommended",
+            source="tbl_ehab484-T23",
+            level="C",
+        )
+    assert "no class of recommendation" in str(half.value)
+    with pytest.raises(ValidationError):
+        Action(
+            at_least=7.5,
+            action="treatment is recommended",
+            source="tbl_ehab484-T23",
+            clazz="IV",
+            level="A",
+        )
+    with pytest.raises(ValidationError):
+        Action(
+            at_least=7.5,
+            action="treatment is recommended",
+            source="tbl_ehab484-T23",
+            clazz="I",
+            level="D",
+        )
+    graded = Action(
+        at_least=7.5,
+        action="treatment is recommended",
+        source="tbl_ehab484-T23",
+        clazz="I",
+        level="C",
+    )
+    assert (graded.clazz, graded.level) == ("I", "C")
 
 
 # --------------------------------------------------------------------------

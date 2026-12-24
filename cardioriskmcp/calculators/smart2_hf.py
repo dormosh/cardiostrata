@@ -814,10 +814,18 @@ class Smart2HfCalculator(BaseCalculator[Smart2HfInput]):
     # T4's footnote is the source of the do-not-sum warning below.
     guideline = Guideline(
         episode="ehag100",
-        definition="tbl_ehag098-T4",
+        # Both slots sit in the declared episode; the 2026 CKD table that lists
+        # the score is cited as the source of the population and age criterion,
+        # not as 2026 HF's definition of it.
+        definition=(
+            "chk_024_01_5845df18 (ehag100 Sec 4.1.2 names SMART2-HF and states "
+            "what it estimates: incident HF in people with established ASCVD)"
+        ),
         recommendation=(
-            "chk_024_01_5845df18 (ehag100 Sec 4.1.2 names SMART2-HF; no "
-            "recommendation class assigned)"
+            "chk_024_01_5845df18 (ehag100 Sec 4.1.2: the use of risk scores 'may "
+            "be considered'; no recommendation class assigned); population, age "
+            "criterion and the do-not-sum footnote are tbl_ehag098-T4 (2026 "
+            "CKD/ESC-ERA Table 4)"
         ),
         primary_publication=(
             "Reitsma TH, Lim CE, Gynnild MN, Kaptoge S, Loo L, Holtrop J, et al; "

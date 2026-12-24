@@ -51,6 +51,17 @@ WARNING_CODES: frozenset[str] = frozenset(
         # gap is a source that is incomplete or ambiguous, and here the source is
         # settled - it changed its mind, and the change is the disclosure.
         "recommendation_superseded",
+        # The instrument itself has been replaced by a different one in a later
+        # edition, so no class changed and no use of this score was withdrawn —
+        # the score is simply no longer the guideline's chosen instrument. Not
+        # `recommendation_superseded`: there the instrument stays and the grade
+        # moves (HAS-BLED: 2020 Class I for assessment, 2024 Class III for the
+        # anticoagulation decision). Here the grade still stands as the older
+        # edition wrote it, and what a caller must know is that the current
+        # edition asks for a different score (`cha2ds2_vasc`: the 2024 AF
+        # guideline replaced CHA2DS2-VASc with the sex-neutral CHA2DS2-VA, and
+        # `cha2ds2_va` is that instrument's calculator).
+        "instrument_superseded",
         # A graded tool was scored without the variables its source singles out as
         # the strongest predictors, so the number rests on a thinner variable set
         # than the guideline intends (`pah_risk_3strata`: WHO-FC, 6MWD and

@@ -208,7 +208,13 @@ class PesiCalculator(BaseCalculator[PesiInput]):
         return (
             "Pulmonary Embolism Severity Index (PESI) risk-stratifies patients with "
             "acute pulmonary embolism into five classes. Higher scores indicate greater "
-            "30-day mortality risk. Score ranges from 0 to 220."
+            "30-day mortality risk. Score ranges from 0 to 220. Two rules hang off "
+            "the low end and so cannot be declared as actions: carefully selected "
+            "patients with low-risk PE should be considered for early discharge and "
+            "treatment at home (Class IIa, Level A), and right ventricular "
+            "assessment should be considered even at a low PESI (Class IIa, Level B). "
+            "The five classes are severity classes; they are not classes of "
+            "recommendation."
         )
 
     def get_input_model(self) -> type[PesiInput]:

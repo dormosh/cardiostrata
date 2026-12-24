@@ -36,19 +36,16 @@ NODE_GRAPHS = pathlib.Path("/home/noman/projects/esc-scraper/node_graphs")
 MATRIX_ONLY_NODES: dict[str, dict[str, str]] = {
     # Kept deliberately small: `test_no_excuse_is_redundant` deletes any entry the
     # check never consults, so the list cannot quietly grow into a blanket waiver.
-    "dapt": {"T3": "cited in §A precisely to say its parsed column holds PRECISE-DAPT, not the DAPT cut-off"},
-    "grace2": {
-        "fig_ehad191-f8": "the algorithm printing GRACE >140, quoted in §A/§B; the module names it in a comment, not as a Guideline node",
-        "chk_084_02": "the prose endorsement of the score's use, ungraded so not a recommendation node",
-    },
-    "khorana": {"chk_072_06": "the 'Khorana may be useful' sentence quoted in §B evidence; the declaration anchors on chk_072_07"},
+    # `khorana` used to appear here for `chk_072_06`: the module now declares that
+    # node itself, so the matrix cites only what the code cites.
     "life_hf": {"chk_024_01": "the primary-prevention chunk §V corrects against the chk_030_01 quote"},
     "pah_risk_3strata": {"chk_054_01": "the 2015 mortality ladder §B contrasts with the 2022 columns"},
     "pah_risk_4strata": {"T20": "the listing-trigger table cited as an Action source, not as a Guideline node"},
-    "prevent_cvd_base10y": {"chk_024_01": "cited to record that 2026 HF names PREVENT-HF, not these equations"},
+    # `prevent_cvd_base10y` used to appear here for `chk_024_01`: the module now
+    # declares that node itself, to record that 2026 HF names PREVENT-HF and not
+    # these equations.
     "rcri": {"chk_028_02": "the calibration prose (4/6/10/15%) behind §B's calibration row"},
     "reveal2": {"T20": "the referral/listing table cited as an Action source, not as a Guideline node"},
-    "score2_diabetes": {"T12": "the What-to-do table repeating the T3 row, cited in §V as corroboration"},
 }
 
 NODE_ID = re.compile(

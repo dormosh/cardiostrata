@@ -404,6 +404,9 @@ MEAN_STRATUM_GRADE = MeasureSpec(
             at_least=3,
             action="add an intravenous or subcutaneous prostacyclin analogue and/or evaluate for lung transplantation",
             source="fig_ehac237-f9",
+            # Figure 9 prints the class only: "Intermediate-high or high -> Add
+            # i.v. or s.c. PCA and/or evaluate for lung transplantation (Class IIa)".
+            clazz="IIa",
         ),
         Action(
             at_least=4,
@@ -413,12 +416,25 @@ MEAN_STRATUM_GRADE = MeasureSpec(
     ],
 )
 
-# Sec 6.2.7 reports an observed mortality RANGE per stratum ("0-3%, 2-7%, 9-19%,
-# and >20%"), never a point estimate, and the ranges are neither disjoint nor
-# closed. There is no number for this model to produce, so the measure is always
-# null with the reason stated (design §5.4) and the published range stays in the
-# audit payload; `guideline_gap` discloses the overlap between the low and
-# intermediate-low ranges.
+# Ladder sweep for this measure (2026-12 plan, Task 8) - recorded so the search
+# is not re-run: the four COMPERA 2.0 one-year mortality rates ARE printed inside
+# `ehac237`, in one place only. Sec 6.2.7, chunk `chk_054_04_17dd652d`: "The
+# observed 1-year mortality rates in the four risk strata were 0-3%, 2-7%, 9-19%,
+# and >20%, respectively." Searched the episode for that phrasing and walked the
+# whole Sec 6.2.7 subtree: chunks 01-06 plus `tbl_ehac237-T18`. T18 itself prints
+# the points per stratum
+# and the rounding rule but no mortality column, and no other node states rates.
+# That sentence cannot be the ladder, though: those are OBSERVED mortality ranges
+# reported per stratum, not cut-offs on a mortality value. "0-3" and "2-7"
+# overlap (2.5% sits in two strata) and 7-9 is in none, so no set of ascending
+# non-overlapping floors reproduces them (design §6.1, §6.3). Positive control:
+# `tbl_ehac237-T16` does print rates as clean cut-offs ("<5%", "5-20%", ">20%")
+# and `pah_risk_3strata` bands its mortality measure on them - the difference is
+# the shape of the source, not of the search.
+# So the measure stays unbanded: there is no number for this model to produce,
+# it is always null with the reason stated (design §5.4), the published range
+# stays in the audit payload, and `guideline_gap` discloses the overlap between
+# the low and intermediate-low ranges.
 ESTIMATED_1Y_MORTALITY_PCT = MeasureSpec(
     key="estimated_1y_mortality_pct",
     label="Estimated 1-year mortality",

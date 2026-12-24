@@ -18,12 +18,18 @@ male `low`(0) / `moderate`(1) / `high`(>=2), female `low`(<=1) / `moderate`(2) /
 `band_thresholds` is not decoration - it is how a consumer tells the two apart -
 and the base records which bucket resolved it as a `ladder_selected` assumption.
 
-`actions` stays null even though `tbl_ehaa612-T29` attaches oral anticoagulation to
-thresholds ("OAC is recommended ... >=2 in men or >=3 in women", Class I, Level A;
-"OAC should be considered ... 1 in men or 2 in women", Class IIa, Level B): those
-floors differ by sex and `MeasureSpec.actions` is one flat ladder, so declaring them
-would attach one sex's threshold to the other sex's patients. See the note above the
-`guideline` block and docs/calculators.md.
+The anticoagulation thresholds are declared as action ladders on each sex bucket
+("OAC is recommended ... >=2 in men or >=3 in women", Class I, Level A; "OAC should
+be considered ... 1 in men or 2 in women", Class IIa, Level B — both printed in
+`tbl_ehaa612-T29`). Before the `ByInput` bucket carried its own action ladder these
+had to stay undeclared: one flat list would have handed a woman at 2 points the
+Class I sentence that belongs to her at 3.
+
+The Class I/A negative row of the same table — patients at 0 points in men or 1 in
+women "should not be offered antithrombotic therapy" — is a prohibition, and the
+action ladder is escalation-only (ADR-0004 known gap 3). It is stated in
+`description` instead, alongside the supersession that the standing
+`instrument_superseded` warning carries on every result.
 """
 
 from typing import Annotated, Literal
@@ -36,8 +42,14 @@ from cardioriskmcp.core.base import (
     Computation,
     normalize_sex,
 )
-from cardioriskmcp.core.declaration import Band, BandLadder, ByInput, MeasureSpec
-from cardioriskmcp.core.envelope import Guideline
+from cardioriskmcp.core.declaration import (
+    Band,
+    BandLadder,
+    BucketLadder,
+    ByInput,
+    MeasureSpec,
+)
+from cardioriskmcp.core.envelope import Action, Guideline, Warning
 
 
 class Cha2ds2VascInput(CalculatorInput):
@@ -107,19 +119,67 @@ STROKE_RISK_POINTS = MeasureSpec(
         field="sex",
         bucket=_sex_bucket,
         ladders={
-            "male": BandLadder(
-                bands=[
-                    Band(slug="low", at_least=None),
-                    Band(slug="moderate", at_least=1),
-                    Band(slug="high", at_least=2),
-                ]
+            "male": BucketLadder(
+                band=BandLadder(
+                    bands=[
+                        Band(slug="low", at_least=None),
+                        Band(slug="moderate", at_least=1),
+                        Band(slug="high", at_least=2),
+                    ]
+                ),
+                actions=[
+                    Action(
+                        at_least=1,
+                        action=(
+                            "oral anticoagulation should be considered to prevent "
+                            "thrombo-embolic events"
+                        ),
+                        source="tbl_ehaa612-T29",
+                        clazz="IIa",
+                        level="B",
+                    ),
+                    Action(
+                        at_least=2,
+                        action=(
+                            "oral anticoagulation is recommended to prevent "
+                            "thrombo-embolic events"
+                        ),
+                        source="tbl_ehaa612-T29",
+                        clazz="I",
+                        level="A",
+                    ),
+                ],
             ),
-            "female": BandLadder(
-                bands=[
-                    Band(slug="low", at_least=None),
-                    Band(slug="moderate", at_least=2),
-                    Band(slug="high", at_least=3),
-                ]
+            "female": BucketLadder(
+                band=BandLadder(
+                    bands=[
+                        Band(slug="low", at_least=None),
+                        Band(slug="moderate", at_least=2),
+                        Band(slug="high", at_least=3),
+                    ]
+                ),
+                actions=[
+                    Action(
+                        at_least=2,
+                        action=(
+                            "oral anticoagulation should be considered to prevent "
+                            "thrombo-embolic events"
+                        ),
+                        source="tbl_ehaa612-T29",
+                        clazz="IIa",
+                        level="B",
+                    ),
+                    Action(
+                        at_least=3,
+                        action=(
+                            "oral anticoagulation is recommended to prevent "
+                            "thrombo-embolic events"
+                        ),
+                        source="tbl_ehaa612-T29",
+                        clazz="I",
+                        level="A",
+                    ),
+                ],
             ),
         },
     ),
@@ -134,16 +194,7 @@ class Cha2ds2VascCalculator(BaseCalculator[Cha2ds2VascInput]):
     # "CHA2DS2-VASc score" (the components and points), `tbl_ehaa612-T29` is
     # "Recommendations for the prevention of thrombo-embolic events in AF", the
     # table that prints the sex-specific score thresholds this ladder is built
-    # from.
-    #
-    # `actions` stays null although the guideline does attach oral
-    # anticoagulation to thresholds: "OAC is recommended ... >=2 in men or >=3
-    # in women" (Class I, Level A) and "OAC should be considered ... 1 in men or
-    # 2 in women" (Class IIa, Level B), both in `tbl_ehaa612-T29`. Those floors
-    # differ by sex, and `MeasureSpec.actions` is one flat ladder while only
-    # `bands` is `ByInput` (`core/declaration.py`), so a single action list
-    # would attach one sex's threshold to the other sex's patients. Recorded in
-    # docs/calculators.md as a declaration-surface gap with a follow-up task.
+    # from, and the same table is the source of both action rungs.
     guideline = Guideline(
         episode="ehaa612",
         definition="tbl_ehaa612-T8",
@@ -160,6 +211,16 @@ class Cha2ds2VascCalculator(BaseCalculator[Cha2ds2VascInput]):
     def name(self) -> str:
         return "cha2ds2_vasc"
 
+    # The 2020 guideline's negative rule, quoted because the action ladder cannot
+    # carry a "do not" (ADR-0004 known gap 3); it is the sentence a caller reading
+    # only a `low` band would otherwise have to guess at.
+    _NO_ANTITHROMBOTIC_RULE = (
+        "Patients at 0 points (men) or 1 point (women) are at low thrombo-embolic "
+        "risk: the 2020 AF guideline recommends that they are not offered "
+        "antithrombotic therapy (Class I, Level A) - a negative recommendation, so "
+        "it is stated here rather than as an action ladder."
+    )
+
     @property
     def description(self) -> str:
         return (
@@ -167,8 +228,27 @@ class Cha2ds2VascCalculator(BaseCalculator[Cha2ds2VascInput]):
             "non-valvular atrial fibrillation. Score ranges from 0 to 9. "
             "Higher scores indicate higher stroke risk. The risk categories "
             "are sex-specific: for men low 0, moderate 1, high >=2; for women "
-            "low <=1, moderate 2, high >=3. The 2024 ESC AF guidelines "
-            "supersede this score with the sex-neutral CHA2DS2-VA."
+            "low <=1, moderate 2, high >=3. "
+            + self._NO_ANTITHROMBOTIC_RULE
+            + " The 2024 ESC AF guidelines supersede this score with the "
+            "sex-neutral CHA2DS2-VA; use the `cha2ds2_va` calculator for the "
+            "current instrument."
+        )
+
+    @property
+    def _supersession_warning(self) -> Warning:
+        """The standing disclosure that this instrument is the retired edition."""
+        return Warning(
+            code="instrument_superseded",
+            message=(
+                "CHA2DS2-VASc is the 2020 AF guideline's instrument. The 2024 AF "
+                "guideline replaced it with the sex-neutral CHA2DS2-VA, dropping "
+                "the sex category, so a score of 1 means the same thing for a man "
+                "and a woman there while this calculator's bands still split by "
+                "sex. Nothing in this result is wrong as 2020 text; it is not the "
+                "current instrument. The sibling calculator `cha2ds2_va` "
+                "implements the 2024 score."
+            ),
         )
 
     def get_input_model(self) -> type[Cha2ds2VascInput]:
@@ -219,4 +299,7 @@ class Cha2ds2VascCalculator(BaseCalculator[Cha2ds2VascInput]):
         if validated_input.sex == "female":
             score += 1
 
-        return Computation(values={"stroke_risk_points": score})
+        return Computation(
+            values={"stroke_risk_points": score},
+            warnings=[self._supersession_warning],
+        )

@@ -82,17 +82,49 @@ def _non_canonical_horizon(horizon: str) -> str | None:
     return None
 
 
+# ESC prints a grade as a pair: a class of recommendation and a level of evidence,
+# both defined in the guideline's own front tables. They are closed vocabularies
+# (ADR-0005) for the same reason the units are: an invented class is not a typo, it
+# is a fabricated grade of a clinical recommendation.
+ClassOfRecommendation = Literal["I", "IIa", "IIb", "III"]
+LevelOfEvidence = Literal["A", "B", "C"]
+
+
 class Action(BaseModel):
     """A clinical action attached to a threshold, never to a band (design §7).
 
     `source` is a guideline node id, or a PMID when there is no ESC anchor; an
     action string without a source is not allowed by convention, and the contract
-    suite checks it.
+    suite checks it. The result assembly renders the id into the name the guideline
+    prints for that node, so a caller reads "Recommendation Table 6 of the 2024 ESC
+    Guidelines for the management of atrial fibrillation".
+
+    `clazz` and `level` carry the grade the same node prints beside the sentence.
+    They are optional because not every actionable statement is graded: the Khorana
+    thromboprophylaxis support sits in body prose with no class or level printed,
+    and inventing one would upgrade the guideline's own evidence claim. A
+    recommendation table prints both, so a `level` with no `clazz` is a grade copied
+    wrong; an algorithm **figure** prints a class alone — Figure 9 of the 2022
+    ESC/ERS pulmonary hypertension guidelines says "(Class IIa)" and no level — so a
+    bare `clazz` is exactly what the source states and is allowed. Copy the printed
+    cells; never complete a grade the guideline left open.
     """
 
     at_least: float
     action: str
     source: str
+    clazz: ClassOfRecommendation | None = None
+    level: LevelOfEvidence | None = None
+
+    @model_validator(mode="after")
+    def _grade_is_copied_from_the_printed_cells(self) -> "Action":
+        if self.clazz is None and self.level is not None:
+            raise ValueError(
+                f"an action has a level of evidence with no class of recommendation: "
+                f"clazz={self.clazz!r} level={self.level!r}. Copy the grade from the "
+                "printed cells of the cited node; a recommendation table prints both."
+            )
+        return self
 
 
 class Assumption(BaseModel):
@@ -170,6 +202,18 @@ class Guideline(BaseModel):
 
     Every field is optional because not every score has an ESC anchor; a null
     `episode` is paired with `primary_publication` and a `no_esc_anchor` warning.
+
+    `title` and `edition` are derived, never declared: the base fills both from
+    `episode` through `core/citations.py`, which is why an agent reading a result
+    sees "2017 ESC focused update on dual antiplatelet therapy in coronary artery
+    disease" rather than only the scraper's episode code. It is also the answer to
+    the currency question the 2026-10 audit recorded as §D5 — three calculators
+    rest on a 2017 focused update and one on a superseded 2020 instrument, and
+    nothing in the payload used to say so.
+
+    `definition`, `bands` and `recommendation` are rendered the same way: a
+    calculator declares the node id the audit chain resolves, and the caller is
+    given the name the guideline prints for it (design §16).
     """
 
     episode: str | None = None
@@ -177,6 +221,8 @@ class Guideline(BaseModel):
     bands: str | None = None
     recommendation: str | None = None
     primary_publication: str | None = None
+    title: str | None = None
+    edition: str | None = None
 
 
 class Measure(BaseModel):

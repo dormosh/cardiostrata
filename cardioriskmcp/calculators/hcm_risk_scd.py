@@ -148,11 +148,17 @@ SCD_RISK_5Y = MeasureSpec(
             at_least=4.0,
             action="ICD may be considered",
             source="fig_ehad194-f16",
+            # Figure 16 prints "ICD (Class IIb)" in the >=4% to <6% box and
+            # "(Class IIa)" at >=6%, with no level of evidence anywhere on the
+            # flow chart. The class is copied; the level is left unset rather
+            # than completed from a table that does not grade this branch.
+            clazz="IIb",
         ),
         Action(
             at_least=6.0,
             action="ICD should be considered",
             source="fig_ehad194-f16",
+            clazz="IIa",
         ),
     ],
 )

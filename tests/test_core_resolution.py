@@ -50,7 +50,10 @@ PESI = ladder(
 LQTS = ladder(("low", None), ("intermediate", 1.5), ("high", 3.5))
 PAH_3STRATA_GRADE = ladder(("low", None), ("intermediate", 1.5), ("high", 2.5))
 HCM_SCD = ladder(("low", None), ("intermediate", 4.0), ("high", 6.0))
-KHORANA_POINTS = ladder(("low", None), ("intermediate", 1), ("high", 3))
+# `high` starts at 2 because that is where the cardio-oncology guideline puts
+# "high-risk ambulatory patients … (Khorana score >= 2)"; the 2008 paper's own
+# tertile (>= 3) is not this ladder.
+KHORANA_POINTS = ladder(("low", None), ("intermediate", 1), ("high", 2))
 HAS_BLED = ladder(("low", None), ("moderate", 2), ("high", 3), ("very_high", 5))
 SINGLE_RUNG = ladder(("only", None))
 
@@ -117,7 +120,7 @@ def test_duke_ascending_value_order_not_severity():
         ("pesi", 66, "low"),
         ("pesi", 126, "very_high"),
         ("khorana", 1, "intermediate"),
-        ("khorana", 3, "high"),
+        ("khorana", 2, "high"),
         ("has_bled", 2, "moderate"),
         ("has_bled", 5, "very_high"),
     ],
@@ -146,7 +149,7 @@ def test_value_on_a_rung_floor_takes_that_rung(ladder_name, value, expected):
         ("pesi", 65, "very_low"),
         ("pesi", 125, "high"),
         ("khorana", 0, "low"),
-        ("khorana", 2, "intermediate"),
+        ("khorana", 1, "intermediate"),
         ("has_bled", 1, "low"),
         ("has_bled", 4, "high"),
         ("duke_treadmill", -10.1, "high"),
@@ -250,11 +253,11 @@ def test_extreme_values_take_the_end_rungs(ladder_name, low_slug, high_slug):
 
 
 def test_thresholds_are_floats_even_for_integer_grid_ladders():
-    """Appendix A writes points ladders as ints (`khorana` `[1, 3]`, `pesi` `[66, ...]`);
+    """Appendix A writes points ladders as ints (`khorana` `[1, 2]`, `pesi` `[66, ...]`);
     the resolver's declared return type is `list[float]`, so the emitted thresholds
     must be floats for the contract suite to compare them against a 0 dp measure."""
     _, _, cuts = resolve_band(2, KHORANA_POINTS)
-    assert cuts == [1.0, 3.0]
+    assert cuts == [1.0, 2.0]
     assert all(isinstance(cut, float) for cut in cuts)
 
 

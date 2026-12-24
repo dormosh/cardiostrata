@@ -37,6 +37,11 @@ from cardioriskmcp.core.declaration import (
     NoBandsPublished,
     NotApplicable,
 )
+from cardioriskmcp.core.citations import (
+    guideline_edition,
+    guideline_title,
+    render_citation,
+)
 from cardioriskmcp.core.envelope import (
     Action,
     Assumption,
@@ -442,29 +447,87 @@ class BaseCalculator(ABC, Generic[I]):
         unbanded: dict[str, list[str]] = {}
 
         for spec in specs:
-            ladder, unbanded_state, bucket = self._resolve_band_declaration(spec, validated)
+            ladder, unbanded_state, bucket, declared_actions = (
+                self._resolve_band_declaration(spec, validated)
+            )
             raw_value = computation.values[spec.key]
             value = None if raw_value is None else round(raw_value, spec.precision)
-            scores.append(self._build_measure(spec, value, ladder, unbanded_state))
+            scores.append(
+                self._build_measure(
+                    spec, value, ladder, unbanded_state, declared_actions
+                )
+            )
             if isinstance(spec.bands, ByInput):
-                ladder_assumptions.append(self._ladder_assumption(spec, spec.bands, bucket))
+                ladder_assumptions.append(
+                    self._ladder_assumption(spec, spec.bands, bucket)
+                )
             if isinstance(unbanded_state, NoBandsPublished):
                 unbanded.setdefault(unbanded_state.reason, []).append(spec.key)
 
         return RiskResult(
             calculator_id=self.name,
-            guideline=self.guideline,
+            guideline=self._rendered_guideline(),
             headline=self._resolve_headline(validated),
             scores=scores,
             variables=self._build_variables(validated, raw, computation),
             audit=computation.audit,
             assumptions=[*computation.assumptions, *ladder_assumptions],
             warnings=[
-                *computation.warnings,
-                *self._no_bands_warnings(unbanded),
-                *self._ignored_warnings(computation, raw),
+                self._rendered_warning(warning)
+                for warning in (
+                    *computation.warnings,
+                    *self._no_bands_warnings(unbanded),
+                    *self._ignored_warnings(computation, raw),
+                )
             ],
         )
+
+    def _rendered_guideline(self) -> Guideline:
+        """This calculator's `Guideline` as a caller should read it.
+
+        The declaration is the machine layer: node ids, because the audit chain
+        (`docs/audit/esc-grounding/`, the matrix's evidence index) resolves ids and
+        a paraphrase resolves nothing. The payload is the human layer: what the
+        guideline prints for that node, and which guideline it is. Both are derived
+        from the same declaration, so neither can drift away from the other, and
+        `tests/test_core_citations.py` fails if a raw id survives into a result.
+
+        `title` and `edition` come from the episode code, so no calculator can
+        state an edition its own cited nodes do not belong to.
+        """
+        def rendered(value: str | None) -> str | None:
+            return None if value is None else render_citation(value)
+
+        declared = self.guideline
+        return declared.model_copy(
+            update={
+                "definition": rendered(declared.definition),
+                "bands": rendered(declared.bands),
+                "recommendation": rendered(declared.recommendation),
+                "title": guideline_title(declared.episode),
+                "edition": guideline_edition(declared.episode),
+            }
+        )
+
+    @staticmethod
+    def _rendered_warning(warning: Warning) -> Warning:
+        """A disclosure whose message names the guideline node, not its id.
+
+        The message is authored in the calculator (or by the base, for a standing
+        warning) and may cite nodes; the id is the audit key, so it stays in the
+        source and never reaches a caller.
+        """
+        return warning.model_copy(update={"message": render_citation(warning.message)})
+
+    @staticmethod
+    def _rendered_action(action: Action) -> Action:
+        """The crossed action, with its source named as the guideline names it.
+
+        `model_copy` rather than mutation: `spec.actions` is module-level data
+        shared by every call, and `BandLadder`/`Action` are frozen for exactly that
+        reason.
+        """
+        return action.model_copy(update={"source": render_citation(action.source)})
 
     def _build_variables(
         self, validated: I, raw: Dict[str, Any], computation: Computation
@@ -903,14 +966,22 @@ class BaseCalculator(ABC, Generic[I]):
 
     def _resolve_band_declaration(
         self, spec: MeasureSpec, validated: I
-    ) -> tuple[BandLadder | None, NoBandsPublished | NotApplicable | None, str | None]:
-        """The ladder and null band state this declaration selects for this call.
+    ) -> tuple[
+        BandLadder | None,
+        NoBandsPublished | NotApplicable | None,
+        str | None,
+        list[Action] | None,
+    ]:
+        """The ladder, null band state, bucket and action ladder for this call.
 
-        Returns `(ladder, unbanded_state, bucket)`; exactly one of the first two is
-        non-None, and `bucket` is non-None only for a `ByInput` declaration, whose
-        resolved bucket the caller is owed as an `Assumption` (design §6.4). The
-        bucket is resolved even when the value turns out to be null, because the
-        ladder selection is a decision the calculator made either way.
+        Returns `(ladder, unbanded_state, bucket, declared_actions)`; exactly one of
+        the first two is non-None, `bucket` is non-None only for a `ByInput`
+        declaration whose resolved bucket the caller is owed as an `Assumption`
+        (design §6.4), and `declared_actions` is the action ladder to select from —
+        the measure's flat list, or the selected bucket's own ladder when the bands
+        are context-keyed (design §7). The bucket is resolved even when the value
+        turns out to be null, because the ladder selection is a decision the
+        calculator made either way.
         """
         bands = spec.bands
         bucket: str | None = None
@@ -920,11 +991,13 @@ class BaseCalculator(ABC, Generic[I]):
             selected: BandLadder | NoBandsPublished | NotApplicable = bands.ladder_for(
                 field_value
             )
+            declared_actions = bands.actions_for(field_value)
         else:
             selected = bands
+            declared_actions = spec.actions
         if isinstance(selected, BandLadder):
-            return selected, None, bucket
-        return None, selected, bucket
+            return selected, None, bucket, declared_actions
+        return None, selected, bucket, declared_actions
 
     def _field_value(self, spec: MeasureSpec, by_input: ByInput, validated: I) -> Any:
         """Read the input field a `ByInput` declaration buckets on."""
@@ -942,6 +1015,7 @@ class BaseCalculator(ABC, Generic[I]):
         value: float | None,
         ladder: BandLadder | None,
         unbanded_state: NoBandsPublished | NotApplicable | None,
+        declared_actions: list[Action] | None,
     ) -> Measure:
         """One resolved `Measure`: band triple, crossed actions, interpretation.
 
@@ -949,6 +1023,8 @@ class BaseCalculator(ABC, Generic[I]):
         all three band fields go null and the interpretation states the reason
         (design §5.4). Declared actions stay an empty list rather than null when
         none are crossed, so `null` keeps meaning "this measure declares none".
+        `declared_actions` is the ladder selection was made against: the measure's
+        own list, or the selected `ByInput` bucket's list.
         """
         band: str | None = None
         band_scale: list[str] | None = None
@@ -957,8 +1033,11 @@ class BaseCalculator(ABC, Generic[I]):
             band, band_scale, band_thresholds = resolve_band(value, ladder)
 
         actions: list[Action] | None = None
-        if spec.actions is not None:
-            actions = select_actions(value, spec.actions) if value is not None else []
+        if declared_actions is not None:
+            crossed = (
+                select_actions(value, declared_actions) if value is not None else []
+            )
+            actions = [self._rendered_action(action) for action in crossed]
 
         resolved = dict(
             key=spec.key,

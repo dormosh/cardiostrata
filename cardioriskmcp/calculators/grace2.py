@@ -1034,6 +1034,15 @@ class Grace2Input(CalculatorInput):
 # six months, so `high` starts one grid step above the closed bound — 3.01 and
 # 8.01 — and a reported 3.00 / 8.00 stays `intermediate`, exactly as the deleted
 # `_RISK_LEVEL_THRESHOLDS` + `score <= high` test did.
+#
+# `bands=BandLadder(...)` on these two, while the three measures below carry
+# `NoBandsPublished`, is the distinction design §6.1 draws, not an oversight: the
+# unbanded trio are unbanded because *GRACE 2.0 itself* publishes no categories for
+# them, whereas these two ladders are published — by the GRACE publications, not by
+# ESC. No node in `ehad191` grades a GRACE mortality percentage, so `guideline.bands`
+# names the ladders' source as `primary_publication` instead of leaving the state
+# blank. Do not "fix" these two into `NoBandsPublished`: it would contradict the
+# scheme they are lifted from and would silently drop a ladder callers band on.
 
 DEATH_RISK_IN_HOSPITAL = MeasureSpec(
     key="death_risk_in_hospital",
@@ -1052,6 +1061,8 @@ DEATH_RISK_IN_HOSPITAL = MeasureSpec(
     ),
 )
 
+# Same provenance as `death_risk_in_hospital`: an external published ladder, so a
+# `BandLadder` here and not `NoBandsPublished` — see the note above that measure.
 DEATH_RISK_6M = MeasureSpec(
     key="death_risk_6m",
     label="6-month mortality",
@@ -1171,24 +1182,69 @@ class Grace2Calculator(BaseCalculator[Grace2Input]):
     and ST-segment deviation.
     """
 
-    # Task 29 read `ehad191` end to end. No node in the episode publishes the
-    # GRACE 2 percentage categories this calculator bands on: the only numeric
-    # GRACE threshold in the guideline is a score, not a risk - "An early
-    # invasive strategy within 24 h should be considered in patients with at
-    # least one of the following high-risk criteria: ... GRACE risk score >140"
-    # (Class IIa, Level A in the 2023 column of `tbl_ehad191-T5`; the 2017/2020
-    # column it is compared against was Class I, Level A, which is the class this
-    # field used to quote). `bands` and `definition` therefore stay null and the
-    # ladders rest on the GRACE publications the primary publication points to.
-    # The >140 recommendation cannot become an action either: it is keyed to the
-    # GRACE score, and no measure this calculator emits is that score.
+    # Verification pass of 2026-12-24, taken because the 2026-10-14 audit recorded
+    # its own negative as provisional (§7). Trail: every node's content in all 42
+    # loaded episodes scanned for the token `GRACE` — the episode's 26 tables
+    # (`T1`-`T9`, `ILT1`-`ILT17`) and 20 figures included, since the search index
+    # does not carry table footnotes and each hit's node was then read in full.
+    # `ehad191` names GRACE in 11 nodes: `chk_084_02_b3e5296c` endorses the score
+    # for risk assessment with no class attached, `chk_084_05_fe0d0e8f` notes that
+    # creatinine and eGFR are its components, `tbl_ehad191-T5` grades the >140
+    # criterion, `fig_ehad191-f8` prints it in the NSTE-ACS algorithm's "High risk"
+    # tier, and the remaining seven (the Sec 5.2 and Sec 8.2.2 sections and their
+    # prose chunks) repeat that threshold or discuss the trials around it. Outside
+    # this episode only four other episodes mention GRACE at all — `ehad192`,
+    # `ehag098`, `ehx393`, `ehy394` — and every mention that carries a number keys
+    # a *score* threshold to the timing of an invasive strategy (`ehy394-f4` bands
+    # the score itself: ">109 and <140" = intermediate risk, invasive within 72 h;
+    # `ehx393` names the score only for risk assessment and outcome adjustment).
+    # Nowhere in the corpus does a node print a GRACE mortality percentage
+    # category.
+    #
+    # `tbl_ehad191-T5` read directly, both sides of the change table: the 2017/2020
+    # column is "An early invasive strategy within 24 h is recommended in patients
+    # with any of the following high-risk criteria: ... GRACE risk score >140" with
+    # Class I, Level A; the 2023 column is "should be considered ... at least one of
+    # the following high-risk criteria" with **Class IIa, Level A** — the class the
+    # field used to quote. `chk_084_02_b3e5296c` therefore stays the only
+    # `definition` anchor, ungraded, and `bands` now states what the search found
+    # instead of staying null: two band ladders with no named source were the worst
+    # citation state in the corpus (audit §4), so the ladders are attributed to
+    # `primary_publication` in prose the caller reads.
+    #
+    # The >140 rule cannot hang off any measure as an `Action`: it is keyed to the
+    # GRACE points score, and this calculator emits five outcome probabilities and
+    # never that score. `guideline.recommendation` cites it, and the same rule is
+    # restated in `description`, which is where a caller choosing this calculator
+    # reads it before any result comes back.
     guideline = Guideline(
         episode="ehad191",
+        definition=(
+            "chk_084_02_b3e5296c (Sec 8.2.2 Risk assessment: the GRACE risk score "
+            "'offers the best discriminative performance and is therefore "
+            "recommended for risk assessment' — an endorsement with no class "
+            "attached; the GRACE 2.0 coefficients come from primary_publication, "
+            "not from this guideline)"
+        ),
+        bands=(
+            "No node in the loaded corpus publishes GRACE 2.0 risk categories. "
+            "What the guideline does grade numerically is the score: "
+            "tbl_ehad191-T5 (2023 column; Class IIa, Level A) and fig_ehad191-f8 "
+            "both list 'GRACE risk score >140' among the high-risk criteria for an "
+            "early invasive strategy within 24 h — always the score, never a "
+            "mortality percentage. The low / intermediate / high ladders on "
+            "death_risk_in_hospital and death_risk_6m therefore come from the "
+            "GRACE 2.0 publications named in primary_publication, not from this "
+            "guideline"
+        ),
         recommendation=(
-            "tbl_ehad191-T5 (Class IIa, Level A: early invasive strategy within "
-            "24 h when the GRACE risk score is >140; no class is assigned to the "
-            "score itself, and the recommendation is keyed to the score, not to "
-            "these percentage measures)"
+            "tbl_ehad191-T5 (2023 column; Class IIa, Level A: early invasive "
+            "strategy within 24 h when the GRACE risk score is >140 — the table "
+            "is the guideline's 'Revised recommendations' change table, and the "
+            "2017/2020 column beside it carries a different class; the same "
+            "threshold is printed in fig_ehad191-f8, the NSTE-ACS algorithm). No "
+            "class is assigned to the score itself, and the recommendation is "
+            "keyed to the score, not to these percentage measures"
         ),
         primary_publication="https://www.outcomes-umassmed.org/grace/acs_risk2/",
     )
@@ -1216,7 +1272,13 @@ class Grace2Calculator(BaseCalculator[Grace2Input]):
             "one_year_death, three_year_death, one_year_death_or_mi. "
             "Uses age, heart rate, systolic BP, creatinine (or renal_failure), "
             "Killip class (or diuretic_usage), cardiac arrest, elevated enzymes, "
-            "and ST-segment deviation."
+            "and ST-segment deviation. The 2023 ESC acute coronary syndromes "
+            "guideline grades one GRACE rule, and it is keyed to the score rather "
+            "than to these percentages: an early invasive strategy within 24 h "
+            "should be considered when the GRACE risk score exceeds 140 "
+            "(Class IIa, Level A). This calculator emits the five outcome "
+            "probabilities, not the GRACE points score, so that rule is stated "
+            "here rather than attached to a measure."
         )
 
     def get_input_model(self) -> type[Grace2Input]:

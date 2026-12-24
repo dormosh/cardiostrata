@@ -15,6 +15,12 @@ Risk categories exist for ASCVD only: `low` <3% / `borderline` 3-<5% /
 return and reported an unavailable-category sentinel; they are now declared
 `NoBandsPublished` and the base emits the design §6.6 standing warning for them.
 
+Those four ASCVD rungs are the band scheme in this repository with no corroborating
+source of any kind: they come from the AHA PREVENT paper and appear nowhere in the 42
+ESC episodes. `guideline.bands` says that, and cites the single near-miss the corpus
+holds - `ehag100` Sec 4.1.2 names the AHA **PREVENT-HF** heart-failure score beside
+SCORE2-HF, which is a different instrument and prints no cut-off for these equations.
+
 Two decisions are disclosed rather than hidden (design §9.3): `chol_unit` defaults
 to `mg/dl`, so cholesterol values are read on that scale and divided by 38.67 on
 the way into the equations — the per-call scale of `total_c` and `hdl_c` is ledged
@@ -418,7 +424,32 @@ class PreventCvdBase10yCalculator(BaseCalculator[PreventCvdBase10yInput]):
     # model, not the PREVENT base equations this calculator implements, and it
     # carries no definition and no ASCVD cut-off. The 3 / 5 / 10% ladder comes from
     # the AHA paper alone. The nulls are checked, not unsearched.
+    #
+    # Task 6 writes that finding into `bands` and `recommendation` rather than
+    # leaving both null: this is the one band scheme in the corpus with no
+    # corroborating source of any kind, and a caller reading
+    # `band_thresholds: [3.0, 5.0, 10.0]` is owed that fact in the payload. The
+    # `ehag100` node is cited as the near-miss it is - a mention of a different
+    # AHA PREVENT instrument - never as a source for these rungs.
     guideline = Guideline(
+        bands=(
+            "no corpus node corroborates this ladder. The only PREVENT-named "
+            "score in the 42 episodes is the AHA PREVENT-HF heart-failure model, "
+            "mentioned in chk_024_01_5845df18 (ehag100 Sec 4.1.2) beside ESC "
+            "SCORE2-HF for 10- and 30-year heart failure risk - a different "
+            "instrument with no cut-off for these equations. The 3% / 5% / 10% "
+            "ASCVD rungs come from the AHA PREVENT publication alone, carried in "
+            "`primary_publication`; ESC bands this population with the SCORE2 "
+            "family"
+        ),
+        recommendation=(
+            "chk_024_01_5845df18 (ehag100 Sec 4.1.2 names 'The American Heart "
+            "Association (AHA) PREVENT-HF risk score' when listing options for "
+            "estimating heart failure risk in people without pre-existing HF - a "
+            "mention of a different PREVENT instrument, not an endorsement of "
+            "these CVD equations; no ESC guideline assigns this calculator a "
+            "class)"
+        ),
         primary_publication=(
             "Khan SS, et al. Development and validation of the American Heart "
             "Association's PREVENT equations. Circulation 2024;149:430-449."

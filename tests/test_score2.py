@@ -17,9 +17,15 @@ import math
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.score2 import Score2Calculator, Score2Input
+from cardioriskmcp.calculators.score2 import (
+    CVD_10Y,
+    Score2Calculator,
+    Score2Input,
+)
 from cardioriskmcp.core.envelope import RiskResult
+from cardioriskmcp.core.resolution import select_actions
 from tests.helpers.envelope import (
+    cites,
     assert_band,
     assert_headline,
     assert_value,
@@ -320,9 +326,11 @@ class TestEnvelopeShape:
     def test_guideline_cites_the_band_and_recommendation_nodes(self, calculator):
         """The bands come from Table 5, the recommendation from Table 23 (§19.3)."""
         guideline = calculator.calculate(self._valid_data()).guideline
-        assert guideline.bands == "tbl_ehab484-T5"
+        assert guideline.bands == cites("tbl_ehab484-T5")
         assert guideline.episode == "ehab484"
-        assert guideline.recommendation == "tbl_ehab484-T23 (Class I, Level B)"
+        assert guideline.recommendation == (
+            f"{cites('tbl_ehab484-T23')} (Class I, Level B)"
+        )
 
 
 class TestReferenceVerification:
@@ -383,3 +391,55 @@ class TestReferenceVerification:
         })
 
         assert abs(get_measure(result, CVD_KEY).value - recalibrated_risk * 100) < 0.01
+
+
+class TestAgeKeyedActionLadder:
+    """The 2021 prevention guideline grades treatment per age band.
+
+    Table 23 treats risk factors at SCORE2 >=7.5% under 50 and >=10% at 50-69
+    (Class I, Level C) and should be considered at 2.5-<7.5% / 5-<10% (Class IIa,
+    Level C). One flat action list would read a 55-year-old's 8.11% against the
+    under-50 threshold and report a Class I recommendation that guideline does not
+    make for that patient — the failure ADR-0004 known gap 2 recorded and the
+    `BucketLadder` shape removes.
+    """
+
+    HIGH_RISK_50Y = {
+        "age": 50,
+        "sex": "male",
+        "smoking": True,
+        "sbp": 140,
+        "total_cholesterol": 6.3,
+        "hdl_cholesterol": 1.4,
+        "region": "moderate",
+    }
+
+    def test_each_age_band_declares_its_own_thresholds(self):
+        assert [
+            (action.at_least, action.clazz, action.level)
+            for action in CVD_10Y.bands.ladders["under_50"].actions
+        ] == [(2.5, "IIa", "C"), (7.5, "I", "C")]
+        assert [
+            (action.at_least, action.clazz, action.level)
+            for action in CVD_10Y.bands.ladders["age_50_69"].actions
+        ] == [(5.0, "IIa", "C"), (10.0, "I", "C")]
+
+    def test_8_11_percent_at_age_50_crosses_only_the_high_rung(self, calculator):
+        """8.11% is `high` on the 50-69 ladder, so only the IIa/C rung is crossed."""
+        measure = get_measure(calculator.calculate(dict(self.HIGH_RISK_50Y)), CVD_KEY)
+        assert measure.band == "high"
+        assert [(a.at_least, a.clazz, a.level) for a in measure.actions] == [
+            (5.0, "IIa", "C")
+        ]
+
+    def test_the_action_ladder_is_a_ladder_so_crossing_accumulates(self, calculator):
+        """A 50-69 patient at or above 10% has crossed both rungs, in order.
+
+        Checked against the resolver rather than a hand-built patient, because
+        driving SCORE2 to exactly 10% needs a search over the input space while the
+        fact under test is the selection rule, not the equation.
+        """
+        crossed = select_actions(12.0, CVD_10Y.bands.ladders["age_50_69"].actions)
+        assert [a.at_least for a in crossed] == [5.0, 10.0]
+        assert [a.clazz for a in crossed] == ["IIa", "I"]
+        assert select_actions(4.0, CVD_10Y.bands.ladders["age_50_69"].actions) == []

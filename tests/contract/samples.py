@@ -537,9 +537,11 @@ SAMPLE_INPUTS: dict[str, list[dict[str, Any]]] = {
     "khorana": [
         # The score-2 patient `tests/test_khorana.py::TestKhoranaScoring::
         # test_score_2_stomach_cancer_only` pins: stomach cancer alone, 2 points,
-        # `intermediate` on [1.0, 3.0] with the `at_least=2` apixaban action
+        # `high` on [1.0, 2.0] — the floor the cardio-oncology guideline's "high-risk
+        # … (Khorana score >= 2)" sets — with the `at_least=2` apixaban action
         # crossed (design §7). It also covers the null `estimated_vte_risk_2.5m`
-        # measure, which is null on every call, and its audit range "1.8-2.0".
+        # measure, which is null on every call, and its audit range "1.8-2.0", which
+        # follows the 2008 publication's 1-2 tertile rather than the band label.
         {
             "cancer_type": "stomach",
             "platelet_count_x10e9_per_l": 200,

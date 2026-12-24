@@ -83,9 +83,12 @@ def select_actions(value: float, actions: list[Action] | None) -> list[Action]:
     """The actions whose threshold `value` has crossed, ascending (design §7).
 
     Actions hang off their own `at_least` ladder rather than off the band ladder,
-    because the two do not coincide in the corpus: `chk_072_07_856b54d0` supports
-    thromboprophylaxis at Khorana >= 2 while the band at 2 is still
-    `intermediate`. `at_least` is inclusive, matching a band floor, and the
+    because a guideline attaches actions to thresholds and publishes categories
+    independently: `ehac244` supports thromboprophylaxis at "Khorana score >= 2"
+    while its 2008 primary publication tiers high risk at >= 3, so a band change can
+    move a floor without moving an action (and `tests/test_khorana.py` pins that the
+    two now agree at 2). A ceiling or prohibition has no form here at all — see ADR-0004
+    known gap 3. `at_least` is inclusive, matching a band floor, and the
     comparison is arithmetic on the value alone — a `higher_is_better` measure
     such as `duke_treadmill` selects the same way, because its direction is
     carried by the measure, not by the threshold.

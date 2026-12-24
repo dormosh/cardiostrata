@@ -1493,13 +1493,43 @@ class TestMeasureDeclarations:
         assert MEAN_STRATUM_GRADE.outcome == "all_cause_mortality"
         assert MEAN_STRATUM_GRADE.precision == 2
 
-    def test_mortality_measure_is_not_applicable_and_explains_its_null(self):
-        """Design §5.4: a measure that cannot produce a number states why."""
+    def test_mortality_measure_bands_on_the_strata_table_16_prints(self):
+        """Design §6.1: the ladder is printed by the guideline, not built here.
+
+        `tbl_ehac237-T16` heads its columns "Low risk (<5%) | Intermediate risk
+        (5-20%) | High risk (>20%)" - slugs and cut-offs straight from the header
+        row. The value is still null and states why: the columns give an observed
+        range per stratum, not a point estimate (design §5.4).
+        """
         assert ESTIMATED_1Y_MORTALITY_PCT.unit == "percent"
         assert ESTIMATED_1Y_MORTALITY_PCT.precision == 1
+        assert [
+            (band.slug, band.at_least)
+            for band in ESTIMATED_1Y_MORTALITY_PCT.bands.bands
+        ] == [("low", None), ("intermediate", 5.0), ("high", 20.1)]
         assert ESTIMATED_1Y_MORTALITY_PCT.null_reason == _MORTALITY_NULL_REASON
 
-    def test_only_the_banded_measure_declares_an_action(self):
+    def test_mortality_ladder_edges_are_the_boundaries_the_table_prints(self):
+        """4.9/5.0 straddle "<5%" and "5-20%"; 20.0/20.1 straddle "5-20%" and ">20%".
+
+        All four values sit on this measure's own 1 dp grid (design §6.3). The
+        printed range "5-20%" includes both ends, so 5.0 and 20.0 are
+        intermediate, and the rung printed ">20%" starts at the next grid value,
+        20.1.
+        """
+        ladder = ESTIMATED_1Y_MORTALITY_PCT.bands
+        scale = thresholds = None
+        for value, expected in [
+            (4.9, "low"),
+            (5.0, "intermediate"),
+            (20.0, "intermediate"),
+            (20.1, "high"),
+        ]:
+            band, scale, thresholds = resolve_band(value, ladder)
+            assert band == expected, value
+        assert (scale, thresholds) == (["low", "intermediate", "high"], [5.0, 20.1])
+
+    def test_only_the_mean_measure_declares_an_action(self):
         """Task 29's action pass found one threshold-attached action.
 
         `fig_ehac237-f9`, the evidence-based PAH treatment algorithm, keys initial
@@ -1507,8 +1537,7 @@ class TestMeasureDeclarations:
         intermediate -> Initial ERA + PDE5i therapy (Class I); High -> Initial ERA +
         PDE5i and i.v./s.c. PCA (Class IIa)". Only the high rung is expressible as an
         `at_least` floor; the "low or intermediate" row is a range and the ladder has
-        no range form (design §7). The mortality measure is `NOT_APPLICABLE` and
-        declares none.
+        no range form (design §7). The mortality measure declares no actions.
         """
         by_key = {measure.key: measure for measure in PahRisk3StrataCalculator.measures}
         assert [
@@ -1618,7 +1647,7 @@ class TestEnvelopeShape:
             assert_band(calculator.calculate(params), MEAN_KEY, expected_band, MEAN_THRESHOLDS)
 
     def test_no_standing_warning_because_no_measure_is_unbanded_by_gap(self, calculator):
-        """`NOT_APPLICABLE` is silent; only `NoBandsPublished` earns §6.6's warning."""
+        """Both measures carry ladders, so §6.6's warning has nothing to fire on."""
         result = calculator.calculate({
             "who_functional_class": 3,
             "six_minute_walk_distance_m": 300,

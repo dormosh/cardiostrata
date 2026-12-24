@@ -25,7 +25,9 @@ from cardioriskmcp.calculators.score2_op import (
     _saturation_disclosures,
 )
 from cardioriskmcp.core.envelope import RiskResult
+from cardioriskmcp.core.resolution import select_actions
 from tests.helpers.envelope import (
+    cites,
     assert_band,
     assert_headline,
     assert_value,
@@ -399,9 +401,11 @@ class TestEnvelopeShape:
         """
         guideline = calculator.calculate(self._valid_data()).guideline
         assert guideline.episode == "ehab484"
-        assert guideline.definition == "chk_019_05_4691d189"
-        assert guideline.bands == "tbl_ehab484-T5"
-        assert guideline.recommendation == "tbl_ehab484-T23 (Class I, Level B)"
+        assert guideline.definition == cites("chk_019_05_4691d189")
+        assert guideline.bands == cites("tbl_ehab484-T5")
+        assert guideline.recommendation == (
+            f"{cites('tbl_ehab484-T23')} (Class I, Level B)"
+        )
 
     def test_audit_is_null(self, calculator):
         """Design §18 decision 12: no per-item breakdown, so no audit payload."""
@@ -583,3 +587,40 @@ class TestReferenceVerification:
             "sbp": 155, "total_cholesterol": 5.8, "hdl_cholesterol": 1.1, "region": "high",
         })
         assert abs(get_measure(result, KEY).value - calibrated_risk_percent) < 0.1
+
+
+class TestActionGrades:
+    """Table 23 prints a class and a level beside each treatment threshold.
+
+    >= 15% at age >= 70 is Class I, Level C; 7.5 to < 15% is Class IIa, Level C. The
+    grade is copied from the printed cells, and `score2_op` is the corpus's cleanest
+    band-plus-action pair, so the grade belongs on the action, not only in the
+    `guideline.recommendation` prose.
+    """
+
+    def test_very_high_risk_carries_both_rungs_with_their_grades(self, calculator):
+        measure = get_measure(
+            calculator.calculate(
+                {
+                    "age": 75,
+                    "sex": "female",
+                    "diabetes": False,
+                    "smoking": True,
+                    "sbp": 180,
+                    "total_cholesterol": 7.5,
+                    "hdl_cholesterol": 0.9,
+                    "region": "high",
+                }
+            ),
+            KEY,
+        )
+        assert measure.band == "very_high"
+        assert [(a.at_least, a.clazz, a.level) for a in measure.actions] == [
+            (7.5, "IIa", "C"),
+            (15.0, "I", "C"),
+        ]
+
+    def test_a_risk_between_the_two_floors_carries_only_the_two_a_rung(self):
+        crossed = select_actions(9.0, CVD_10Y.actions)
+        assert [(a.at_least, a.clazz, a.level) for a in crossed] == [(7.5, "IIa", "C")]
+        assert select_actions(7.0, CVD_10Y.actions) == []

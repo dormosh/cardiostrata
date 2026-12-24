@@ -57,6 +57,7 @@ from cardioriskmcp.calculators.pah_risk_4strata import (
 )
 from cardioriskmcp.core.envelope import RiskResult
 from cardioriskmcp.core.resolution import resolve_band
+from cardioriskmcp.core.declaration import NOT_APPLICABLE
 from tests.helpers.envelope import (
     assert_band,
     assert_headline,
@@ -726,9 +727,22 @@ class TestMeasureDeclarations:
         assert MEAN_STRATUM_GRADE.precision == 0
 
     def test_mortality_measure_is_not_applicable_and_explains_its_null(self):
-        """Design §5.4: a measure that cannot produce a number states why."""
+        """Design §5.4: a measure that cannot produce a number states why.
+
+        The Task 8 ladder sweep, pinned so the search is not re-run: the four
+        COMPERA 2.0 one-year rates are printed by exactly one `ehac237` node,
+        the Sec 6.2.7 chunk `chk_054_04_17dd652d` - "The observed 1-year
+        mortality rates in the four risk strata were 0-3%, 2-7%, 9-19%, and
+        >20%, respectively." They are overlapping observed ranges (2.5% sits in
+        the low and intermediate-low ranges; 8% in neither), not ascending
+        floors, so they cannot band this measure; `tbl_ehac237-T18` prints no
+        mortality column. Positive control: the three-strata table
+        `tbl_ehac237-T16` does print clean cut-offs ("<5%", "5-20%", ">20%"),
+        and `pah_risk_3strata` bands its mortality measure on them.
+        """
         assert ESTIMATED_1Y_MORTALITY_PCT.unit == "percent"
         assert ESTIMATED_1Y_MORTALITY_PCT.precision == 1
+        assert ESTIMATED_1Y_MORTALITY_PCT.bands is NOT_APPLICABLE
         assert ESTIMATED_1Y_MORTALITY_PCT.null_reason == _MORTALITY_NULL_REASON
 
     def test_only_the_banded_measure_declares_its_actions(self):

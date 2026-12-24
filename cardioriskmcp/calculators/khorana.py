@@ -5,30 +5,39 @@ ambulatory patients receiving chemotherapy. Five items, 0-6 points.
 
 Source of the criteria and the point rule:
     Khorana AA, et al. J Clin Oncol. 2008;26(16):2755-2756, as quoted below.
-    The 2022 ESC Cardio-Oncology guidelines (episode `ehac244`) mention the
-    score among proposed VTE risk models in ambulatory cancer patients but
-    assign it no recommendation class, and no node in the loaded corpus prints
-    a Khorana risk-category table. The band source is therefore unconfirmed
-    pending the design §16 pass, and `guideline.definition` / `guideline.bands`
-    stay null rather than citing a node nobody has read.
 
-The one guideline anchor this score does have is an action, not a category:
-chunk `chk_072_07_856b54d0` supports apixaban thromboprophylaxis at **Khorana
->= 2**. That threshold sits inside the `intermediate` rung (1-2), which is why
-it is declared as an `Action` on its own ladder rather than folded into the
-bands (design §7). A score of 2 is `intermediate` **and** carries the action.
+The band ladder follows ESC's own use of the score. `ehac244` §6.6.4 chunk
+`chk_072_07_856b54d0` speaks of "high-risk ambulatory patients receiving
+systemic cancer therapy (Khorana score ≥ 2)", so `high` starts at 2 - the same
+point the apixaban `Action(at_least=2, ...)` fires at. The 2008 publication's
+own high tertile is ≥ 3, and no node in the loaded corpus prints a Khorana
+category table, so `guideline.bands` stays null: the ≥ 2 rung is a guideline
+sentence, not a published strata table. `guideline.definition` and
+`guideline.recommendation` carry the two prose nodes that do exist -
+`chk_072_07_856b54d0` and `chk_072_06_e8525f19`, which endorses determining
+VTE risk with "proposed scores such as the Khorana or the COMPASS-CAT ...
+score".
+
+Design §7 keeps actions on a ladder of their own, and the two ladders are still
+declared separately. What §7 cannot mean is labelling a patient milder than the
+risk group the guideline is treating: this module used to band 2 `intermediate`
+while handing out the high-risk action, and that contradiction is what the
+floors below are now arranged to prevent.
 
 Two measures, and only one of them is a number this model can produce:
 
-- `vte_risk_points` - the points total, banded `low`(0) / `intermediate`(1-2) /
-  `high`(>=3) on the integer grid.
+- `vte_risk_points` - the points total, banded `low`(0) / `intermediate`(1) /
+  `high`(≥2) on the integer grid.
 - `estimated_vte_risk_2.5m` - always null. The published 2.5-month VTE rates
   are observed **ranges** per risk group (0.3-0.8% / 1.8-2.0% / 6.7-7.1%), not
   point estimates, and no source in the corpus prints a point. Putting a number
   in `value` would mean inventing one, and the tempting candidate - the lower
-  bound of the range - is what design §5.4 forbids. The range the guideline
-  literature does print stays in `KhoranaAudit.vte_risk_pct_range`, the same
-  treatment the PAH mortality measures get.
+  bound of the range - is what design §5.4 forbids. Those ranges are the 2008
+  publication's tertiles (0 / 1-2 / ≥3), so the table holding them is keyed by
+  the points total and not by the band: moving `high` down to 2 must not drag
+  the ≥3 group's incidence onto a 2-point patient. The range the literature does
+  print stays in `KhoranaAudit.vte_risk_pct_range`, the same treatment the PAH
+  mortality measures get.
 """
 
 from enum import StrEnum
@@ -48,7 +57,6 @@ from cardioriskmcp.core.declaration import (
     NOT_APPLICABLE,
 )
 from cardioriskmcp.core.envelope import Action, Guideline
-from cardioriskmcp.core.resolution import resolve_band
 
 
 # ── Cancer type enum ─────────────────────────────────────────────────────────
@@ -103,13 +111,24 @@ HIGH_RISK_CANCERS: set[CancerType] = {
 }
 
 # The observed 2.5-month VTE rate the Khorana literature reports for each risk
-# group, keyed by this calculator's band slug. Ranges, not points, which is why
-# they live in the audit payload beside the null `estimated_vte_risk_2.5m`
-# measure rather than in its `value` (design §5.4).
-VTE_PCT_RANGE_BY_BAND: dict[str, str] = {
-    "low": "0.3-0.8",
-    "intermediate": "1.8-2.0",
-    "high": "6.7-7.1",
+# group. Ranges, not points, which is why they live in the audit payload beside
+# the null `estimated_vte_risk_2.5m` measure rather than in its `value`
+# (design §5.4).
+#
+# Keyed by the points total, not by the band slug. These three ranges are the
+# 2008 publication's own tertiles - 0, 1-2, and ≥3 - and the band ladder follows
+# ESC's ≥ 2 boundary instead. Keying by band would silently report the ≥3 group's
+# 6.7-7.1% for a patient the publication measured at 1.8-2.0%, so the incidence
+# stays where the measurement was taken and only the label moves. Every reachable
+# total 0-6 is present: the five items are bounded, so no lookup can miss.
+VTE_PCT_RANGE_BY_POINTS: dict[int, str] = {
+    0: "0.3-0.8",
+    1: "1.8-2.0",
+    2: "1.8-2.0",
+    3: "6.7-7.1",
+    4: "6.7-7.1",
+    5: "6.7-7.1",
+    6: "6.7-7.1",
 }
 
 
@@ -180,34 +199,45 @@ class KhoranaInput(CalculatorInput):
 # ── Audit payload ────────────────────────────────────────────────────────────
 
 class KhoranaAudit(BaseModel):
-    """The published incidence range that belongs to this patient's risk group.
+    """The published incidence range that belongs to this patient's score tertile.
 
     The 2.5-month VTE rate is an interval in the source, so it cannot be a
     measure `value` (design §5.4); it is carried here as the string the
     literature prints, next to the null measure it qualifies. ADR-0002 keeps
     `audit` for what is neither a number to band nor a disclosure.
+
+    The tertile is the primary publication's (0 / 1-2 / ≥3), which is not this
+    module's band ladder: ESC's ≥ 2 boundary changes the label a patient gets,
+    not the incidence measured in patients who scored that number.
     """
 
     # `Field(description=...)`, not a bare string literal above the annotation:
     # a second expression statement after the class docstring is evaluated and
     # discarded, so the description would never reach `model_json_schema()`.
     vte_risk_pct_range: str = Field(
-        description="Observed 2.5-month VTE rate range for the band this patient scored into."
+        description=(
+            "Observed 2.5-month VTE rate range for the score tertile this "
+            "patient falls into (0 / 1-2 / >=3 in the primary publication)."
+        )
     )
 
 
 # ── Measure declarations (design §6, §7, §10.2) ──────────────────────────────
 
-# Appendix A: `low`/None · `intermediate`/1 · `high`/3, precision 0. The floors
-# are on the integer grid the points total actually moves on, so they are
-# reachable values (design §6.3). This reproduces the deleted `_get_risk_level`
-# exactly: `score == 0` was low, `score <= 2` intermediate, otherwise high, so
-# 1 and 2 stay `intermediate` and 3 stays `high` with no floor moved.
+# `low`/None · `intermediate`/1 · `high`/2, precision 0. The floors are on the
+# integer grid the points total actually moves on, so they are reachable values
+# (design §6.3).
 #
-# The action is a second, independent ladder. `chk_072_07_856b54d0` supports
-# apixaban thromboprophylaxis at Khorana >= 2, and 2 is still `intermediate` in
-# the band ladder, so banding alone would hide the one guideline recommendation
-# this score carries (design §7).
+# `high` sits at 2 because that is where the guideline puts it:
+# `chk_072_07_856b54d0` names "high-risk ambulatory patients receiving systemic
+# cancer therapy (Khorana score >= 2)" and the apixaban action hangs on the same
+# number. The 2008 publication's own high tertile is >= 3, and it is the ladder
+# this module used before; with `high` at 3, a score of exactly 2 - the patient
+# the guideline and its two trials address - was labelled `intermediate` in the
+# same payload that handed out the high-risk action. Design §7 declares the
+# action separately from the bands, which keeps a recommendation visible when no
+# band edge was crossed; it does not license a band that contradicts the
+# guideline's own risk name for that threshold.
 VTE_RISK_POINTS = MeasureSpec(
     key="vte_risk_points",
     label="Khorana VTE risk points",
@@ -220,13 +250,17 @@ VTE_RISK_POINTS = MeasureSpec(
         bands=[
             Band(slug="low", at_least=None),
             Band(slug="intermediate", at_least=1),
-            Band(slug="high", at_least=3),
+            Band(slug="high", at_least=2),
         ]
     ),
     actions=[
         Action(
             at_least=2,
-            action="consider thromboprophylaxis with apixaban 2.5 mg twice daily",
+            action=(
+                "consider thromboprophylaxis with apixaban 2.5 mg twice daily "
+                "(over 180 days this lowered the rate of VTE, though major "
+                "bleeding was more frequent than with placebo)"
+            ),
             source="chk_072_07_856b54d0",
         )
     ],
@@ -234,7 +268,7 @@ VTE_RISK_POINTS = MeasureSpec(
 
 # The 2.5-month incidence the risk groups are associated with. Declared so the
 # concept stays visible in `scores[]` with its own horizon, but never valued:
-# the source prints an observed range per group (0.3-0.8 / 1.8-2.0 / 6.7-7.1)
+# the source prints an observed range per tertile (0.3-0.8 / 1.8-2.0 / 6.7-7.1)
 # and no point estimate exists in the corpus, so `value` is null with the
 # reason stated and the range goes to the audit payload (design §5.4). The
 # three ranges are disjoint, so this is not a guideline gap - only a measure
@@ -264,34 +298,65 @@ class KhoranaCalculator(BaseCalculator[KhoranaInput]):
     depending on type of cancer and other laboratory and clinical factors.
     Score ranges from 0 to 6.
 
-    Risk Groups (observed 2.5-month VTE rate per group):
-        - Low: Score 0 (0.3-0.8%)
-        - Intermediate: Score 1-2 (1.8-2.0%)
-        - High: Score >=3 (6.7-7.1%)
+    Band ladder (ESC's usage, `chk_072_07_856b54d0`):
+        - Low: Score 0
+        - Intermediate: Score 1
+        - High: Score >=2
+
+    Published 2.5-month VTE rate by Khorana tertile (observed range per group):
+        - Score 0: 0.3-0.8%
+        - Score 1-2: 1.8-2.0%
+        - Score >=3: 6.7-7.1%
 
     The rates are ranges in the source, so they are reported in the audit
-    payload rather than as a measure value; see `ESTIMATED_VTE_RISK_2_5M`.
+    payload rather than as a measure value; see `ESTIMATED_VTE_RISK_2_5M`. The
+    tertiles behind those ranges are the primary publication's, not this band
+    ladder's, so the audit lookup is keyed by points (see
+    `VTE_PCT_RANGE_BY_POINTS`).
 
     Reference: Khorana AA, et al. Development of a predictive model for thrombosis
     in cancer patients. J Clin Oncol. 2008;26(16):2755-2756.
     """
 
-    # Task 29 ran the design §16 procedure on `ehac244` and both fields stay null
-    # as a checked result, not as an unsearched one: no node in the episode lists
-    # the Khorana components (only `tbl_ehac244-T6`/`-T10` style tables for other
-    # scores exist), and no node publishes the 0 / 1-2 / >=3 risk groups. The
+    # Task 29 ran the design §16 procedure on `ehac244` and `bands` stays null as
+    # a checked result, not as an unsearched one: no node in the episode lists the
+    # Khorana components (only `tbl_ehac244-T6`/`-T10` style tables for other
+    # scores exist), and no node publishes a Khorana risk-category table. The
     # score is named twice in prose — `chk_072_06_e8525f19` ("VTE risk should be
     # individually determined and proposed scores such as the Khorana or the
     # COMPASS-CAT ... score may be useful") and `chk_072_07_856b54d0` ("... for
     # prevention of VTE in high-risk ambulatory patients receiving systemic cancer
-    # therapy (Khorana score >= 2)") — and neither defines it. The ladders and the
-    # observed rates therefore rest on the primary publication, and
-    # `recommendation` is the one confirmed anchor in the episode.
+    # therapy (Khorana score ≥ 2)") — and neither defines its components, so the
+    # five items and the observed rates rest on the primary publication.
+    #
+    # `definition` names `chk_072_07_856b54d0` because that is the node that
+    # states what the score is used for: it picks out the high-risk ambulatory
+    # patients on systemic cancer therapy whose VTE the guideline is trying to
+    # prevent. What it does not do is list the criteria, which is why the
+    # criteria stay with `primary_publication`.
     guideline = Guideline(
         episode="ehac244",
+        definition=(
+            "chk_072_07_856b54d0 (the score's use in the guideline: it names the "
+            "'high-risk ambulatory patients receiving systemic cancer therapy "
+            "(Khorana score ≥ 2)' for whom primary VTE prevention is being "
+            "weighed; no node lists the five components, so the criteria come "
+            "from primary_publication)"
+        ),
         recommendation=(
-            "chk_072_07_856b54d0 (apixaban thromboprophylaxis supported at "
-            "Khorana >= 2; no recommendation class assigned to the score itself)"
+            "chk_072_06_e8525f19 ('For ambulatory patients, VTE risk should be "
+            "individually determined and proposed scores such as the Khorana or "
+            "the COMPASS-CAT ... score may be useful' — an endorsement with no "
+            "class attached) and chk_072_07_856b54d0 ('...prevention of VTE in "
+            "high-risk ambulatory patients receiving systemic cancer therapy "
+            "(Khorana score ≥ 2). Over a follow-up period of 180 days, apixaban "
+            "(2.5 mg twice a day) therapy resulted in a significantly lower rate "
+            "of VTE, although the rate of major bleeding episodes was higher than "
+            "with placebo.'). Neither node prints a class or level, and no "
+            "recommendation table in the episode attaches one to this score. The "
+            "2008 publication's own high tertile is ≥ 3; this ladder follows "
+            "ESC's usage of ≥ 2 as high risk, which is what makes the band and "
+            "the apixaban action agree at 2 points."
         ),
         primary_publication=(
             "Khorana AA, et al. Development of a predictive model for "
@@ -311,13 +376,13 @@ class KhoranaCalculator(BaseCalculator[KhoranaInput]):
             "Khorana Risk Score predicts the risk of cancer-associated "
             "venous thromboembolism (VTE). Score ranges from 0 to 6. "
             "Higher scores indicate higher VTE risk. "
-            "Low risk: 0, Intermediate risk: 1-2, High risk: >=3. "
-            "The 2022 ESC Cardio-Oncology guidelines support apixaban "
-            "thromboprophylaxis at a score of 2 or more, which sits inside the "
-            "intermediate band, so the action is reported separately from the "
-            "band. The observed 2.5-month VTE rate for the resulting risk group "
-            "is a published range (0.3-0.8 / 1.8-2.0 / 6.7-7.1%) and is "
-            "reported in the audit payload."
+            "Low risk: 0, Intermediate risk: 1, High risk: ≥2 — the boundary the "
+            "2022 ESC Cardio-Oncology guidelines use, since they call 'Khorana "
+            "score ≥ 2' the high-risk ambulatory cancer population and support "
+            "apixaban thromboprophylaxis for it at that same threshold. The "
+            "observed 2.5-month VTE rate for the score's own tertiles "
+            "(0 / 1-2 / ≥3) is a published range (0.3-0.8 / 1.8-2.0 / 6.7-7.1%) "
+            "and is reported in the audit payload."
         )
 
     def get_input_model(self) -> type[KhoranaInput]:
@@ -358,18 +423,18 @@ class KhoranaCalculator(BaseCalculator[KhoranaInput]):
 
         score = cancer_site_points + platelet_points + hgb_esa_points + leukocyte_points + bmi_points
 
-        # The band slug is needed here only to pick the published rate range that
-        # belongs to it. It comes from the core resolver applied to the declared
-        # ladder, so deleting `_get_risk_level` leaves no second copy of the band
-        # edges in this module (design §6.2).
-        band, _, _ = resolve_band(float(score), VTE_RISK_POINTS.bands)
-
+        # The published rate range is looked up by the points total, not by the
+        # band: the ranges are the primary publication's tertile measurements
+        # (0 / 1-2 / ≥3) while the band ladder follows ESC's ≥ 2 boundary, so
+        # keying by band would move an incidence figure whenever a floor moved.
+        # The base resolves the band triple from the declared ladder (design §6.2);
+        # this module holds no band logic of its own.
         return Computation(
             values={
                 "vte_risk_points": float(score),
                 "estimated_vte_risk_2.5m": None,
             },
             audit=KhoranaAudit(
-                vte_risk_pct_range=VTE_PCT_RANGE_BY_BAND[band],
+                vte_risk_pct_range=VTE_PCT_RANGE_BY_POINTS[score],
             ),
         )

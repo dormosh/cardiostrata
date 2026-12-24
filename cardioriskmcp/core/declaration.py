@@ -152,6 +152,29 @@ class NotApplicable(_NullBandState):
 NOT_APPLICABLE = NotApplicable()
 
 
+class BucketLadder(BaseModel):
+    """What one `ByInput` bucket publishes: its band ladder and its action ladder.
+
+    The two travel together because the guideline thresholds that trigger an action
+    are usually the boundaries of that bucket's bands: `tbl_ehab484-T23` treats
+    SCORE2 >=7.5% as very high risk under 50 and >=10% at 50-69, so an action ladder
+    keyed to anything other than the bucket's own ladder attaches one bucket's
+    threshold to another bucket's patients. That is the failure ADR-0004 known gap 2
+    recorded when `score2`, `cha2ds2_vasc` and `geneva` had to ship `actions: null`
+    despite graded guidance in the text; one keyed record is the shape its follow-up
+    plan fixed, chosen over a parallel `actions_by_input` field so the two ladders
+    cannot drift apart.
+
+    `actions` is `None` when the bucket declares none, which is different from an
+    empty list: the envelope keeps that distinction (design §5.4).
+    """
+
+    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
+
+    band: BandLadder | NoBandsPublished
+    actions: list[Action] | None = None
+
+
 class ByInput(BaseModel):
     """A ladder chosen from a validated input field (design §6.4).
 
@@ -166,7 +189,7 @@ class ByInput(BaseModel):
 
     field: str = Field(min_length=1)
     bucket: Callable[[Any], str]
-    ladders: dict[str, BandLadder | NoBandsPublished] = Field(min_length=1)
+    ladders: dict[str, BucketLadder] = Field(min_length=1)
 
     def bucket_for(self, value: Any) -> str:
         """The bucket key `value` selects."""
@@ -178,8 +201,14 @@ class ByInput(BaseModel):
             )
         return bucket
 
-    def ladder_for(self, value: Any) -> BandLadder | NoBandsPublished:
-        """The ladder `value` selects, or a `ValueError` naming the declared buckets."""
+    def record_for(self, value: Any) -> BucketLadder:
+        """The band-and-action record `value` selects.
+
+        A `ValueError` names the declared buckets rather than falling back to a
+        default ladder: an undeclared bucket is a declaration defect, and guessing a
+        ladder for it is how a flat action ladder came to be misapplied across
+        buckets in the first place.
+        """
         bucket = self.bucket_for(value)
         try:
             return self.ladders[bucket]
@@ -188,6 +217,14 @@ class ByInput(BaseModel):
                 f"field '{self.field}' bucketed as '{bucket}', which has no declared "
                 f"ladder; declared buckets: {', '.join(sorted(self.ladders))}"
             ) from None
+
+    def ladder_for(self, value: Any) -> BandLadder | NoBandsPublished:
+        """The band ladder `value` selects."""
+        return self.record_for(value).band
+
+    def actions_for(self, value: Any) -> list[Action] | None:
+        """The action ladder `value` selects, or `None` when the bucket has none."""
+        return self.record_for(value).actions
 
 
 BandState = BandLadder | ByInput | NoBandsPublished | NotApplicable
@@ -224,3 +261,20 @@ class MeasureSpec(BaseModel):
     bands: BandState
     actions: list[Action] | None = None
     null_reason: str | None = Field(default=None, min_length=1)
+
+    @model_validator(mode="after")
+    def _bucketed_measures_declare_actions_per_bucket(self) -> "MeasureSpec":
+        """One action ladder per band ladder, never one list across buckets.
+
+        `score2`, `cha2ds2_vasc` and `geneva` band on `ByInput`, and the guideline
+        thresholds that trigger their actions differ by bucket. A flat list here
+        would be a second, weaker statement of that fact — and the weaker statement
+        is the one the resolver would read.
+        """
+        if isinstance(self.bands, ByInput) and self.actions is not None:
+            raise ValueError(
+                f"measure '{self.key}' bands on ByInput but declares a flat action "
+                "ladder: one list would attach one bucket's threshold to another "
+                "bucket's patients. Declare `actions` on each bucket's BucketLadder."
+            )
+        return self

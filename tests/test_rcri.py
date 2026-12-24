@@ -38,6 +38,7 @@ from cardioriskmcp.calculators.rcri import (
 from cardioriskmcp.core.envelope import RiskResult
 from cardioriskmcp.core.warning_codes import WARNING_CODES
 from tests.helpers.envelope import (
+    cites,
     assert_headline,
     assert_no_band,
     assert_value,
@@ -351,9 +352,27 @@ class TestWarnings:
             result = calculator.calculate(_input_for_score(score))
             warnings = assert_warning(result, "no_published_risk_categories")
             assert len(warnings) == 1
-            assert _NO_BANDS_REASON in warnings[0].message
+            assert cites(_NO_BANDS_REASON) in warnings[0].message
             for key in (POINTS_KEY, MACE_KEY):
                 assert key in warnings[0].message
+
+    def test_no_categories_warning_names_where_the_rates_come_from(self, calculator):
+        """Task 6: refusing a category must not leave the rates authorless.
+
+        The four per-score numbers this calculator returns are quoted by the
+        standing warning, with the node that prints them named - `chk_028_02_d096a019`
+        is the only place in the guideline that states the score-0 row at all.
+        """
+        message = assert_warning(
+            calculator.calculate(_input_for_score(0)), "no_published_risk_categories"
+        )[0].message
+        assert cites("chk_028_02_d096a019") in message
+        assert (
+            "A score of 0 indicates a 4% risk of 30 day mortality, MI, or cardiac "
+            "arrest" in message
+        )
+        assert "reports an event rate per score, not named strata" in message
+        assert "chk_" not in message
 
     def test_score_zero_warning(self, calculator):
         result = calculator.calculate(make_input())

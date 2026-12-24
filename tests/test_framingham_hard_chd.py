@@ -10,7 +10,9 @@ measure, `hard_chd_risk_10y`, carrying its label, unit, horizon, direction and t
 ladder that produced its band. Two disclosures are new. The score has no ESC
 anchor, so `guideline.episode` is null and every result carries a `no_esc_anchor`
 warning naming the NCEP ATP III origin of the 10% / 20% thresholds (design §16 step
-4). And a value at or above 95% is named by a `saturation_risk` warning: the module
+4); `guideline.bands` states the same provenance and names the two corpus passages
+that mention the score. And a value at or above 95% is named by a `saturation_risk`
+warning: the module
 keeps its `[0, 1]` guard, but that guard is inert for every accepted input, so
 design §9.4's `result_clamped` branch never fires here and the value branch does.
 """
@@ -31,6 +33,7 @@ from cardioriskmcp.calculators.framingham_hard_chd import (
 from cardioriskmcp.core.envelope import RiskResult
 from cardioriskmcp.core.resolution import resolve_band
 from tests.helpers.envelope import (
+    cites,
     assert_band,
     assert_headline,
     assert_value,
@@ -331,13 +334,29 @@ class TestNoEscAnchor:
     def test_guideline_has_no_episode_and_carries_the_publication(self, calculator):
         """Design §16 step 4, as audit §3 records it: episode `—`, definition, band
         and recommendation all ❓. Task 29 re-runs the procedure and records the
-        PMID; nothing here invents a node id."""
+        PMID; nothing here invents a node id. Task 6 fills `bands`, and the node ids
+        in it are the corpus mentions Task 29 found, not sources for the cut-offs."""
         guideline = calculator.calculate(_valid_data()).guideline
         assert guideline.episode is None
         assert guideline.definition is None
-        assert guideline.bands is None
         assert guideline.recommendation is None
         assert "D'Agostino" in guideline.primary_publication
+
+    def test_bands_name_the_ladder_source_and_the_only_corpus_number(self, calculator):
+        """The 10% / 20% floors belong to NCEP ATP III, and the payload says so.
+
+        The one number the corpus puts beside a Framingham score is a >20%
+        association with resistant hypertension (`ehy339` Sec 8.1.2) - a different
+        outcome and no category for this measure - so naming it must not read as
+        citing the ladder.
+        """
+        bands = calculator.calculate(_valid_data()).guideline.bands
+        assert "no ESC node bands this score" in bands
+        assert cites("chk_079_03_c94b0083") in bands
+        assert "Framingham 10 year coronary risk score >20%" in bands
+        assert cites("chk_013_01_e42cf959") in bands
+        assert "NCEP ATP III 10-year category scheme" in bands
+        assert "not an ESC threshold" in bands
 
     def test_every_result_warns_that_there_is_no_esc_anchor(self, calculator):
         warnings = assert_warning(calculator.calculate(_valid_data()), "no_esc_anchor")

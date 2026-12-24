@@ -680,10 +680,19 @@ class Score2HfCalculator(BaseCalculator[Score2HfInput]):
     # source of the do-not-sum warning below.
     guideline = Guideline(
         episode="ehag100",
-        definition="tbl_ehag098-T4",
+        # Both slots sit in the declared episode. `tbl_ehag098-T4` is a table of
+        # the 2026 CKD guideline, so it is cited as what it is — the table that
+        # states the population and the age criterion — never as this guideline's
+        # definition of the score.
+        definition=(
+            "chk_024_01_5845df18 (ehag100 Sec 4.1.2 names SCORE2-HF and states "
+            "what it estimates: individualized HF risk in people without HF)"
+        ),
         recommendation=(
-            "chk_024_01_5845df18 (ehag100 Sec 4.1.2 names SCORE2-HF; no "
-            "recommendation class assigned)"
+            "chk_024_01_5845df18 (ehag100 Sec 4.1.2: the use of risk scores 'may "
+            "be considered'; no recommendation class assigned); population, age "
+            "criterion and the do-not-sum footnote are tbl_ehag098-T4 (2026 "
+            "CKD/ESC-ERA Table 4)"
         ),
         primary_publication=(
             "SCORE2-HF Writing Group and European Society of Cardiology's "

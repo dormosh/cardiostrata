@@ -35,7 +35,9 @@ Three implementation decisions worth knowing:
    not strata, so both measures are declared `NoBandsPublished` and the base
    emits the standing warning that says so - the same treatment given to
    `score2_hf`, `smart2_hf`, `life_hf` and `life_preserved`. The interpretation
-   is carried by the `mace_risk_30d` measure.
+   is carried by the `mace_risk_30d` measure, and the standing warning names
+   `chk_028_02_d096a019` as the source of the rates, because that Sec 4.1.1
+   chunk is the only place in the guideline that states the score-0 row.
 """
 
 from enum import StrEnum
@@ -290,10 +292,19 @@ class RcriAudit(BaseModel):
 # ── Measure declarations (design §6, §10.2) ──────────────────────────────────
 
 # The reason the base puts into the design §6.6 standing warning, taken from the
-# prose already in this module's docstring and quoted by design §6.6.
+# prose already in this module's docstring and quoted by design §6.6. Task 6 added
+# the second half: the per-score rates this calculator returns are authorless
+# without it. Table 6 prints score 1, 2 and >=3 with confidence intervals; score
+# 0's 4% comes only from the Sec 4.1.1 prose, `chk_028_02_d096a019`, which states
+# the whole ladder. Naming the node in the reason is what makes the standing
+# warning say where the numbers come from while still refusing a category.
 _NO_BANDS_REASON = (
     "the 2022 ESC non-cardiac surgery Table 6 reports an event rate per score, "
-    "not named strata"
+    "not named strata. The rates behind this measure are Table 6's (score 1: "
+    "6.0%, score 2: 10.1%, score >=3: 15%, each with a confidence interval) plus "
+    "the 4% for score 0, which only chk_028_02_d096a019 prints: 'A score of 0 "
+    "indicates a 4% risk of 30 day mortality, MI, or cardiac arrest; a score of 1 "
+    "indicates a 6% risk; a score of 2, 10%; and a score of ≥3, 15%'"
 )
 
 # The points total. `horizon="30d"` because the outcome Table 6 counts is the
@@ -340,14 +351,17 @@ class RcriCalculator(BaseCalculator[RcriInput]):
     derived by Lee TH et al., JAMA 1999.
     """
 
-    # `bands` is null: Table 6 publishes no categories to cite, so there is no
-    # node to name. Task 29 confirmed this against the corpus: `tbl_ehac270-T6`
-    # ("Risk score calculators") gives the RCRI row as "Score 1; risk 6.0%
-    # (4.9-7.4) / Score 2; risk 10.1% / Score >=3; risk 15%" - an event rate per
-    # score, not a risk category with a boundary - which is why the measures
-    # declare `NoBandsPublished`. `definition` is that row, which states the six
-    # criteria, the point rule and the event rates; `recommendation` is the Class
-    # I, Level B for pre-operative risk assessment in `tbl_ehac270-ILT2`, which the
+    # `bands` is null: Table 6 publishes no categories to cite, so there is no node
+    # to name as a ladder. Task 29 confirmed this against the corpus:
+    # `tbl_ehac270-T6` ("Risk score calculators") gives the RCRI row as "Score 1;
+    # risk 6.0% (4.9-7.4) / Score 2; risk 10.1% / Score >=3; risk 15%" - an event
+    # rate per score, not a risk category with a boundary - which is why the
+    # measures declare `NoBandsPublished`. The rates themselves are not authorless:
+    # `_NO_BANDS_REASON` names `chk_028_02_d096a019` as their source, since that
+    # chunk is where score 0's 4% exists at all. `definition` is that row, which
+    # states the six criteria, the point rule and the event rates; `recommendation`
+    # is the Class I, Level B for pre-operative risk assessment in
+    # `tbl_ehac270-ILT2`, which the
     # guideline does not attach to the RCRI by name (Sec 4.1.1 recommends it on
     # accessibility grounds). No action is attached to an RCRI count anywhere.
     guideline = Guideline(
@@ -437,8 +451,9 @@ class RcriCalculator(BaseCalculator[RcriInput]):
                     code="guideline_gap",
                     message=(
                         "The 4% estimate for score 0 comes from the Sec 4.1.1 prose "
-                        "only; Table 6 prints no score-0 row. It sits unusually close "
-                        "to the 6.0% the same guideline gives for score 1, and is far "
+                        "only (chk_028_02_d096a019); Table 6 prints no score-0 row. "
+                        "It sits unusually close to the 6.0% the same guideline gives "
+                        "for score 1, and is far "
                         "above the rate usually quoted for patients with no RCRI "
                         "criteria, so treat it as the least reliable number in the "
                         "model."

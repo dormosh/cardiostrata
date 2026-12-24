@@ -10,7 +10,10 @@ in percent at 2 dp, banded `low` / `moderate` / `high` against the 5% and 10%
 thresholds the score is used with. QRISK3 has no ESC anchor — the audit records
 episode `—` and NICE as the recommending body — so `Guideline.episode` is null,
 `primary_publication` carries the BMJ 2017 development paper, and every result
-emits a `no_esc_anchor` warning (design §16 step 4).
+emits a `no_esc_anchor` warning (design §16 step 4). `guideline.bands` and
+`.recommendation` record what the corpus actually does with QRISK3 - one mention,
+in `ehab484` Sec 3.3.2, not a definition - and flag that ESC's own 5% / 10%
+categories in `ehab484` Table 5 are SCORE2's, not this score's.
 
 The module keeps its `max(0.0, min(100.0, risk_pct))` guard untouched, but the
 guard is inert for every input the model accepts: `1 - S ** exp(a)` with `0 < S < 1`
@@ -537,16 +540,38 @@ class QRISK3Calculator(BaseCalculator[QRISK3Input]):
     """
 
     # Audit §3: episode `—`, definition ❓ QRISK3, bands ❓ NICE, recommendation
-    # ❓ no ESC anchor. Design §16 step 4 therefore leaves `episode`, `definition`,
-    # `bands` and `recommendation` null and puts the development paper in
-    # `primary_publication`; the `no_esc_anchor` warning says so on every result.
-    # Task 29 searched all 42 episodes: QRISK3 appears once, in `ehab484`
-    # `chk_023_01_af86d4a3` ("The most contemporary relevant data come from the
-    # QRISK3 findings in the UK, although this focuses on a wider range of CVD
-    # outcomes and not simply on CVD mortality") — a mention in a section about
-    # ethnicity, not a definition, and no ESC node publishes the 5% / 10% NICE
-    # categories this ladder uses. The nulls are checked, not unsearched.
+    # ❓ no ESC anchor. Design §16 step 4 therefore leaves `episode` and
+    # `definition` null and puts the development paper in `primary_publication`;
+    # the `no_esc_anchor` warning says so on every result. Task 29 searched all 42
+    # episodes: QRISK3 appears once, in `ehab484` `chk_023_01_af86d4a3` ("The most
+    # contemporary relevant data come from the QRISK3 findings in the UK, although
+    # this focuses on a wider range of CVD outcomes and not simply on CVD
+    # mortality") — a mention in a section about ethnicity, not a definition. The
+    # nulls are checked, not unsearched.
+    #
+    # Task 6 fills `bands` and `recommendation` with that finding instead of
+    # leaving them empty, because a payload showing `band_thresholds: [5.0, 10.0]`
+    # invites the reader to match it against the ESC table that prints the same two
+    # numbers for a different instrument: `tbl_ehab484-T5` gives 5% and 10% as
+    # SCORE2's 50-69 year boundaries. Coincidence, not a shared ladder.
     guideline = Guideline(
+        bands=(
+            "no ESC node bands this score. chk_023_01_af86d4a3 (ehab484 Sec 3.3.2) "
+            "cites QRISK3 only as the source of UK ethnicity data; the 5% / 10% "
+            "floors are QRISK3's own publication, used as NICE treatment "
+            "thresholds in UK primary care. They coincide numerically with the "
+            "5% / 10% SCORE2 boundaries for ages 50-69 in tbl_ehab484-T5 (ehab484 "
+            "Table 5) - same two percentages, different instrument and different "
+            "outcome - so a SCORE2 category must never be read off a QRISK3 total"
+        ),
+        recommendation=(
+            "chk_023_01_af86d4a3 (ehab484 Sec 3.3.2 mentions QRISK3 - 'The most "
+            "contemporary relevant data come from the QRISK3 findings in the UK, "
+            "although this focuses on a wider range of CVD outcomes and not simply "
+            "on CVD mortality' - in a section on ethnicity, as a mention rather "
+            "than an endorsement; no ESC guideline assigns QRISK3 a class, and the "
+            "ESC instrument for this population is the SCORE2 family)"
+        ),
         primary_publication=(
             "Hippisley-Cox J, Coupland C, Brindle P. Development and validation of "
             "QRISK3 risk prediction algorithms to estimate future risk of "

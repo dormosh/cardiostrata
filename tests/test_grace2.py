@@ -35,6 +35,7 @@ from cardioriskmcp.calculators.grace2 import (
 )
 from cardioriskmcp.core.envelope import RiskResult
 from tests.helpers.envelope import (
+    cites,
     assert_band,
     assert_headline,
     assert_no_band,
@@ -950,8 +951,8 @@ class TestCalculatorMetadata:
         """Task 29 read `ehad191` end to end and resolved the audit §3 placement.
 
         No node in the episode publishes the GRACE 2 percentage categories these
-        ladders band on, so `bands` and `definition` stay null and the ladders rest
-        on the GRACE publications in `primary_publication`. The only numeric GRACE
+        ladders band on, so `definition` stays the ungraded endorsement and `bands`
+        states where the ladders come from (pinned below). The only numeric GRACE
         threshold in the guideline is a score, not a risk — "An early invasive
         strategy within 24 h should be considered in patients with at least one of
         the following high-risk criteria: ... GRACE risk score >140" — and its class
@@ -961,8 +962,49 @@ class TestCalculatorMetadata:
         """
         guideline = calculator.calculate(make_input()).guideline
         assert guideline.episode == "ehad191"
-        assert guideline.recommendation.startswith("tbl_ehad191-T5")
+        assert guideline.recommendation.startswith(cites("tbl_ehad191-T5"))
         assert "Class IIa, Level A" in guideline.recommendation
         assert "GRACE risk score is >140" in guideline.recommendation
-        assert guideline.bands is None
-        assert guideline.definition is None
+        assert "2023 column" in guideline.recommendation
+        assert cites("fig_ehad191-f8") in guideline.recommendation
+        assert guideline.definition.startswith(cites("chk_084_02_b3e5296c"))
+        assert "recommended for risk assessment" in guideline.definition
+
+    def test_guideline_bands_names_the_ladder_source(self, calculator):
+        """Task 7: two `BandLadder` measures may not float without a stated source.
+
+        Audit §4 called this the worst citation state in the corpus — the ladders
+        exist, their provenance does not. The 2026-12-24 pass scanned every node of
+        all 42 episodes for `GRACE` and found no mortality percentage category
+        anywhere, so `bands` records the negative, attributes both ladders to the
+        GRACE publications, and points at the one numeric GRACE rule the guideline
+        does grade: the score, `>140`, not a band.
+        """
+        guideline = calculator.calculate(make_input()).guideline
+        assert (
+            "No node in the loaded corpus publishes GRACE 2.0 risk categories"
+            in guideline.bands
+        )
+        assert cites("tbl_ehad191-T5") in guideline.bands
+        assert cites("fig_ehad191-f8") in guideline.bands
+        # A change table is only usable when its column is named (METHOD rule 6).
+        assert "2023 column" in guideline.bands
+        assert "Class IIa, Level A" in guideline.bands
+        assert "GRACE risk score >140" in guideline.bands
+        assert "GRACE 2.0 publications named in primary_publication" in guideline.bands
+        assert guideline.primary_publication == (
+            "https://www.outcomes-umassmed.org/grace/acs_risk2/"
+        )
+
+    def test_description_carries_the_score_rule_no_measure_can_hold(self, calculator):
+        """The >140 rule cannot be an action, so the calculator description says it.
+
+        An `Action` hangs off an `at_least` floor on one of this calculator's
+        measures, and the only graded GRACE rule is keyed to the GRACE points score
+        — which these five measures are not. The rule has to be visible where a
+        caller reads it: the calculator's own description.
+        """
+        description = calculator.description
+        assert "early invasive strategy within 24 h" in description
+        assert "GRACE risk score exceeds 140" in description
+        assert "Class IIa, Level A" in description

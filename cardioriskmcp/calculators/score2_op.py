@@ -279,11 +279,15 @@ CVD_10Y = MeasureSpec(
             at_least=7.5,
             action="treatment of ASCVD risk factors should be considered",
             source="tbl_ehab484-T23",
+            clazz="IIa",
+            level="C",
         ),
         Action(
             at_least=15.0,
             action="treatment of ASCVD risk factors is recommended",
             source="tbl_ehab484-T23",
+            clazz="I",
+            level="C",
         ),
     ],
 )
