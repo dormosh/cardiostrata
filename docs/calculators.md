@@ -34,7 +34,7 @@ the printed names drift from the corpus.
 |---|---|---|---|---|
 | `score2` | `chk_019_05_4691d189` | `tbl_ehab484-T5` | `tbl_ehab484-T23` (I, B) | by age bucket: under 50 — 2.5 → `tbl_ehab484-T23` (IIa, C), 7.5 → `tbl_ehab484-T23` (I, C); 50–69 — 5.0 → (IIa, C), 10.0 → (I, C) |
 | `score2_op` | `chk_019_05_4691d189` | `tbl_ehab484-T5` | `tbl_ehab484-T23` (I, B) | 7.5 → `tbl_ehab484-T23` (IIa, C); 15.0 → `tbl_ehab484-T23` (I, C) |
-| `score2_diabetes` | `chk_028_03_7883376e` | `tbl_ehad192-T7` | `tbl_ehad192-T12` (I, B; the row is absent from `tbl_ehad192-ILT2`) + `tbl_ehag098-ILT7` (I, B in CKD) | none: treatment rows are keyed to risk categories that ASCVD or severe target-organ damage also satisfy alone |
+| `score2_diabetes` | `chk_028_03_7883376e` | `tbl_ehad192-T7` | `tbl_ehad192-T12` (I, B; the row is absent from `tbl_ehad192-ILT2`) + `tbl_ehag098-ILT7` (I, B in CKD) + `chk_028_02_703db497` (the scope sentence: T2DM aged 40–69 without ASCVD or severe TOD) | none: treatment rows are keyed to risk categories that ASCVD or severe target-organ damage also satisfy alone |
 | `score2_hf` | `chk_024_01_5845df18` | — | `chk_024_01_5845df18` (no class) + `tbl_ehag098-T4` (population, age, do-not-sum footnote) | — (no bands published) |
 | `smart` | `chk_019_22_ff92f56e` | — | `chk_019_22_ff92f56e` (no class) | — |
 | `smart2` | `tbl_ehag098-T4` | — | `tbl_ehag098-ILT7` (I, B) | — |
@@ -43,11 +43,11 @@ the printed names drift from the corpus.
 | `life_preserved` | `chk_030_01_7dc0a3e4` | — | `chk_030_01_7dc0a3e4` (no class) + `tbl_ehag098-T4` | — |
 | `cha2ds2_va` | `tbl_ehae176-T10` | `tbl_ehae176-ILT6` | `tbl_ehae176-ILT6` (I, C at ≥2; IIa, C at 1) | 1 → `tbl_ehae176-ILT6`; 2 → `tbl_ehae176-ILT6` |
 | `cha2ds2_vasc` | `tbl_ehaa612-T8` | `tbl_ehaa612-T29` | `tbl_ehaa612-T29` (I, A at ≥2 in men / ≥3 in women; IIa, B at 1 in men / 2 in women) | by sex bucket: men — 1 → `tbl_ehaa612-T29` (IIa, B), 2 → `tbl_ehaa612-T29` (I, A); women — 2 → (IIa, B), 3 → (I, A) |
-| `has_bled` | `tbl_ehaa612-T10` | `chk_052_03_c45101e7` + `chk_045_02_22634bdf` ³ | `tbl_ehaa612-T29` (I, B) / `tbl_ehae176-ILT12` (III, B) | none: the 2024 row is a prohibition, not a threshold-attached action |
+| `has_bled` | `tbl_ehaa612-T10` | `chk_052_03_c45101e7` + `chk_032_03_c9a81162` + `chk_125_03_c866eb74` + `chk_045_02_22634bdf` ³ | `tbl_ehaa612-T29` (I, B) / `tbl_ehae176-ILT12` (III, B) | none: the 2024 row is a prohibition, not a threshold-attached action |
 | `grace2` | `chk_084_02_b3e5296c` | `tbl_ehad191-T5` + `fig_ehad191-f8` ¹ | `tbl_ehad191-T5` (**IIa**, A, at GRACE >140) + `fig_ehad191-f8` | none: the >140 recommendation is keyed to the GRACE score, which is not a measure this calculator emits |
 | `dapt` | `chk_017_02_a44dfbb3` | `chk_017_02_a44dfbb3` + `tbl_ehx419-T3` | `tbl_ehx419-T7` (IIb, A) | none: the ≥2 statement reports trial results, not a recommendation |
 | `precise_dapt` | `tbl_ehx419-T3` | `tbl_ehx419-T3` | `tbl_ehx419-T7` (IIb, A) | 25 → `tbl_ehx419-T3` (no grade printed on that row) |
-| `euroscore_ii` | `chk_023_01_1a65491a` | `tbl_ehaf194-ILT4` fn ᴅ, the two upper rungs disclosed against `chk_050_01_7bf4125b`, `chk_103_02_92555a7c` and `chk_030_02_01178252` | `tbl_ehaf194-ILT4` (I, B — the grade's subject is low-risk SAVR, not the score) + `tbl_ehaf194-T4` (change table, 2021 column) | none: the `>8%` TAVI row is `tbl_ehaf194-T4`'s **2021** column, superseded in 2025 |
+| `euroscore_ii` | `chk_023_01_1a65491a` | `tbl_ehaf194-ILT4` fn ᴅ; the 2021 joint `>8%`/`<4%` pair as superseded text in `tbl_ehaf194-T4` (2021 column), `fig_ehab395-f4` and `chk_103_02_92555a7c`; the 4–8% tier printed for STS-PROM alone in `chk_050_01_7bf4125b`; `chk_030_02_01178252` says no EuroSCORE II cut-offs are established | `tbl_ehaf194-ILT4` (I, B — the grade's subject is low-risk SAVR, not the score) + `tbl_ehaf194-T4` (change table, 2021 column) | none: the `>8%` TAVI row is `tbl_ehaf194-T4`'s **2021** column, superseded in 2025 |
 | `rcri` | `tbl_ehac270-T6` | — | `tbl_ehac270-ILT2` (I, B) | — (no bands published; the per-score rates, score 0 included, are `chk_028_02_d096a019`'s) |
 | `pesi` | `tbl_ehz405-T7` | `tbl_ehz405-T7` | `tbl_ehz405-T18` (IIa, B) | none: `tbl_ehz405-T23` (IIa, A) attaches early discharge to *low*-risk PE, a ceiling |
 | `spesi` | `tbl_ehz405-T7` | `tbl_ehz405-T7` | `tbl_ehz405-T18` (IIa, B) | none, same reason |
@@ -57,10 +57,10 @@ the printed names drift from the corpus.
 | `reveal2` | `chk_054_02_9a23d970` | — ¹ | `chk_054_02_9a23d970` (no class) | 8 → `tbl_ehac237-T20`; 11 → `tbl_ehac237-T20` |
 | `reveal2_lite` | `chk_054_02_9a23d970` | — ¹ | `chk_054_02_9a23d970` (no class) | none: `tbl_ehac237-T20`'s >7 and >10 are stated on the REVEAL 2.0 scale, not Lite 2's |
 | `hcm_risk_scd` | `chk_062_13_d51a88dc` | `fig_ehad194-f16` | `fig_ehad194-f16` (IIb at ≥4 to <6; IIa at ≥6; no levels printed) + `tbl_ehad194-ILT23` (I, B, secondary prevention) | 4.0 → `fig_ehad194-f16` (IIb); 6.0 → `fig_ehad194-f16` (IIa) |
-| `lmna_risk_vta` | `tbl_ehad194-T21` | — ¹ | `tbl_ehad194-ILT26` (IIa, C) + `tbl_ehad194-T21`, `chk_074_02_2ac60757`, `fig_ehad194-f17`, `chk_068_05_0e064e24`, `chk_049_06_73aaf57c` | none: no node attaches an ICD action to a threshold of this score |
-| `pln_risk` | `tbl_ehad194-T21` | — ¹ | the same six nodes, with `chk_074_02_2ac60757` naming PLN beside LMNA | none, same reason |
+| `lmna_risk_vta` | `tbl_ehad194-T21` | — ¹ | `tbl_ehad194-ILT26` (IIa, C) + `tbl_ehad194-T21`, `chk_074_02_2ac60757`, `fig_ehad194-f17`, `chk_068_05_0e064e24`, `fig_ehad194-f16`, `chk_049_06_73aaf57c` | none: no `ehad194` node keys a class-graded action to a threshold of this score's output; the keyed statement is `ehac262`'s |
+| `pln_risk` | `tbl_ehad194-T21` | — ¹ | `tbl_ehad194-ILT26` (IIa, C) + `tbl_ehad194-T21`, `chk_074_02_2ac60757` (the same endorsement, naming PLN's own calculator), `fig_ehad194-f17`, `fig_ehad194-f16`, `chk_068_05_0e064e24`, `chk_049_06_73aaf57c` | none: no `ehad194` node keys a class-graded action to a threshold of this score's output; the keyed statement is `ehac262`'s `chk_049_06_73aaf57c`, an LMNA statement with no PLN equivalent in the corpus |
 | `lqts_diagnostic_score` | `tbl_ehac262-T10` | `chk_055_02_e97522ca` ⁴ | `chk_055_02_e97522ca` (no class) | none: the criterion is a diagnosis, not an action |
-| `duke_treadmill` | — | `tbl_ehae177-ILT14` ⁴ | `tbl_ehae177-ILT14` (I, B) | 5.0 → `chk_021_03_6bfde87d` (no grade printed) |
+| `duke_treadmill` | — | `tbl_ehae177-ILT14` + `tbl_ehz425-T6` (2019 text, superseded) ⁴ | `tbl_ehae177-ILT14` (I, B) | 5.0 → `chk_021_03_6bfde87d` (no grade printed) |
 | `khorana` | `chk_072_07_856b54d0` | — ¹ ⁴ | `chk_072_06_e8525f19` + `chk_072_07_856b54d0` (no class) | 2 → `chk_072_07_856b54d0` (no grade printed) |
 | `qrisk3` | — | `chk_023_01_af86d4a3` + `tbl_ehab484-T5` | `chk_023_01_af86d4a3` (a mention, no class) | none (no ESC anchor) |
 | `framingham_hard_chd` | — | `chk_079_03_c94b0083` + `chk_013_01_e42cf959` | — | none (no ESC anchor) |
@@ -79,9 +79,13 @@ result (`tests/test_lmna_risk_vta.py::TestNoPublishedCategories`,
 `tests/test_pln_risk.py::TestNoPublishedCategories`). What the corpus does weigh
 beside these scores is `ehac262`'s *different* cut-off — `chk_049_06_73aaf57c`
 (2022 VA/SCD, "5-year estimated risk ≥10%") — which is a statement about a different
-guideline and is not adopted as a band. `grace2` sits in the same class: its
-percentage ladders are unprinted, and its `bands` cell now names the two nodes that
-grade the *score* (`>140`) rather than the percentages.
+guideline and is not adopted as a band. `ehad194` is not silent about predicted 5-year
+risk — `fig_ehad194-f16` routes an HCM patient at ≥4 to <6% to "ICD (Class IIb)" and at
+≥6% to "ICD (Class IIa)", and `chk_068_05_0e064e24` restates the 10% rule inside the
+episode — but those are HCM Risk-SCD's numbers and a generic cardiomyopathy threshold,
+not a rung on this score's output. `grace2` sits in the same class: its percentage
+ladders are unprinted, and its `bands` cell now names the two nodes that grade the
+*score* (`>140`) rather than the percentages.
 
 **² Actions are declared on the bucket whose ladder they belong to.** A `ByInput`
 ladder carries a `BucketLadder` per bucket (`core/declaration.py`), so the thresholds
@@ -105,21 +109,28 @@ the calculator does not emit (`grace2`'s `>140`). Each banded measure that decla
 action states which of those it is, and the phrase is checked to appear in the module:
 `tests/test_band_action_consistency.py::NO_ACTION_REASONS`.
 
-**³ `has_bled` is a found contradiction, not an unfound citation.** No node in
-`ehaa612` or `ehae176` publishes the 2 / 3 / 5 rungs this ladder declares, but the
-corpus does print one HAS-BLED category: `chk_052_03_c45101e7` — *"… HAS-BLED was
-better in identifying patients at low risk of bleeding (HAS-BLED 0 − 2)"*. That calls
-0–2 **low** risk where this calculator puts `low` at 0–1 and `moderate` at 2–3, so the
-boundary that differs is 2. `guideline.bands` names that node and `chk_045_02_22634bdf`
-(2024 AF, which recommends no specific bleeding score and so offers no ladder to
-adopt), and every result carries a standing `scales_disagree` warning naming both
-bandings and that boundary (`tests/test_has_bled.py::TestBandLadderProvenance`). The
-ladder is unchanged — a future reader should not re-search this, and any change to it
-is a decision about which source to follow, not a citation fix.
+**³ `has_bled` is a found contradiction, not an unfound citation.** No node publishes
+this ladder **as a category ladder**: no ESC text gives a 2-point or a 5-point band
+floor. What the corpus does print is a **3**, as a cut rather than a band — `ehx419`
+`chk_032_03_c9a81162`: *"a high risk of bleeding (e.g. HAS-BLED score ≥3) is not a
+reason to withhold OAC"*, and `ehy339` `chk_125_03_c866eb74`, which names *"HAS-BLED ≥3"*
+for *"more regular review and follow-up"* — neither with a class. The ladder's own rungs
+are `low` 0–1, `moderate` 2, `high` 3–4, `very_high` ≥5, so a 3 resolves to `high`, which
+is the direction those two sentences agree on. What remains a contradiction is the low
+boundary: `chk_052_03_c45101e7` calls *"HAS-BLED 0 − 2"* **low** risk where this ladder
+puts 2 in `moderate`, and every result carries `scales_disagree` naming both bandings and
+that boundary (`tests/test_has_bled.py::TestBandLadderProvenance`). `guideline.bands`
+names all four nodes, including `chk_045_02_22634bdf` (2024 AF recommends no specific
+bleeding score, so it offers no ladder to adopt in their place). The ladder is unchanged
+— a future reader should not re-search this, and any change to it is a decision about
+which source to follow, not a citation fix.
 
 **⁴ One of the two floors is sourced, the other is not.** `tbl_ehae177-ILT14` prints
 "Duke Treadmill Score < −10" and nothing else about Duke categories, so the `low`
-floor at 5.0 is the Hayes convention, not ESC text; `chk_055_02_e97522ca` prints "a
+floor at 5.0 is the Hayes convention, not ESC text — what the −10 floor *means* as an
+outcome is printed by a different, older node the declaration cites beside it:
+`ehz425` Table 6 (2019 CCS, superseded), *"Cardiovascular mortality >3% per year
+according to Duke Treadmill Score"*; `chk_055_02_e97522ca` prints "a
 LQTS risk score >3" and nothing else, so the `intermediate` floor at 1.5 is unconfirmed
 while the `high` floor at 3.5 is the guideline's own. Both unconfirmed halves come from
 the score's literature and are declared as they are, in the `bands` field itself. The
@@ -222,7 +233,18 @@ What the calculators declare, and what the corpus only prints:
 - **Declared:** `score2` and `score2_op` rest on `ehab484` — Sec 3.2.3 as definition, `tbl_ehab484-T5` as bands, `tbl_ehab484-T23` as recommendation and action source; `guideline.edition` says 2021. `score2_diabetes` additionally declares the **2026 ESC/ERA CKD guidelines** recommendation table `tbl_ehag098-ILT7` (**Class I, Level B**), whose row reads "…the use of the SCORE2-Diabetes risk score is recommended in patients with both CKD and type 2 diabetes but without symptomatic ASCVD…"; `smart2` declares the same node for its own score.
 - **Not declared:** the 2024 ESC Hypertension guideline's recommendation table (`ehae178`, Class I, B: "SCORE2 is recommended for assessing 10-year risk of fatal and non-fatal CVD among individuals aged 40–69 years with elevated BP…"; SCORE2-Diabetes Class IIa, B there) is in the corpus and is cited by no calculator in this family, so no result rests on it.
 
-Primary recommendation for SCORE2-Diabetes in T2DM: **2023 ESC Diabetes guidelines**, Table 12 — the "What to do" table — where the row reads "In patients with T2DM without symptomatic ASCVD or severe TOD, it is recommended to estimate 10-year CVD risk via SCORE2-Diabetes" (**Class I, Level B**). The same row appears in `ehad192`'s "New recommendations" change table, and the section's own recommendation table (`tbl_ehad192-ILT2`) omits it; the declaration says so rather than citing a change table as live text.
+Primary recommendation for SCORE2-Diabetes in T2DM: the **2023 ESC Diabetes guidelines**
+(`ehad192`), Table 12 — the "What to do" table — where the row reads "In patients with
+T2DM without symptomatic ASCVD or severe TOD, it is recommended to estimate 10-year CVD
+risk via SCORE2-Diabetes" (**Class I, Level B**). The same row appears in `ehad192`'s
+"New recommendations" change table, and the section's own recommendation table
+(`tbl_ehad192-ILT2`) omits it; the declaration says so rather than citing a change table
+as live text. That guideline's scope sentence (`chk_028_02_703db497`, also declared)
+states the eligible population as **T2DM aged 40–69 without ASCVD or severe target-organ
+damage**. The input model is wider — it accepts 18–69, and one unstratified ladder covers
+the whole accepted range — so a call below 40 is answered with the estimate *plus* an
+`extrapolated_predictor` warning naming the guideline's range: the number is not refused
+and not passed off as guideline-endorsed.
 
 ### SCORE2-HF
 
@@ -316,16 +338,21 @@ editions are both declared on `guideline.recommendation`, and every result carri
 `recommendation_superseded` naming both grades and what the score may still be used
 for. Use it for identifying modifiable risk factors, not OAC decisions.
 
-**The band rungs have no guideline source, and one node contradicts them.** No node
-in `ehaa612` or `ehae176` publishes the 2 / 3 / 5 boundaries. The corpus's only numeric
-HAS-BLED statement is `chk_052_03_c45101e7`, which calls **0–2 low risk** — where this
-calculator puts `low` (0–1) and `moderate` (2–3). `guideline.bands` now names that
-node beside `chk_045_02_22634bdf` (2024 AF recommends no specific bleeding score, so it
-offers no ladder to adopt in their place), and every result carries `scales_disagree`
-naming both bandings and the boundary that differs, 2
-(`tests/test_has_bled.py::TestBandLadderProvenance`). See note ³ at the top of this
-file. Changing the ladder is a decision about which source to follow, not a citation
-fix.
+**No node prints this ladder as categories, and one does contradict its low end.** No
+ESC text gives the 2-point or 5-point band floors this ladder declares. The number the
+corpus does print is **≥3 as a high-bleeding-risk cut, with no class attached**: `ehx419`
+`chk_032_03_c9a81162` — *"a high risk of bleeding (e.g. HAS-BLED score ≥3) is not a reason
+to withhold OAC"* — and `ehy339` `chk_125_03_c866eb74`, which names *"HAS-BLED ≥3"* for
+*"more regular review and follow-up"*. The ladder's `high` rung starts at 3, so those two
+sentences and this ladder point the same way; a cut is not a band floor, so the rungs stay
+undeclared. What does conflict is the low boundary: `chk_052_03_c45101e7` calls **0–2 low
+risk** where this ladder puts `low` at 0–1 and 2 in `moderate` (`high` is 3–4,
+`very_high` ≥5). `guideline.bands` names all four nodes — that one, the two ≥3 cuts, and
+`chk_045_02_22634bdf` (2024 AF recommends no specific bleeding score, so it offers no
+ladder to adopt in their place) — and every result carries `scales_disagree` naming both
+bandings and the boundary that differs, 2
+(`tests/test_has_bled.py::TestBandLadderProvenance`). See note ³ at the top of this file.
+Changing the ladder is a decision about which source to follow, not a citation fix.
 
 ## DAPT Score
 
@@ -358,6 +385,17 @@ which prints "Class I: ≤65 points very low 30 day mortality risk (0–1.6%)" t
 "Class V: >125 points very high mortality risk (10.0–24.5%)", and for sPESI "0 points
 = 30 day mortality risk 1.0%" / "≥1 point(s) = 30 day mortality risk 10.9%". The repo
 had cited T18 for both roles.
+
+The item boundaries are read as the table prints them, including the one place the pre-envelope module did not: "Respiratory rate **>30** breaths per min" is strict, unlike "Pulse rate ≥110 b.p.m.", so a rate of exactly 30 scores nothing. That was an arithmetic slip, corrected on the 2026-12-24 grounding pass; sweeping every input with the rate at exactly 30 (7168 combinations) moves 1470 of them down one class and none up, and `test_the_respiratory_rate_boundary_is_strict_as_the_table_prints` pins both sides of the boundary.
+
+`audit.published_class` carries the rung's published name —
+`"Class IV (High Risk)"` for the rung Table 7 prints as `Class IV: 106–125 points high
+mortality risk (4.0–11.4%)`. That string is a **normalisation**, not a quotation: the
+numeral is the guideline's, the parenthesised severity words are the score's own class
+name joined to it, and the audit value is keyed off the band slug by `PESI_PUBLISHED_CLASS`
+so the two names cannot drift apart. The accepted inputs produce **18 to 350** points
+(age 18–120 plus at most 230 points of sex, comorbidity and vital-sign criteria), not an
+open-ended 0-and-up total.
 
 > *"Use of clinical prediction rules integrating PE severity and comorbidity, preferably the PESI or sPESI, should be considered for risk assessment in the acute phase of PE."*
 
@@ -724,9 +762,11 @@ The 2019 ESC CCS guidelines (superseded) defined high event risk in their Table 
 
 > *"Cardiovascular mortality >3% per year according to Duke Treadmill Score."*
 
-That table is quoted as history and is **not** a node this calculator declares: the
-declared episode is `ehae177`, the 2024 chronic coronary syndromes guideline, and
-`guideline.edition` prints 2024 on every result.
+That is no longer an orphan quotation: `ehz425`'s Table 6 (`tbl_ehz425-T6`) is declared
+in `guideline.bands`, as the outcome definition behind the −10 floor and labelled as
+2019 text, since the declared 2024 episode never states the rate. The result still rests
+on `ehae177`, so `guideline.edition` prints 2024 on every call and the 2019 rate travels
+as cited history, not as current ESC text.
 
 ## LMNA / PLN Risk Scores
 
@@ -734,21 +774,29 @@ Listed in 2023 ESC cardiomyopathy guidelines (`tbl_ehad194-T21`, "High-risk geno
 
 > *"An ICD should be considered in patients with NDLVC with a genotype associated with high SCD risk and LVEF >35% in the presence of additional risk factors (see Table 21)."*
 
-**No ICD action is attached to a score threshold anywhere in the corpus**, so both
-calculators ship `actions: null`. `chk_074_02_2ac60757` says such scores "should be used
+**No `ehad194` node keys a class-graded action to a threshold of this calculator's
+output**, so both calculators ship `actions: null`. The episode is not numeric-empty:
+`fig_ehad194-f16` routes an HCM patient at ≥4 to <6% to "ICD (Class IIb)" and at ≥6% to
+"ICD (Class IIa)", and `chk_068_05_0e064e24` restates a 10%-at-5-years rule inside
+`ehad194` — those are HCM Risk-SCD's thresholds and a generic cardiomyopathy rule, not a
+rung on this score. The one recommendation-grade statement keyed to a laminopathy
+calculator's own output belongs to another episode: `ehac262` `chk_049_06_73aaf57c`
+("In patients with a 5-year estimated risk ≥10% and a manifest cardiac phenotype …, a
+primary prevention ICD implantation should be considered"), cited cross-episode and not
+adopted as a band. `chk_074_02_2ac60757` says such scores "should be used
 to guide primary prevention ICD implantation", and `fig_ehad194-f17` routes to "Gene
 specific risk assessment (see Table 21) → High risk → ICD (Class IIa/IIb)" — genotype,
 LVEF and additional risk factors, never a number. All four of those nodes, plus
-`chk_068_05_0e064e24` and `chk_049_06_73aaf57c`, are declared on
-`guideline.recommendation`, which is where the file says what the guideline does weigh
-and which guideline it belongs to: `ehad194` Sec 7.2.5 reports that the 2022 VA/SCD
+`fig_ehad194-f16`, are declared on `guideline.recommendation`, which is where the
+declaration states what the guideline weighs and which guideline it belongs to: `ehad194`
+Sec 7.2.5 reports that the 2022 VA/SCD
 guideline "suggested a higher threshold of 10% risk at 5 years to guide primary
 prevention ICD implantation in patients with DCM and LMNA variants", and that "a recent
 study validating the LMNA-risk VTA calculator overestimated arrhythmic risk when using
 ≥7% predicted 5-year risk as threshold (specificity 26%, C-statistic 0.85), despite a
-high sensitivity". The 10% itself is `ehac262` Sec 7.1.3 (`chk_049_06_73aaf57c`, "a
-5-year estimated risk ≥10% and a manifest cardiac phenotype") — a different guideline,
-for LMNA, with no PLN equivalent anywhere in the corpus.
+high sensitivity" — the 10% rule restated inside the episode, for DCM with LMNA variants,
+and the classed version of it is the cross-episode `chk_049_06_73aaf57c` named above.
+Keyed to LMNA, with no PLN equivalent anywhere in the corpus.
 
 **Neither calculator publishes risk categories.** `vta_risk_5y` and
 `arrhythmic_event_risk_5y` are declared `NoBandsPublished`: the `<5 / 5–15 / >15` ladder
@@ -866,19 +914,22 @@ no `at_least` form either (design §7).
 The live band definition is therefore **`tbl_ehaf194-ILT4`, footnote ᴅ** — "Surgical risk
 based on STS-PROM and EuroSCORE II <4% and Heart Team assessment" — attached to the 2025
 low-risk SAVR row, and it prints **one** number: the `moderate` floor at 4.0 is that
-ceiling read from below. Nothing in `ehaf194` prints the 8.01 floor, and the
-`<4% / 4–8% / >8%` triple this ladder resembles belongs to a different score —
-`ehae177` Sec 4.4.4 (`chk_050_01_7bf4125b`) states it for **STS-PROM**, in a guideline
-that prefers STS-PROM. `ehab368` §12.3.1 (`chk_103_02_92555a7c`) does repeat the `<4%` /
-`>8%` pair for EuroSCORE II, but it is 2021 heart-failure body text, not a current VHD
-recommendation, and `ehy394` Sec 5.3.1 (`chk_030_02_01178252`) says outright that "there
-are no established cut-offs for low predicted surgical mortality based on the EuroSCORE
-II or STS score". `ehaf194` Sec 5.2 adds that in patients considered for TAVI these
-scores "tend to overestimate the risk of events" — the population where a `>8%` reading
-was ever used. All four of those nodes are carried in `guideline.bands` beside the
-footnote that does band the ladder, and every result carries a standing `guideline_gap`
-saying the same: `moderate` and `high` are kept for triage, not re-derived from a source
-that denies them (`tests/test_euroscore_ii.py::TestBandLadderGapDisclosure`).
+ceiling read from below. No 2025 text prints an 8% EuroSCORE II cut-off, and no node
+anywhere prints this ladder's 8.01. The outer pair is 2021 text, and the 2021 editions
+printed it **jointly for both scores**, not for EuroSCORE II alone: `tbl_ehaf194-T4`'s
+2021 column — "STS-PROM/EuroSCORE II >8%" for TAVI, "<4%" for low surgical risk —, the
+2021 VHD guideline's aortic-stenosis algorithm `fig_ehab395-f4`, and `ehab368` §12.3.1
+(`chk_103_02_92555a7c`). All three are superseded by the 2025 age/morphology/anatomy
+rule. Only the intermediate 4–8% tier is a different score's number: `ehae177` §4.4.4
+(`chk_050_01_7bf4125b`) prints it for **STS-PROM** alone, in a guideline that prefers
+STS-PROM. `ehy394` Sec 5.3.1 (`chk_030_02_01178252`) says outright that "there are no
+established cut-offs for low predicted surgical mortality based on the EuroSCORE II or
+STS score", and `ehaf194` Sec 5.2 adds that in patients considered for TAVI these scores
+"tend to overestimate the risk of events" — the population where a `>8%` reading was ever
+used. All of those nodes are carried in `guideline.bands` beside the footnote that does
+band the ladder, and every result carries a standing `guideline_gap` saying the same:
+`moderate` and `high` are kept for triage, not re-derived from a source that denies them
+(`tests/test_euroscore_ii.py::TestBandLadderGapDisclosure`).
 
 **No node assigns a class to using EuroSCORE II.** `chk_023_01_1a65491a` names it, with
 STS-PROM, as the most commonly used scoring system for surgical risk, ungraded, and adds
