@@ -1,15 +1,41 @@
+[build-system]
+# Pinned because the build is part of the release: an unpinned backend is a wheel
+# that cannot be reproduced later.
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "cardioriskmcp"
-version = "0.2.0"
-description = "Cardiovascular risk calculator MCP server"
+version = "0.3.0"
+description = "Cardiovascular risk calculator MCP server: 33 ESC-grounded scores with citations, bands and grades in the payload"
 readme = "README.md"
 requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+# Upper bounds: fastmcp 2 -> 3 broke the client API this package imports, and the
+# envelope contract depends on pydantic v2 model semantics. An unbounded major
+# version turns a working install into a broken one on someone else's machine.
 dependencies = [
-    "fastmcp>=3.0.0",
-    "pydantic>=2.0.0",
+    "fastmcp>=3.0.0,<4",
+    "pydantic>=2.0.0,<3",
 ]
+
+[project.scripts]
+cardioriskmcp = "cardioriskmcp.server:main"
+
+[project.urls]
+Homepage = "https://github.com/nomandormosh/cardiomcp"
+Repository = "https://github.com/nomandormosh/cardiomcp"
+Issues = "https://github.com/nomandormosh/cardiomcp/issues"
+Changelog = "https://github.com/nomandormosh/cardiomcp/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 dev = [
     "pytest>=7.0.0",
+    "build>=1.0.0",
 ]
+
+[tool.setuptools.packages.find]
+# Explicit, so auto-discovery cannot silently start shipping `tests/`, `docs/` or
+# `scripts/` in the wheel.
+include = ["cardioriskmcp*"]

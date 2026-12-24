@@ -1,12 +1,14 @@
-"""Run CardioRiskMCP server without pip install."""
+"""Run CardioRiskMCP without installing it: adds the repo root to sys.path.
+
+Equivalent to the `cardioriskmcp` console script the package installs; flags are the
+same (`--stdio`, `--host`, `--port`).
+"""
 import sys
 from pathlib import Path
 
-# Add project root to sys.path so cardioriskmcp package is importable
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from cardioriskmcp.server import run_streamable_http
+from cardioriskmcp.server import main
 
 if __name__ == "__main__":
-    print("Starting CardioRiskMCP server...")
-    run_streamable_http()
+    raise SystemExit(main())

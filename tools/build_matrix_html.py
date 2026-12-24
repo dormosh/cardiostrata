@@ -11,8 +11,12 @@ import pathlib
 import re
 import sys
 
-SRC = pathlib.Path("docs/audit/esc-calculator-matrix-2026-10.md")
-OUT = pathlib.Path("docs/audit/esc-calculator-matrix-2026-10.html")
+# Anchored to the repository, not to the working directory: CI, the test suite and a
+# human in `tools/` all run this file, and a relative path makes the committed page
+# depend on where the command happened to start.
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+SRC = ROOT / "docs/audit/esc-calculator-matrix-2026-10.md"
+OUT = ROOT / "docs/audit/esc-calculator-matrix-2026-10.html"
 
 # ---------------------------------------------------------------- inline markdown
 def inline(text: str) -> str:
@@ -208,6 +212,16 @@ def main() -> int:
     page = TEMPLATE.replace("{{TITLE}}", html_mod.escape(title)) \
                    .replace("{{BODY}}", "\n".join(out)) \
                    .replace("{{NAV}}", nav)
+    # The HTML is the published form of the matrix, and it is downstream of the code
+    # like every other reader-facing document in this repo. `--check` is what CI runs:
+    # a regenerated page that differs from the committed one means the markdown moved
+    # and the page did not.
+    if "--check" in sys.argv[1:]:
+        if OUT.exists() and OUT.read_text() == page:
+            print(f"{OUT} is current ({len(page):,} bytes)")
+            return 0
+        print(f"{OUT} is stale; run python tools/build_matrix_html.py", file=sys.stderr)
+        return 1
     OUT.write_text(page)
     print(f"wrote {OUT} ({len(page):,} bytes)")
     print(f"sections: {order}")
