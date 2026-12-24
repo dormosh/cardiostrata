@@ -21,7 +21,9 @@ of high event risk for different test modalities"): under Exercise ECG it prints
 the -10 cut without defining the rate it stands for.
 
 One measure, `duke_treadmill_score`, on the published three-category ladder.
-This is the corpus's only banded calculator with `direction: higher_is_better`,
+This is the only calculator here that bands a `direction: higher_is_better` measure
+(the other such measures - LIFE-HF's survivals and median ages, LIFE-Preserved's and
+SMART2-HF's life expectancies - carry `NOT_APPLICABLE` band state),
 and it is the reason `band_scale` is ordered by **ascending value** rather than
 by severity (design §6.5): the ladder runs `high` (no lower bound) · `moderate`
 (-10.0) · `low` (5.0), so `band_scale` is `["high", "moderate", "low"]` and

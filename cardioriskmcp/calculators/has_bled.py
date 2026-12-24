@@ -121,9 +121,13 @@ class HasBledInput(CalculatorInput):
 # `high` starts at 3 and `very_high` at 5 with no rung renamed and no band
 # changing hands.
 #
-# None of the three floors is printed by an ESC node - the corpus's only numeric
-# HAS-BLED statement puts the low-risk cut at 2, and `guideline.bands` names it.
-# The ladder is this module's, so `_compute` discloses the disagreement.
+# No ESC node prints these floors as a category ladder. What the corpus does print:
+# the 2020 AF guideline puts the low-risk cut at 2 (`chk_052_03_c45101e7`, wider than
+# this `low`), and two other episodes print "HAS-BLED >=3" as an ungraded
+# high-bleeding-risk cut (`ehx419` `chk_032_03_c9a81162`, `ehy339`
+# `chk_125_03_c866eb74`) - the same point this ladder's `high` starts at. All three
+# citations are in `guideline.bands`; the ladder itself is this module's, so
+# `_compute` discloses the disagreement.
 MAJOR_BLEEDING_POINTS = MeasureSpec(
     key="major_bleeding_points",
     label="HAS-BLED major bleeding points",
@@ -186,17 +190,22 @@ class HasBledCalculator(BaseCalculator[HasBledInput]):
     # III, Level B one ("Use of bleeding risk scores to decide on starting or
     # withdrawing oral anticoagulation is not recommended").
     #
-    # `bands` names the only numeric HAS-BLED statement in the corpus, and this is
-    # a found contradiction rather than an unfound citation. No node in `ehaa612`
-    # or `ehae176` publishes the 2 / 3 / 5 rungs this ladder declares. The one
-    # number the corpus does state is `chk_052_03_c45101e7`: "... there was no
-    # long-term advantage of ABC-bleeding over HAS-BLED score (Table
-    # ehaa612-T10), whereas HAS-BLED was better in identifying patients at low risk
-    # of bleeding (HAS-BLED 0 - 2)" — the guideline calls 0-2 LOW risk, which is
-    # where this calculator puts `low` (0-1) and `moderate` (2-3). A future reader
-    # does not need to re-search this: the boundary exists, and it is not the one
-    # we implement. Recorded in docs/calculators.md. Because the rungs are kept
-    # (there is no ESC ladder to substitute) and the corpus's own reading of 0-2
+    # `bands` names every numeric HAS-BLED statement the corpus carries, as a found
+    # contradiction rather than an unfound citation. No node publishes this ladder as
+    # categories: there is no 2-point and no 5-point band floor anywhere. Two numbers
+    # do exist as cuts. `chk_052_03_c45101e7` (ehaa612 Sec 10.1.2): "... there was no
+    # long-term advantage of ABC-bleeding over HAS-BLED score (Table ehaa612-T10),
+    # whereas HAS-BLED was better in identifying patients at low risk of bleeding
+    # (HAS-BLED 0 - 2)" — the guideline calls 0-2 LOW risk, where this calculator
+    # puts `low` at 0-1 and sends 2 to `moderate`. And `ehx419`
+    # `chk_032_03_c9a81162` ("a high risk of bleeding (e.g. HAS-BLED score ≥3) is not
+    # a reason to withhold OAC") with `ehy339` `chk_125_03_c866eb74` ("particularly
+    # high risk (e.g. HAS-BLED ≥3)") print >=3 as an ungraded high-risk cut, which is
+    # exactly where this ladder's `high` begins. An earlier version of this comment
+    # claimed the 2020 AF section was the corpus's *only* numeric HAS-BLED statement;
+    # the 2026-12-24 verification pass narrowed that after a corpus-wide search found
+    # the two ≥3 cuts - METHOD.md rule 10 is the lesson. Because the rungs are kept
+    # (no ESC category ladder exists to substitute) and the corpus's 0-2 low
     # contradicts them, the disagreement is disclosed on every result by the
     # `scales_disagree` warning in `_compute`.
     # The component table is a 2020 node and no 2024 replacement exists: ehae176
