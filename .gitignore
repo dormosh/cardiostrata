@@ -20,3 +20,8 @@ docs/audit/esc-index/nodes.jsonl
 # and DOI are recorded in docs/calculators.md so anyone can fetch and check them.
 docs/ejhf3028-sup-0001-supinfo1.docx
 docs/SCORE2-HF_calculator.xlsm
+
+# `.github` is repository configuration we publish on purpose: CI workflow and issue
+# templates. It sits unlisted under the blanket dot-directory rule above.
+!.github/
+!.github/**
