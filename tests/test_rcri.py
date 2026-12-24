@@ -518,8 +518,8 @@ class TestEnvelopeShape:
         assert isinstance(result, RiskResult)
         assert result.calculator_id == "rcri"
         assert set(result.model_dump().keys()) == {
-            "calculator_id", "guideline", "headline", "scores", "variables",
-            "audit", "assumptions", "warnings",
+            "calculator_id", "provenance", "guideline", "headline", "scores",
+            "variables", "audit", "assumptions", "warnings",
         }
 
     def test_headline_is_the_points_measure_on_every_call(self, calculator):

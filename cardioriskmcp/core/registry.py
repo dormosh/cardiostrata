@@ -9,6 +9,12 @@ from typing import Any, Dict, List, Type
 from pydantic import ValidationError
 from .base import BaseCalculator, CalculatorDescription, MeasureSummary
 from .envelope import ResultContractError, RiskResult
+from .errors import (
+    CalculatorDefectError,
+    InternalCalculatorError,
+    InvalidInputError,
+    UnknownCalculatorError,
+)
 
 def discover_calculator_modules(package_name: str = "cardioriskmcp.calculators") -> List[ModuleType]:
     """Import and return all calculator modules in deterministic order."""
@@ -123,44 +129,57 @@ class CalculatorRegistry:
         the measure keys and the per-measure label/unit/horizon it declares (§11).
 
         Raises:
-            ValueError: If the calculator ID is not found.
+            UnknownCalculatorError: if the calculator ID is not found.
         """
         if calc_id not in self._instances:
-            available = ", ".join(sorted(self._instances.keys()))
-            raise ValueError(f"Calculator '{calc_id}' not found. Available: {available}")
+            raise UnknownCalculatorError(calc_id, list(self._instances))
         return _describe(self._instances[calc_id])
 
     def calculate(self, calc_id: str, parameters: Dict[str, Any]) -> RiskResult:
         """Calculate a score for a registered calculator.
 
-        The three failure messages are distinguishable on purpose, and the branch is
-        on exception type rather than on anything read off the error object: a
-        `ValidationError` can only come from the input validation in
+        The branch is on exception type rather than on anything read off the error
+        object: a `ValidationError` can only come from the input validation in
         `BaseCalculator.calculate`, because every failure of the assembly phase is a
-        `ResultContractError`. So "input validation error" is a statement about the
-        caller and "result contract error" is a statement about a calculator module
-        that broke the envelope; under the old single-`ValidationError` branch the two
-        were indistinguishable, and the label could lie.
+        `ResultContractError`. Each branch raises its own class from `core/errors.py`,
+        so "the caller's input" and "this package is broken" are visible as types and
+        as error codes, not only as wording — under the old single-`ValidationError`
+        branch the two were indistinguishable, and the label could lie.
 
         Raises:
-            ValueError: If the calculator is not found, input validation fails, the
-                calculator breaks the result contract, or an unexpected error occurs.
+            UnknownCalculatorError: the id is not registered.
+            InvalidInputError: the parameters failed the calculator's input model
+                (missing, mistyped, out of range, or an unknown key).
+            CalculatorDefectError: a calculator broke the envelope contract — a bug
+                in this package, never the caller's fault.
+            InternalCalculatorError: anything else.
+            All four are `ValueError`s, so a caller that only ever caught
+            `ValueError` keeps working; the class and `.as_payload()` are what make
+            the difference machine-readable (see `core/errors.py`).
         """
         if calc_id not in self._instances:
-            available = ", ".join(sorted(self._instances.keys()))
-            raise ValueError(f"Calculator '{calc_id}' not found. Available: {available}")
+            raise UnknownCalculatorError(calc_id, list(self._instances))
         calc = self._instances[calc_id]
         try:
             return calc.calculate(parameters)
         except ValidationError as e:
-            raise ValueError(f"Input validation error for calculator '{calc_id}': {e}") from e
+            raise InvalidInputError(calc_id, e) from e
         except ResultContractError as e:
-            raise ValueError(
-                f"Result contract error for calculator '{calc_id}' — this is a defect "
-                f"in the calculator, not in the input: {e}"
-            ) from e
+            # Already a contract failure raised by the assembly phase (or wrapped by
+            # a previous pass through here); report it as a defect, not an input bug.
+            raise CalculatorDefectError(calc_id, e) from e
         except Exception as e:
-            raise ValueError(f"Unexpected error for calculator '{calc_id}': {e}") from e
+            raise InternalCalculatorError(calc_id, e) from e
+
+    def declares_guideline(self, calc_id: str) -> bool:
+        """Whether a calculator declares an ESC guideline episode.
+
+        The ESC copyright condition follows from this declaration rather than from a
+        table someone has to keep in sync, so the discovery surface can state it
+        without a second list drifting (see `core/usage_terms.py`).
+        """
+        instance = self._instances.get(calc_id)
+        return bool(instance is not None and instance.guideline.episode)
 
     def has_calculator(self, calc_id: str) -> bool:
         """Checks if a calculator is registered."""

@@ -14,6 +14,12 @@ from pydantic import BaseModel, ConfigDict, Field, SerializeAsAny, model_validat
 Unit = Literal["percent", "points", "years", "ratio"]
 Direction = Literal["higher_is_worse", "higher_is_better"]
 
+# The envelope contract's own version. It moves when a field is added or when the
+# meaning of one changes, so a consumer that pinned a field can tell when to re-read
+# rather than discovering it from a wrong number. A payload without this field (any
+# release before 0.3.0) predates the stamping and should be read as version 0.
+CONTRACT_VERSION = "1.0.0"
+
 
 class ResultContractError(ValueError):
     """A calculator produced a result that breaks the envelope contract.
@@ -197,6 +203,23 @@ class Warning(BaseModel):
     message: str
 
 
+class Provenance(BaseModel):
+    """Which contract, which release, which guideline text produced this payload.
+
+    Without it a stored result cannot be re-interpreted: the meaning of a band or a
+    grade moves when a guideline edition is re-read or a module is corrected, and
+    `guideline.edition` names the edition a *citation* belongs to, not the snapshot
+    that citation resolved against. `corpus_stamp` is the digest of that snapshot
+    (`core/citations.py`), recorded in `docs/audit/esc-index/PROVENANCE.md`.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    contract_version: str
+    package_version: str
+    corpus_stamp: str
+
+
 class Guideline(BaseModel):
     """Where the calculator's definitions, bands and recommendations come from.
 
@@ -291,6 +314,7 @@ class RiskResult(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     calculator_id: str
+    provenance: Provenance
     guideline: Guideline
     headline: str
     scores: list[Measure] = Field(min_length=1)

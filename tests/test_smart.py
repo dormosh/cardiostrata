@@ -530,8 +530,8 @@ class TestEnvelopeShape:
         assert isinstance(result, RiskResult)
         assert result.calculator_id == "smart"
         assert set(result.model_dump().keys()) == {
-            "calculator_id", "guideline", "headline", "scores", "variables",
-            "audit", "assumptions", "warnings",
+            "calculator_id", "provenance", "guideline", "headline", "scores",
+            "variables", "audit", "assumptions", "warnings",
         }
 
     def test_exactly_one_measure_is_emitted(self, calculator):

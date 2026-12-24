@@ -30,6 +30,7 @@ from typing import Any, Callable, Dict, Generic, TypeVar
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pydantic.fields import FieldInfo
 
+from cardioriskmcp import __version__ as _PACKAGE_VERSION
 from cardioriskmcp.core.declaration import (
     BandLadder,
     ByInput,
@@ -38,15 +39,18 @@ from cardioriskmcp.core.declaration import (
     NotApplicable,
 )
 from cardioriskmcp.core.citations import (
+    CORPUS_STAMP,
     guideline_edition,
     guideline_title,
     render_citation,
 )
 from cardioriskmcp.core.envelope import (
+    CONTRACT_VERSION,
     Action,
     Assumption,
     Guideline,
     Measure,
+    Provenance,
     ResultContractError,
     RiskResult,
     Unit,
@@ -174,6 +178,17 @@ def _default_text(default: Any) -> str:
     return repr(default)
 
 
+# Stamped onto every result: the envelope contract this release emits, the release
+# itself, and the guideline snapshot its citations resolved against. A stored payload
+# can then be re-read years later without guessing which edition of which table its
+# band came from.
+PROVENANCE = Provenance(
+    contract_version=CONTRACT_VERSION,
+    package_version=_PACKAGE_VERSION,
+    corpus_stamp=CORPUS_STAMP,
+)
+
+
 class CalculatorInput(BaseModel):
     """Base model for calculator input data.
 
@@ -188,7 +203,11 @@ class CalculatorInput(BaseModel):
     declaration on a field that is not a quantity, and a declaration that
     contradicts its own description.
     """
-    model_config = ConfigDict(str_strip_whitespace=True)
+    # An unknown key is refused rather than ignored. A caller that mistypes
+    # `systolic_pressure` next to a complete set of valid fields would otherwise get
+    # a score computed without that variable and no sign of it - the one failure mode
+    # a clinical tool cannot have.
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
 
 I = TypeVar("I", bound=CalculatorInput)
@@ -466,6 +485,7 @@ class BaseCalculator(ABC, Generic[I]):
 
         return RiskResult(
             calculator_id=self.name,
+            provenance=PROVENANCE,
             guideline=self._rendered_guideline(),
             headline=self._resolve_headline(validated),
             scores=scores,

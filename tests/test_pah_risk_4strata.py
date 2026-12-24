@@ -814,8 +814,8 @@ class TestEnvelopeShape:
         assert isinstance(result, RiskResult)
         assert result.calculator_id == "pah_risk_4strata"
         assert set(result.model_dump().keys()) == {
-            "calculator_id", "guideline", "headline", "scores", "variables",
-            "audit", "assumptions", "warnings",
+            "calculator_id", "provenance", "guideline", "headline", "scores",
+            "variables", "audit", "assumptions", "warnings",
         }
 
     def test_headline_is_the_stratum_on_every_call(self, calculator):

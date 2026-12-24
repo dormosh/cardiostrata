@@ -8,11 +8,13 @@ import pytest
 from pydantic import BaseModel, ValidationError
 
 from cardioriskmcp.core.envelope import (
+    CONTRACT_VERSION,
     Action,
     Assumption,
     AssumptionKind,
     Guideline,
     Measure,
+    Provenance,
     RiskResult,
     Variable,
     Warning,
@@ -56,10 +58,21 @@ def _variable(**overrides) -> dict:
     return entry
 
 
+def _provenance() -> Provenance:
+    return Provenance(
+        # The real constant, not a literal: a test that re-typed the version would
+        # pin the test, not the contract.
+        contract_version=CONTRACT_VERSION,
+        package_version="test",
+        corpus_stamp="esc-index/0000000000",
+    )
+
+
 def make_result(**overrides) -> RiskResult:
     """A minimal valid envelope: one measure, one ledger entry, no audit, no disclosure."""
     fields = dict(
         calculator_id="score2",
+        provenance=_provenance(),
         guideline=Guideline(episode="ehab484", bands="tbl_ehab484-T5"),
         headline="cvd_risk_10y",
         scores=[make_measure()],
@@ -222,6 +235,7 @@ def test_a_result_without_a_ledger_is_rejected():
     with pytest.raises(ValidationError):
         RiskResult(
             calculator_id="score2",
+            provenance=_provenance(),
             guideline=Guideline(episode="ehab484", bands="tbl_ehab484-T5"),
             headline="cvd_risk_10y",
             scores=[make_measure()],

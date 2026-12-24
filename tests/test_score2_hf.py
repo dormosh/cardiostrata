@@ -612,18 +612,23 @@ class TestInputModel:
         assert model.hba1c is None
         assert model.age_at_diabetes_diagnosis is None
 
-    def test_unknown_fields_are_ignored_not_rejected(self, calculator):
-        """Repo-wide behaviour: `CalculatorInput` does not forbid extras.
+    def test_unknown_fields_are_refused(self, calculator):
+        """Repo-wide behaviour: `CalculatorInput` forbids extras.
 
-        A caller that has just filled `score2` may pass cholesterol values; the
-        model ignores them rather than failing, so the score is unaffected.
+        A caller that reuses a `score2` parameter bag for SCORE2-HF used to have its
+        cholesterol values quietly dropped, and would receive a score with no sign
+        that the fields were not read. In a clinical API the miss is the dangerous
+        part: an agent that believes it supplied a variable will reason from the
+        result as if it had. The model now refuses the call and names the fields.
         """
-        with_cholesterol = calculator.calculate(
-            {**self._valid_data(), "total_cholesterol": 5.5, "hdl_cholesterol": 1.2}
-        )
-        plain = calculator.calculate(self._valid_data())
-        for key in MEASURE_KEYS:
-            assert value_of(with_cholesterol, key) == value_of(plain, key)
+        from pydantic import ValidationError
+
+        with pytest.raises(ValidationError) as exc_info:
+            calculator.calculate(
+                {**self._valid_data(), "total_cholesterol": 5.5, "hdl_cholesterol": 1.2}
+            )
+        fields = sorted(item["loc"][0] for item in exc_info.value.errors())
+        assert fields == ["hdl_cholesterol", "total_cholesterol"]
 
     def test_no_cholesterol_or_af_fields(self):
         fields = set(Score2HfInput.model_fields)
@@ -1114,8 +1119,8 @@ class TestEnvelopeShape:
     def test_dumped_keys_are_the_envelope(self, calculator):
         result = calculator.calculate({**EXCEL_PATIENT, "region": "low"})
         assert set(result.model_dump().keys()) == {
-            "calculator_id", "guideline", "headline", "scores", "variables",
-            "audit", "assumptions", "warnings",
+            "calculator_id", "provenance", "guideline", "headline", "scores",
+            "variables", "audit", "assumptions", "warnings",
         }
 
     def test_both_horizons_are_measures_on_every_call(self, calculator):

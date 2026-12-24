@@ -44,7 +44,25 @@ def test_list_calculators_entries_carry_measures_and_no_score_unit():
     """`score_unit` is gone; `unit` appears once per measure and nowhere else."""
     entries = list_calculators()["calculators"]
     for entry in entries:
-        assert set(entry) == {"id", "description", "measure_keys", "measures"}
+        assert set(entry) == {
+            "id", "description", "measure_keys", "measures", "usage_terms",
+        }
+        # The rights position travels with the calculator, because the MIT licence on
+        # this package says nothing about the instrument underneath it, and a caller
+        # chooses a calculator at this moment, not later.
+        terms = entry["usage_terms"]["instrument"]
+        assert terms["status"] in {
+            "licence_required", "ask_first", "attribution_only", "no_terms_found",
+        }
+        assert terms["holder"] and terms["source_url"].startswith("http")
+        # The guideline condition is derived from the module's own declaration, so the
+        # two must agree rather than each being asserted loosely.
+        declares = registry.declares_guideline(entry["id"])
+        assert ("guideline_terms" in entry["usage_terms"]) is declares
+        if declares:
+            assert entry["usage_terms"]["guideline_terms"]["source_url"].startswith("http")
+        else:
+            assert entry["id"] in {"framingham_hard_chd", "prevent_cvd_base10y", "qrisk3"}
         assert entry["measure_keys"] == [m["key"] for m in entry["measures"]]
         for measure in entry["measures"]:
             assert set(measure) == {"key", "label", "unit", "horizon"}
@@ -77,7 +95,11 @@ def test_get_calculator_schema_returns_input_and_output():
     registry_desc = registry.describe_one("score2")
 
     assert tool_result["calculator_id"] == "score2"
-    assert set(tool_result) == {"calculator_id", "input", "output"}
+    assert set(tool_result) == {"calculator_id", "input", "output", "usage_terms"}
+    # `score2` is an ESC-published risk model: the schema a builder would implement is
+    # the same schema that carries the licence question.
+    assert tool_result["usage_terms"]["instrument"]["status"] == "licence_required"
+    assert "guideline_terms" in tool_result["usage_terms"]
     assert tool_result["input"] == registry_desc.input_schema
     assert tool_result["output"]["schema"] == RiskResult.model_json_schema()
     assert tool_result["output"]["measure_keys"] == ["cvd_risk_10y"]
@@ -93,10 +115,12 @@ def test_get_calculator_schema_matches_registry_for_every_calculator():
         assert tool_result["output"]["measure_keys"] == description.measure_keys
 
 
-def test_get_calculator_schema_unknown_id_raises():
-    with pytest.raises(ValueError) as exc_info:
-        get_calculator_schema("nonexistent")
-    assert "not found" in str(exc_info.value)
+def test_get_calculator_schema_unknown_id_returns_a_structured_error():
+    """A discovery miss is a payload with a code, not an exception a client parses."""
+    payload = get_calculator_schema("nonexistent")
+    assert payload["ok"] is False
+    assert payload["error"]["code"] == "unknown_calculator"
+    assert payload["error"]["calculator_id"] == "nonexistent"
 
 
 def test_calculate_returns_the_envelope_with_the_id_echoed():
@@ -116,8 +140,8 @@ def test_calculate_passes_through_the_registry_result():
         "total_cholesterol": 5.0, "hdl_cholesterol": 1.2, "region": "moderate",
     })
     assert set(tool_result) == {
-        "calculator_id", "guideline", "headline", "scores", "variables", "audit",
-        "assumptions", "warnings",
+        "calculator_id", "provenance", "guideline", "headline", "scores", "variables",
+        "audit", "assumptions", "warnings",
     }
     headline = next(m for m in tool_result["scores"] if m["key"] == tool_result["headline"])
     assert headline["key"] == "cvd_risk_10y"

@@ -1,6 +1,6 @@
 # ADR Index
 
-Five decisions are load-bearing for the result contract, one for module shape, one for the Registry seam. Read them in the order below before touching a calculator; the checklist at the end is what the tests actually enforce.
+Six decisions are load-bearing for the result contract, one for module shape, one for the Registry seam. Read them in order below before touching a calculator; the checklist at the end is what the tests actually enforce.
 
 ## Status
 
@@ -12,6 +12,7 @@ Five decisions are load-bearing for the result contract, one for module shape, o
 | [0004](0004-result-envelope-assembled-by-base-class.md) | One envelope, assembled only by `BaseCalculator.calculate`; bands and actions are declared data; clean break, no aliases | **Accepted**, amended 2026-10-12, 2026-10-13 (ADR-0006) and 2026-12-24 (known gap 2 closed by bucket-keyed action ladders; citation rendering recorded) | Yes — `RiskResult(` at one site (`core/base.py:467`), `Measure(` at one (`:1059`), zero `calculate()` overrides |
 | [0005](0005-closed-vocabularies.md) | Every vocabulary a calculator emits is closed and registered in `core/`; five are policed by the type system, two by the contract suite, one by both | **Accepted**, amended by 0006 (three assumption kinds and three warning codes retired; `VariableState` joins the closed sets) and 2026-12-24 (`ClassOfRecommendation`, `LevelOfEvidence`, `instrument_superseded`) | Yes — 4-unit, 2-direction, 4-assumption-kind, 5-variable-state, 4-class, 3-level Literals; 32 warning codes; 28 input units |
 | [0006](0006-resolved-variable-ledger.md) | Every response carries `variables[]` — one ledger entry per input the score was built on, with its state, raw value, used value and prose; required, not opt-in | **Accepted** | Yes — `RiskResult.variables` (`min_length=1`); rows built only by `_build_variables`; seven invariants `test_15`–`test_19`, `test_21`, `test_22` |
+| [0007](0007-payload-provenance-and-typed-failures.md) | Every payload stamps its own provenance (`contract_version`, `package_version`, `corpus_stamp`); failures are typed in Python and structured across the MCP wire; inputs forbid unknown keys; each calculator carries its instrument's usage terms | **Accepted** | Yes — `RiskResult.provenance` required with no default (9 pinned key sets + `tests/test_core_errors.py`); four error codes in `core/errors.py`; `extra="forbid"` on `CalculatorInput`; `usage_terms` for all 33 ids in `tests/test_publishable_repo.py` |
 
 **Not ADRs, but binding:** the design spec `docs/superpowers/specs/2026-10-10-result-contract-standardization-design.md` (the contract's §-numbered rules, §16's node-id verification procedure, §17.2's 14 invariants), the plan `docs/superpowers/plans/2026-10-10-result-contract-standardization.md` (task history, including the open Task 31), the ledger spec `docs/superpowers/specs/2026-10-13-resolved-variable-ledger-design.md` (§8's ledger invariants, the N1/N2 scope lines and decisions A–L) with its plan `docs/superpowers/plans/2026-10-13-resolved-variable-ledger.md` (task history and the execution rulings, 1–15), and the audit `docs/audit/result-contract-2026-10.md` (the defect classes that motivated 0004).
 
@@ -26,6 +27,8 @@ Five decisions are load-bearing for the result contract, one for module shape, o
 - **Input field *names* are still inconsistent** — `ntprobnp` / `nt_probnp_ng_l` / `nt_probnp_level`, `sbp` / `systolic_bp`, four region enums. Deliberately out of scope (spec §12); a second breaking change, not entangled with the result contract. (ADR-0005.)
 - **The ledger records what the score was built on, not the arithmetic that followed.** Downstream centring, scaling, log transforms and squared terms are out of scope (spec N1); `used_value` is the supplied quantity in the model's scale, never an intermediate term. PREVENT is the only calculator with a unit-conversion derivation row. Do not add derivation rows for equation internals. (ADR-0006.)
 - **`audit` is exempt from the ledger's no-duplication rule.** `RcriAudit.criteria_present` and `PahRisk3StrataAudit.variable_grades` partly restate inputs and stay as they are (spec decision J); reconciling them with the ledger belongs to the deferred per-item-contribution feature. (ADR-0006.)
+- **Rights are disclosed, never granted.** `LICENSE` (MIT) covers this repository's code; it cannot cover an instrument's name, a non-open-access derivation article, or ESC guideline text. `core/usage_terms.py` states, per calculator, who holds what and what their source said on a dated access, and `list_calculators`/`get_calculator_schema` return it. The ESC guideline condition is derived from whether a module declares a `guideline.episode`, so it cannot drift from the citation. Publisher supplements and the full corpus index stay out of git, evidenced by DOI plus checksum instead. (ADR-0007, `THIRD_PARTY_NOTICES.md`.)
+- **A payload without `provenance` is not constructible.** There is no default, because a default would be wrong for every real result and would make the field decorative. Pre-0.3.0 payloads simply lack the field; read that as contract version 0. (ADR-0007.)
 - **Absent fields are echoed only when declared candidates.** The base emits no `not_supplied` row unless the calculator names the field in `considered_absent` for that call, bounded near the model's real variable set (Rulings 2, 15). Echoing every absent optional field is the noise the design forbids. (ADR-0006.)
 
 ## Adding a calculator
@@ -67,10 +70,23 @@ Each step names the test that refuses it. Everything here is enforced by `python
 - Your own `tests/test_<id>.py`, using `assert_value` / `assert_band` / `assert_no_band` / `assert_action` / `assert_warning` from `tests/helpers/envelope.py` — pin the band *and* the ladder that produced it.
 - Discovery must match the call: `test_describe_and_calculate_agree_on_the_measure_keys` (`test_registry.py:612`).
 
-**6. Docs** *(convention — no test checks these)*.
+**5b. Rights** (ADR-0007).
+- Add the instrument to `core/usage_terms.py`: status from the closed set, the rights
+  holder, the sentence their source states, the URL, and the date read. If nothing is
+  published, `no_terms_found` or `ask_first` — do not infer a permission.
+- Then `python scripts/gen_third_party_notices.py`, which regenerates the table in
+  `THIRD_PARTY_NOTICES.md` from the same data the API returns. →
+  `test_every_registered_calculator_has_a_rights_entry`,
+  `test_the_notices_table_matches_the_code`
+- Never commit a publisher supplement, spreadsheet or full-text corpus to prove a
+  coefficient claim. Record the DOI and the checksum of the file you checked against. →
+  `TestNoRedistributedThirdPartyBinaries`
+
+**6. Docs** *(partly enforced now)*.
 - `docs/calculators.md`: a row for the calculator, with the verified node ids and any unsourced ladder flagged.
 - `README.md`: the Available Risk Calculators table.
 - `missing.md`: the score's status.
-- If the version changes, both strings move together: `pyproject.toml:3` and `cardioriskmcp/__init__.py:3`.
+- If the version changes, three things move together: `pyproject.toml`, `cardioriskmcp/__init__.py`, and a dated `CHANGELOG.md` entry — and any change that moves a band or a grade gets an entry saying how many results move. → `test_the_changelog_covers_the_current_version`
+- Generated documents are checked in CI with `--check`: `scripts/gen_citation_index.py`, `scripts/gen_readme_examples.py`, `scripts/gen_third_party_notices.py`, `tools/build_matrix_html.py`, `scripts/fetch_esc_corpus.py`.
 
 **Gate:** `python -m pytest tests/ -q` → all green, 0 collection errors, 0 skips. The contract suite parametrizes over the registry, so your calculator is covered by all 21 invariants the moment it registers.

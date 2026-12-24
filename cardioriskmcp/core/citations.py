@@ -37,6 +37,7 @@ from cardioriskmcp.core.citation_index import (
     NODE_EPISODES,
     NODE_LABELS,
     NODE_TITLES,
+    SNAPSHOT,
     UNRESOLVED_CITATIONS,
 )
 
@@ -107,6 +108,15 @@ def citation_name(node_id: str) -> str | None:
         return f"{label} ({node_title}) of the {title}"
     preposition = "in" if label.startswith("Section") else "of"
     return f"{label} {preposition} the {title}"
+
+
+# The corpus these printed names were read from, in the short form a payload
+# carries as `provenance.corpus_stamp`. The digest is the canonical one defined in
+# `scripts/fetch_esc_corpus.py` and recorded in `docs/audit/esc-index/PROVENANCE.md`,
+# so a stored result can be re-read later against the same guideline text, and a
+# re-crawled corpus surfaces as a different stamp instead of quietly changing what a
+# citation says.
+CORPUS_STAMP = f"esc-index/{SNAPSHOT['corpus_canonical_sha256'][:10]}"
 
 
 def render_citation(text: str) -> str:

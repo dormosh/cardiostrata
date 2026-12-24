@@ -40,6 +40,7 @@ from cardioriskmcp.core.base import (
 )
 from cardioriskmcp.core.declaration import Band, BandLadder, MeasureSpec
 from cardioriskmcp.core.envelope import Guideline, ResultContractError, RiskResult
+from cardioriskmcp.core.errors import UnknownCalculatorError
 from cardioriskmcp.core.registry import CalculatorRegistry
 from tests.contract.samples import SAMPLE_INPUTS
 from tests.helpers.envelope import (
@@ -261,11 +262,21 @@ def test_constructing_a_description_emits_no_user_warning():
         )
 
 
-def test_describe_one_unknown_raises_with_context(registry: CalculatorRegistry):
-    with pytest.raises(ValueError) as exc_info:
+def test_describe_one_unknown_raises_the_typed_error(registry: CalculatorRegistry):
+    """The id is echoed and the known set is summarised, not dumped into prose.
+
+    `core/errors.py` makes "whose fault" a type and a code, so a caller can branch
+    without matching a sentence; the full list belongs to `list_calculators`.
+    """
+    with pytest.raises(UnknownCalculatorError) as exc_info:
         registry.describe_one("unknown_calculator")
-    assert "unknown_calculator" in str(exc_info.value)
-    assert "Available:" in str(exc_info.value)
+    error = exc_info.value
+    assert "unknown_calculator" in str(error)
+    payload = error.as_payload()
+    assert payload["ok"] is False
+    assert payload["error"]["code"] == "unknown_calculator"
+    assert payload["error"]["known_count"] == 33
+    assert len(payload["error"]["known_sample"]) == 12
 
 
 # ---------------------------------------------------------------------------
@@ -515,11 +526,11 @@ def test_calculate_life_preserved_rejects_reduced_ejection_fraction(
     assert "LVEF >= 50%" in str(exc_info.value)
 
 
-def test_calculate_not_found_raises_with_context(registry: CalculatorRegistry):
-    with pytest.raises(ValueError) as exc_info:
+def test_calculate_not_found_raises_the_typed_error(registry: CalculatorRegistry):
+    with pytest.raises(UnknownCalculatorError) as exc_info:
         registry.calculate("nonexistent", {})
     assert "not found" in str(exc_info.value)
-    assert "Available:" in str(exc_info.value)
+    assert exc_info.value.as_payload()["error"]["code"] == "unknown_calculator"
 
 
 def test_has_calculator_known(registry: CalculatorRegistry):

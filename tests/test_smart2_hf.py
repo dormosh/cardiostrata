@@ -1025,8 +1025,8 @@ class TestEnvelopeShape:
     def test_dumped_keys_are_the_envelope(self, calc):
         result = calc.calculate(_params(age=60))
         assert set(result.model_dump().keys()) == {
-            "calculator_id", "guideline", "headline", "scores", "variables",
-            "audit", "assumptions", "warnings",
+            "calculator_id", "provenance", "guideline", "headline", "scores",
+            "variables", "audit", "assumptions", "warnings",
         }
 
     def test_audit_is_null(self, calc):
