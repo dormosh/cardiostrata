@@ -207,15 +207,15 @@ That is what the envelope actually says — the agent is reading `band`, `band_s
   "calculator_id": "cha2ds2_vasc",
   "provenance": {
     "contract_version": "1.0.0",
-    "package_version": "0.3.1",
+    "package_version": "0.3.2",
     "corpus_stamp": "esc-index/ed4c6b298d"
   },
   "guideline": {
     "episode": "ehaa612",
     "definition": "Table 8 (CHA2DS2-VASc score) of the 2020 ESC Guidelines for the diagnosis and management of atrial fibrillation",
     "bands": "Table 29 (Recommendations for the prevention of thrombo-embolic events in AF) of the 2020 ESC Guidelines for the diagnosis and management of atrial fibrillation",
-    "recommendation": "Table 29 (Recommendations for the prevention of thrombo-embolic events in AF) of the 2020 ESC Guidelines for the diagnosis and management of atrial fibrillation (Class I, Level A at >=2 in men / >=3 in women; Class IIa, Level B at 1 in men / 2 in women)",
-    "primary_publication": null,
+    "recommendation": "Table 29 (Recommendations for the prevention of thrombo-embolic events in AF) of the 2020 ESC Guidelines for the diagnosis and management of atrial fibrillation (Class I, Level A at >=2 in men / >=3 in women; Class IIa, Level B at 1 in men / 2 in women; Class I, Level A at 0 in men / 1 in women: a low stroke risk is identified, for whom no antithrombotic therapy should be offered)",
+    "primary_publication": "Lip GY, Nieuwlaat R, Pisters R, Lane DA, Crijns HJ. Refining clinical risk stratification for predicting stroke and thromboembolism in atrial fibrillation using a novel risk factor-based approach: the Euro heart survey on atrial fibrillation. Chest 2010;137(2):263-272. doi:10.1378/chest.09-1584. PMID 19762550.",
     "title": "2020 ESC Guidelines for the diagnosis and management of atrial fibrillation",
     "edition": "2020"
   },
@@ -373,7 +373,7 @@ Calculators that accept an incomplete variable set return the grading detail as 
   "calculator_id": "pah_risk_3strata",
   "provenance": {
     "contract_version": "1.0.0",
-    "package_version": "0.3.1",
+    "package_version": "0.3.2",
     "corpus_stamp": "esc-index/ed4c6b298d"
   },
   "guideline": {
@@ -381,7 +381,7 @@ Calculators that accept an incomplete variable set return the grading detail as 
     "definition": "Table 16 (Comprehensive risk assessment in pulmonary arterial hypertension (three-strata model)) of the 2022 ESC/ERS Guidelines for the diagnosis and treatment of pulmonary hypertension",
     "bands": "Table 16 (Comprehensive risk assessment in pulmonary arterial hypertension (three-strata model)) of the 2022 ESC/ERS Guidelines for the diagnosis and treatment of pulmonary hypertension (strata and their estimated 1-year mortality columns: low <5%, intermediate 5-20%, high >20%); the composite mean-of-grades ladder and its 1.5 / 2.5 floors are the SPAHR adaptation, not Table 16",
     "recommendation": "Figure 9 of the 2022 ESC/ERS Guidelines for the diagnosis and treatment of pulmonary hypertension (Class I initial ERA + PDE5i for low or intermediate risk; Class IIa adds i.v./s.c. prostacyclin analogue at high risk; no recommendation class assigned to the score itself)",
-    "primary_publication": null,
+    "primary_publication": "Kylhammar D, Kjellstr\u00f6m B, Hjalmarsson C, et al. A comprehensive risk stratification at early follow-up determines prognosis in pulmonary arterial hypertension. Eur Heart J 2018;39(47):4175-4181. doi:10.1093/eurheartj/ehx257. PMID 28575277.",
     "title": "2022 ESC/ERS Guidelines for the diagnosis and treatment of pulmonary hypertension",
     "edition": "2022"
   },
