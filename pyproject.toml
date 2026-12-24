@@ -24,10 +24,10 @@ dependencies = [
 cardioriskmcp = "cardioriskmcp.server:main"
 
 [project.urls]
-Homepage = "https://github.com/nomandormosh/cardiomcp"
-Repository = "https://github.com/nomandormosh/cardiomcp"
-Issues = "https://github.com/nomandormosh/cardiomcp/issues"
-Changelog = "https://github.com/nomandormosh/cardiomcp/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/dormosh/cardiomcp"
+Repository = "https://github.com/dormosh/cardiomcp"
+Issues = "https://github.com/dormosh/cardiomcp/issues"
+Changelog = "https://github.com/dormosh/cardiomcp/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 dev = [

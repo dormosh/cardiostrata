@@ -43,7 +43,7 @@ and no data files beyond the generated citation index.
 ## Reporting a vulnerability
 
 Open a **private security advisory** on GitHub: *Security → Report a vulnerability* at
-<https://github.com/nomandormosh/cardiomcp/security/advisories/new>. For anything that
+<https://github.com/dormosh/cardiomcp/security/advisories/new>. For anything that
 is a clinical-correctness issue rather than an exploitable flaw, a normal issue is
 faster and welcome — see `.github/ISSUE_TEMPLATE/grounding-disagreement.md`.
 

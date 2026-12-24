@@ -6,7 +6,7 @@
 <p align="center">
   <a href="https://www.python.org/downloads/" alt="Python 3.12+"><img src="https://img.shields.io/badge/python-3.12%2B-blue"></a>
   <a href="LICENSE" alt="MIT License"><img src="https://img.shields.io/badge/license-MIT-green"></a>
-  <a href="https://github.com/nomandormosh/cardiomcp/actions/workflows/ci.yml" alt="CI"><img src="https://github.com/nomandormosh/cardiomcp/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/dormosh/cardiomcp/actions/workflows/ci.yml" alt="CI"><img src="https://github.com/dormosh/cardiomcp/actions/workflows/ci.yml/badge.svg"></a>
   <a href="CHANGELOG.md" alt="release 0.3.0"><img src="https://img.shields.io/badge/release-0.3.0-informational"></a>
 </p>
 
@@ -55,7 +55,7 @@ CardioRiskMCP splits the work: the **LLM extracts** variables from natural langu
 ## Quick Start
 
 ```bash
-git clone https://github.com/nomandormosh/cardiomcp.git
+git clone https://github.com/dormosh/cardiomcp.git
 cd cardiomcp
 pip install -e ".[dev]"        # or: pip install .   (there is no PyPI release yet)
 ```
