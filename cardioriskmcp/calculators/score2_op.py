@@ -370,6 +370,13 @@ class Score2OPCalculator(BaseCalculator[Score2OPInput]):
         definition="chk_019_05_4691d189",
         bands="tbl_ehab484-T5",
         recommendation="tbl_ehab484-T23 (Class I, Level B)",
+        primary_publication=(
+            "SCORE2-OP Working Group and ESC Cardiovascular Risk Collaboration. "
+            "SCORE2-OP risk prediction algorithms: estimating incident "
+            "cardiovascular event risk in individuals aged 70-89 years in Europe. "
+            "Eur Heart J 2021;42(25):2455-2467. doi:10.1093/eurheartj/ehab312. "
+            "PMID 34120185."
+        ),
     )
     measures = (CVD_10Y,)
     headline = "cvd_risk_10y"

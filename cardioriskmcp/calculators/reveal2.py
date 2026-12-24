@@ -264,9 +264,13 @@ class Reveal2Calculator(BaseCalculator[Reveal2Input]):
         episode="ehac237",
         definition="chk_054_02_9a23d970",
         recommendation=(
-            "chk_054_02_9a23d970 (ehac237 Sec 6.2.7 references the REVEAL 2.0 risk "
-            "score calculator among the tools developed from the US REVEAL "
-            "registry; no recommendation class is assigned)"
+            "chk_054_02_9a23d970 (ehac237 Sec 6.2.7 names the REVEAL 2.0 risk score "
+            "calculator and its abridged version, ungraded) and tbl_ehac237-T20, "
+            "which prints the instrument with two numeric act thresholds - 'REVEAL "
+            "risk score >7' for referral and 'REVEAL risk score >10' for listing. "
+            "Table 20 has no class or level columns, and the 7 / 9 category "
+            "boundaries this module bands on are the score's own published "
+            "categories, not ESC text."
         ),
         # The strata and the <2.6% / 6.2-7.0% / >10.7% rates this module carries
         # are the calculator's own, not the corpus's (see `_PUBLISHED_RANGE_GAP`),

@@ -488,6 +488,13 @@ class Score2DiabetesCalculator(BaseCalculator[Score2DiabetesInput]):
             "model 'in individuals with T2DM aged 40–69 years without ASCVD or "
             "severe TOD')"
         ),
+        primary_publication=(
+            "SCORE2-Diabetes Working Group and the ESC Cardiovascular Risk "
+            "Collaboration. SCORE2-Diabetes: 10-year cardiovascular risk estimation "
+            "in type 2 diabetes: a co-authored clinical practice guideline of the "
+            "ESC and the EASD. Eur Heart J 2023;44(28):2544-2556. "
+            "doi:10.1093/eurheartj/ehad260. PMID 37247330."
+        ),
     )
     measures = (CVD_10Y,)
     headline = "cvd_risk_10y"

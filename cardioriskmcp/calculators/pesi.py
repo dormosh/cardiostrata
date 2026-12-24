@@ -204,6 +204,11 @@ class PesiCalculator(BaseCalculator[PesiInput]):
         definition="tbl_ehz405-T7",
         bands="tbl_ehz405-T7",
         recommendation="tbl_ehz405-T18 (Class IIa, Level B)",
+        primary_publication=(
+            "Aujesky D, Obrosky DS, Stone RA, et al. Derivation and validation of a "
+            "prognostic model for pulmonary embolism. Am J Respir Crit Care Med "
+            "2005;172(8):1041-1046. doi:10.1164/RCCM.200506-862OC. PMID 16020800."
+        ),
     )
     measures = (PESI_POINTS,)
     headline = "pesi_points"

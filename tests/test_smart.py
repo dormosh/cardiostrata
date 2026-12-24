@@ -393,7 +393,10 @@ class TestMeasureDeclaration:
         assert guideline.definition == "chk_019_22_ff92f56e"
         assert guideline.recommendation.startswith("chk_019_22_ff92f56e")
         assert "no recommendation class assigned" in guideline.recommendation
-        assert "SMART risk score algorithm" in guideline.primary_publication
+        # The 2026-12-24 citation pass replaced a title that belongs to no article
+        # (it was the SMART2 paper's title with "SMART2" written as "SMART").
+        assert "Dorresteijn JA" in guideline.primary_publication
+        assert "PMID 23574971" in guideline.primary_publication
 
 
 class TestNoBandsPublished:

@@ -474,8 +474,9 @@ class EuroscoreIICalculator(BaseCalculator[EuroscoreIIInput]):
             "surgical-risk percentage"
         ),
         primary_publication=(
-            "Nashef SAM, Royston P, Shahri N, et al. EuroSCORE II. "
-            "Eur J Cardiothorac Surg 2012;41(4):737-744."
+            "Nashef SA, Roques F, Sharples LD, Nilsson J, Smith C, Goldstone AR, "
+            "Lockowandt U. EuroSCORE II. Eur J Cardiothorac Surg 2012;41(4):734-744; "
+            "discussion 744-745. doi:10.1093/ejcts/ezs043. PMID 22378855."
         ),
     )
     measures = (IN_HOSPITAL_MORTALITY_PCT,)

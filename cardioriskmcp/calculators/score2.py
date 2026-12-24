@@ -309,6 +309,12 @@ class Score2Calculator(BaseCalculator[Score2Input]):
         definition="chk_019_05_4691d189",
         bands="tbl_ehab484-T5",
         recommendation="tbl_ehab484-T23 (Class I, Level B)",
+        primary_publication=(
+            "SCORE2 Working Group and ESC Cardiovascular Risk Collaboration. SCORE2 "
+            "risk prediction algorithms: new models to estimate 10-year risk of "
+            "cardiovascular disease in Europe. Eur Heart J 2021;42(25):2439-2454. "
+            "doi:10.1093/eurheartj/ehab309. PMID 34120177."
+        ),
     )
     measures = (CVD_10Y,)
     headline = "cvd_risk_10y"
@@ -321,7 +327,7 @@ class Score2Calculator(BaseCalculator[Score2Input]):
     def description(self) -> str:
         return (
             "SCORE2 (Systematic COronary Risk Evaluation 2) estimates 10-year "
-            "coronary heart disease risk for patients without prior CVD or diabetes. Valid for ages "
+            "coronary heart disease risk for patients without established ASCVD, diabetes, CKD or genetic/rarer lipid or blood-pressure disorders. Valid for ages "
             "40-69. The risk categories are age-specific: under 50 the cut-offs "
             "are 2.5% and 7.5%, at 50-69 they are 5% and 10%. Treatment of ASCVD "
             "risk factors is recommended in the very-high band and should be "

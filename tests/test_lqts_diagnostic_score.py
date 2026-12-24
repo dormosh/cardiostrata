@@ -546,15 +546,18 @@ class TestMeasureDeclarations:
             ("high", 3.5),
         ]
 
-    def test_no_measure_declares_actions(self):
-        """Design §7: no source node attaches an action to a Table 10 threshold.
+    def test_the_diagnostic_threshold_is_a_graded_action(self):
+        """The 2026-12-24 verification found the graded row this module had missed.
 
-        The ESC diagnostic rule and the genetic-testing referral threshold are
-        reported as audit booleans, not as actions, because neither is stated in
-        the guideline as something the score triggers.
+        Recommendation Table 41 (`tbl_ehac262-ILT41`, Class I, Level C) makes the
+        score's own threshold a condition of a diagnosis, which is exactly what an
+        `Action` carries: the guideline says the score >3 establishes LQTS. The
+        genetic-testing referral threshold stays an audit boolean - no node keys it
+        to a total of this score.
         """
-        for measure in LqtsDiagnosticScoreCalculator.measures:
-            assert measure.actions is None
+        (action,) = LQTS_DIAGNOSTIC_POINTS.actions
+        assert (action.at_least, action.clazz, action.level) == (3.5, "I", "C")
+        assert action.source == "tbl_ehac262-ILT41"
 
     def test_measure_declares_no_null_reason(self, calculator):
         """Every input is required, so the total always exists."""
@@ -581,7 +584,9 @@ class TestMeasureDeclarations:
         assert "'a LQTS risk score >3'" in bands
         assert "The `intermediate` floor at 1.5 is printed by no node" in bands
         assert "modified Schwartz scale" in bands
-        assert guideline.recommendation.startswith("chk_055_02_e97522ca")
+        assert "The graded form of the >3 rule is tbl_ehac262-ILT41" in bands
+        assert guideline.recommendation.startswith("tbl_ehac262-ILT41")
+        assert "Class I, Level C" in guideline.recommendation
         assert "PMID 8339437" in guideline.primary_publication
 
 
@@ -638,7 +643,9 @@ class TestEnvelopeShape:
             )
         )
         assert get_measure(result, POINTS_KEY).interpretation == (
-            "Modified long QT syndrome diagnostic score: 8.0 points — high."
+            "Modified long QT syndrome diagnostic score: 8.0 points — high. LQTS is "
+            "diagnosed - no further scoring is needed to call the diagnosis - when "
+            "the score exceeds 3."
         )
 
     def test_value_on_a_rung_floor_emits_no_proximity_clause(self, calculator):
@@ -648,7 +655,9 @@ class TestEnvelopeShape:
             calculator.calculate(make_input(pathogenic_mutation=True)), POINTS_KEY
         )
         assert measure.interpretation == (
-            "Modified long QT syndrome diagnostic score: 3.5 points — high."
+            "Modified long QT syndrome diagnostic score: 3.5 points — high. LQTS is "
+            "diagnosed - no further scoring is needed to call the diagnosis - when "
+            "the score exceeds 3."
         )
 
     def test_no_proximity_clause_is_reachable_on_the_half_point_grid(self, calculator):

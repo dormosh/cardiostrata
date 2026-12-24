@@ -480,7 +480,16 @@ class PahRisk4StrataCalculator(BaseCalculator[PahRisk4StrataInput]):
     guideline = Guideline(
         episode="ehac237",
         definition="tbl_ehac237-T18",
-        bands="tbl_ehac237-T18",
+        bands=(
+            "tbl_ehac237-T18 — four strata with their point values (1 / 2 / 3 / 4) "
+            "and the WHO-FC, 6MWD and BNP/NT-proBNP cells, and its footnote's "
+            "rounding instruction, 'rounding to the next integer' (this module "
+            "rounds half-up to the nearest integer, which the published bands "
+            "require; see the note above `MEAN_STRATUM_GRADE`). Table 18 prints no "
+            "mortality column: the observed 1-year mortality ranges per stratum "
+            "(0-3%, 2-7%, 9-19%, >20%) are printed in the Sec 6.2.7 prose, "
+            "chk_054_04_17dd652d, as overlapping observations rather than cut-offs"
+        ),
         recommendation=(
             "fig_ehac237-f9 (follow-up assessment: Class I continue initial "
             "therapy at low risk; Class IIa add a prostacyclin receptor agonist "
@@ -488,6 +497,16 @@ class PahRisk4StrataCalculator(BaseCalculator[PahRisk4StrataInput]):
             "for lung transplantation at intermediate-high or high; Class IIb "
             "switch PDE5i to an sGC stimulator at intermediate-low; no "
             "recommendation class assigned to the score itself)"
+        ),
+        # The four-stratum tool of Table 18 (WHO-FC, 6MWD and BNP/NT-proBNP with
+        # refined cut-offs) is COMPERA 2.0, derived in 1655 PAH patients and
+        # external-validated in 1152; Table 18 prints its rows without a mortality
+        # column.
+        primary_publication=(
+            "Hoeper MM, Pausch C, Olsson KM, et al. COMPERA 2.0: a refined "
+            "four-stratum risk assessment model for pulmonary arterial hypertension. "
+            "Eur Respir J 2022;60(1):2100711. doi:10.1183/13993003.02311-2021. "
+            "PMID 34737226."
         ),
     )
     measures = (MEAN_STRATUM_GRADE, ESTIMATED_1Y_MORTALITY_PCT)

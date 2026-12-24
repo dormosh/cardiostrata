@@ -135,6 +135,14 @@ class PreciseDaptCalculator(BaseCalculator[PreciseDaptInput]):
         definition="tbl_ehx419-T3",
         bands="tbl_ehx419-T3",
         recommendation="tbl_ehx419-T7 (Class IIb, Level A)",
+        primary_publication=(
+            "Costa F, van Klaveren D, James S, et al. Derivation and validation of "
+            "the predicting bleeding complications in patients undergoing stent "
+            "implantation and subsequent dual antiplatelet therapy (PRECISE-DAPT) "
+            "score: a pooled analysis of individual-patient datasets from clinical "
+            "trials. Lancet 2017;389(10073):1025-1034. "
+            "doi:10.1016/S0140-6736(17)30397-5. PMID 28290994."
+        ),
     )
     measures = (PRECISE_DAPT_POINTS,)
     headline = "precise_dapt_points"

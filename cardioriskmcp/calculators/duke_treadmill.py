@@ -124,8 +124,16 @@ DUKE_TREADMILL_SCORE = MeasureSpec(
     actions=[
         Action(
             at_least=5.0,
-            action="good prognosis with limited need for downstream testing and revascularization",
+            action=(
+                "individuals exercising >10 metabolic equivalents with a negative "
+                "exercise ECG and a low-risk Duke Treadmill Score have a good "
+                "prognosis with limited need for downstream testing and "
+                "revascularization"
+            ),
             source="chk_021_03_6bfde87d",
+            # Ungraded prose, copied with its two co-conditions: the sentence is not
+            # satisfied by the score alone, and the ceiling on the other side
+            # ("Duke Treadmill Score < -10", Class I, Level B) has no `at_least` form.
         ),
     ],
 )
@@ -152,6 +160,16 @@ class DukeTreadmillCalculator(BaseCalculator[DukeTreadmillInput]):
             "episode never states the rate"
         ),
         recommendation="tbl_ehae177-ILT14 (Class I, Level B)",
+        # The paper that derived the score prints the arithmetic this module uses
+        # ("duration of exercise in minutes - 5 x ST-segment deviation - 4 x angina
+        # frequency") and the -10 / +5 cut-offs, so the moderate and low rungs have a
+        # source even though no ESC node prints them.
+        primary_publication=(
+            "Mark DB, Shaw L, Harrell FE Jr, et al. Prognostic value of a treadmill "
+            "exercise score in outpatients with suspected coronary artery disease. "
+            "N Engl J Med 1991;325(12):849-853. doi:10.1056/NEJM199109193251204. "
+            "PMID 1875969."
+        ),
     )
     measures = (DUKE_TREADMILL_SCORE,)
     headline = "duke_treadmill_score"

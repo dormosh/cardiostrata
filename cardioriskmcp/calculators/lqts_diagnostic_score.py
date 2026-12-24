@@ -64,7 +64,7 @@ from cardioriskmcp.core.base import (
     normalize_sex,
 )
 from cardioriskmcp.core.declaration import Band, BandLadder, MeasureSpec
-from cardioriskmcp.core.envelope import Guideline, Warning
+from cardioriskmcp.core.envelope import Action, Guideline, Warning
 
 
 # ── Enums ────────────────────────────────────────────────────────────────────
@@ -350,6 +350,21 @@ LQTS_DIAGNOSTIC_POINTS = MeasureSpec(
             Band(slug="high", at_least=3.5),
         ]
     ),
+    actions=[
+        Action(
+            # The guideline's threshold is ">3"; every scored item in Table 10 moves
+            # in steps of 0.5, so 3.5 is the lowest value this score can take that
+            # satisfies it. The floor is stated on the ladder's own grid.
+            at_least=3.5,
+            action=(
+                "LQTS is diagnosed - no further scoring is needed to call the "
+                "diagnosis - when the score exceeds 3"
+            ),
+            source="tbl_ehac262-ILT41",
+            clazz="I",
+            level="C",
+        )
+    ],
 )
 
 
@@ -391,10 +406,16 @@ class LqtsDiagnosticScoreCalculator(BaseCalculator[LqtsDiagnosticScoreInput]):
             "score's 0.5 grid). The `intermediate` floor at 1.5 is printed by no "
             "node in ehac262: the <=1 / 1.5-3 / >=3.5 probability bands are the "
             "1993 modified Schwartz scale carried in `primary_publication`, which "
-            "the guideline adopted without re-stating its middle rung"
+            "the guideline adopted without re-stating its middle rung. The graded "
+            "form of the >3 rule is tbl_ehac262-ILT41 (Class I, Level C)"
         ),
-        recommendation="chk_055_02_e97522ca (diagnostic criterion: QTc >=480 ms "
-                       "or LQTS risk score >3; no class assigned to the score)",
+        # The score's use IS graded: Recommendation Table 41 puts a class on the
+        # diagnostic criterion this ladder exists to apply. `chk_055_02_e97522ca`
+        # states the same rule in section prose without a class.
+        recommendation="tbl_ehac262-ILT41 (Class I, Level C: 'LQTS is diagnosed "
+                       "with either QTc >=480 ms in the presence of uncertain "
+                       "symptoms or an LQTS diagnostic score >3') / "
+                       "chk_055_02_e97522ca (the same criterion in prose, ungraded)",
         primary_publication=(
             "Schwartz PJ, Moss AJ, Vincent GM, Crampton RS. Diagnostic criteria "
             "for the long QT syndrome. An update. Circulation 1993;88(2):782-4. "

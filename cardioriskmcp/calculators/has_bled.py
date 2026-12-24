@@ -246,6 +246,12 @@ class HasBledCalculator(BaseCalculator[HasBledInput]):
             "(Class III, Level B, 2024 AF: bleeding scores are not to be used to "
             "decide on starting or withdrawing anticoagulation)"
         ),
+        primary_publication=(
+            "Pisters R, Lane DA, Nieuwlaat R, de Vos CB, Crijns HJ, Lip GY. A novel "
+            "user-friendly score (HAS-BLED) to assess 1-year risk of major bleeding "
+            "in patients with atrial fibrillation: the Euro Heart Survey. Chest "
+            "2010;138(5):1093-1100. doi:10.1378/chest.10-0134. PMID 20299623."
+        ),
     )
     measures = (MAJOR_BLEEDING_POINTS,)
     headline = "major_bleeding_points"

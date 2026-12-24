@@ -324,7 +324,7 @@ class TestInvertedDirection:
     @pytest.mark.parametrize(
         "params,expected",
         [
-            (_input(10.0, 0.0, 0), "Duke Treadmill Score: 10.0 points — low. good prognosis with limited need for downstream testing and revascularization."),
+            (_input(10.0, 0.0, 0), "Duke Treadmill Score: 10.0 points — low. individuals exercising >10 metabolic equivalents with a negative exercise ECG and a low-risk Duke Treadmill Score have a good prognosis with limited need for downstream testing and revascularization."),
             (_input(0.0, 2.0, 0), "Duke Treadmill Score: -10.0 points — moderate."),
             (_input(2.0, 3.0, 2), "Duke Treadmill Score: -21.0 points — high."),
         ],
@@ -399,10 +399,15 @@ class TestEnvelopeShape:
         the top of an inverted ladder.
         """
         measure = get_measure(calculator.calculate(_input(10.0, 0.0, 0)), SCORE_KEY)
+        # Copied with the sentence's two co-conditions: the guideline does not grant
+        # this to a Duke total on its own.
         assert measure.actions[0].action == (
-            "good prognosis with limited need for downstream testing and "
-            "revascularization"
+            "individuals exercising >10 metabolic equivalents with a negative "
+            "exercise ECG and a low-risk Duke Treadmill Score have a good prognosis "
+            "with limited need for downstream testing and revascularization"
         )
+        assert measure.actions[0].clazz is None
+        assert measure.actions[0].level is None
 
     def test_no_assumptions_and_no_warnings_are_recorded(self, calculator):
         """Nothing is defaulted, imputed, capped or bucketed, and the measure is

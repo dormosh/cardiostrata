@@ -992,9 +992,14 @@ class TestCalculatorMetadata:
         assert "Class IIa, Level A" in guideline.bands
         assert "GRACE risk score >140" in guideline.bands
         assert "GRACE 2.0 publications named in primary_publication" in guideline.bands
-        assert guideline.primary_publication == (
-            "https://www.outcomes-umassmed.org/grace/acs_risk2/"
+        assert "GRACE score >140" in guideline.bands
+        assert (
+            "the live Recommendation Table 4 rows never name the score"
+            in guideline.bands
         )
+        # GRACE 2.0's own paper, not the hosting page: the field is bibliographic,
+        # and the site's terms live in `core/usage_terms.py`.
+        assert "PMID 24561498" in guideline.primary_publication
 
     def test_description_carries_the_score_rule_no_measure_can_hold(self, calculator):
         """The >140 rule cannot be an action, so the calculator description says it.

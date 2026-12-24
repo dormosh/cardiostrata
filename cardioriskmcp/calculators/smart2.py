@@ -352,7 +352,11 @@ class Smart2Calculator(BaseCalculator[Smart2Input]):
         return (
             "Calculates the SMART2 risk score to estimate the absolute risk of "
             "recurrent cardiovascular events (heart attack, stroke, vascular death) "
-            "for patients with established cardiovascular disease. Every call "
+            "for patients with established cardiovascular disease. The one graded ESC "
+            "row for it (`ehag098` Recommendation Table 7, Class I, Level B) is "
+            "narrower: it addresses patients who have chronic kidney disease and "
+            "pre-existing atherosclerotic vascular disease, and only 'when an "
+            "accurate estimation of an individual's absolute risk is required'. Every call "
             "returns the risk at all ten yearly horizons, ascvd_risk_1y through "
             "ascvd_risk_10y; the years selector (default 10) only chooses which one "
             "is the headline. No guideline risk categories exist for this score."

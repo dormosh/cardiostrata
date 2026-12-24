@@ -138,10 +138,20 @@ class DaptCalculator(BaseCalculator[DaptInput]):
         definition="chk_017_02_a44dfbb3",
         bands=(
             "chk_017_02_a44dfbb3 (prose: a high-risk score is >= 2 and a "
-            "low-risk score < 2); tbl_ehx419-T3 is the risk-score table but "
-            "prints the PRECISE-DAPT cut-off only, so it cannot band this ladder"
+            "low-risk score < 2). tbl_ehx419-T3 is the risk-score table beside it: "
+            "its header row names both instruments ('PRECISE-DAPT score | DAPT "
+            "score'), but the extracted rows carry only the PRECISE-DAPT column - "
+            "including its own >= 25 / < 25 decision cut-off - and the DAPT score "
+            "column's cells are not machine-readable in this corpus, so the prose "
+            "node remains the only citable source of this ladder's split"
         ),
         recommendation="tbl_ehx419-T7 (Class IIb, Level A)",
+        primary_publication=(
+            "Yeh RW, Secemsky EA, Kereiakes DJ, et al. Development and validation of "
+            "a prediction rule for benefit and harm of dual antiplatelet therapy "
+            "beyond 1 year after percutaneous coronary intervention. JAMA "
+            "2016;315(16):1735-1749. doi:10.1001/jama.2016.3775. PMID 27022822."
+        ),
     )
     measures = (DAPT_POINTS,)
     headline = "dapt_points"

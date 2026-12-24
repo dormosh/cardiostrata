@@ -56,7 +56,6 @@ NO_ACTION_REASONS: dict[tuple[str, str], str] = {
     ("grace2", "death_risk_in_hospital"): "cannot hang off any measure as an",
     ("grace2", "death_risk_6m"): "cannot hang off any measure as an",
     ("has_bled", "major_bleeding_points"): "actions` stays null: the 2024 recommendation",
-    ("lqts_diagnostic_score", "lqts_diagnostic_points"): "diagnostic criterion",
     ("pah_risk_3strata", "estimated_1y_mortality_pct"): "publish an observed range",
     ("pesi", "pesi_points"): "actions` stays null: the one action",
     ("spesi", "spesi_points"): "actions` stays null: the",

@@ -201,7 +201,16 @@ class Cha2ds2VascCalculator(BaseCalculator[Cha2ds2VascInput]):
         bands="tbl_ehaa612-T29",
         recommendation=(
             "tbl_ehaa612-T29 (Class I, Level A at >=2 in men / >=3 in women; "
-            "Class IIa, Level B at 1 in men / 2 in women)"
+            "Class IIa, Level B at 1 in men / 2 in women; Class I, Level A at 0 in "
+            "men / 1 in women: a low stroke risk is identified, for whom no "
+            "antithrombotic therapy should be offered)"
+        ),
+        primary_publication=(
+            "Lip GY, Nieuwlaat R, Pisters R, Lane DA, Crijns HJ. Refining clinical "
+            "risk stratification for predicting stroke and thromboembolism in atrial "
+            "fibrillation using a novel risk factor-based approach: the Euro heart "
+            "survey on atrial fibrillation. Chest 2010;137(2):263-272. "
+            "doi:10.1378/chest.09-1584. PMID 19762550."
         ),
     )
     measures = (STROKE_RISK_POINTS,)

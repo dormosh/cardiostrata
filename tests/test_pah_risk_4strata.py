@@ -766,7 +766,13 @@ class TestMeasureDeclarations:
         guideline = calculator.guideline
         assert guideline.episode == "ehac237"
         assert guideline.definition == "tbl_ehac237-T18"
-        assert guideline.bands == "tbl_ehac237-T18"
+        assert guideline.bands.startswith("tbl_ehac237-T18")
+        # The 2026-12-24 verification put the two disclosures that matter into the
+        # field a caller reads: the footnote's rounding wording (which this module
+        # departs from, deliberately) and where the mortality ranges are printed.
+        assert "rounding to the next integer" in guideline.bands
+        assert "0-3%, 2-7%, 9-19%, >20%" in guideline.bands
+        assert "chk_054_04_17dd652d" in guideline.bands
         # Task 29: T18 prints the points assigned per stratum and the rounding rule,
         # so it is both the definition and the bands node. No recommendation table
         # assigns a class to the score itself; the nodes attaching clinical actions to

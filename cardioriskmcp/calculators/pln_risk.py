@@ -250,9 +250,10 @@ class PlnRiskCalculator(BaseCalculator[PlnRiskInput]):
             "anywhere in the corpus"
         ),
         primary_publication=(
-            "Verstraelen TE, et al. Prediction of ventricular arrhythmia in "
-            "phospholamban p.Arg14del mutation carriers - reaching the frontiers "
-            "of individual risk prediction. Eur Heart J. 2021;42:2047-2059."
+            "Verstraelen TE, van Lint FHM, Bosman LP, et al. Prediction of ventricular "
+            "arrhythmia in phospholamban p.Arg14del mutation carriers: reaching the "
+            "frontiers of individual risk prediction. Eur Heart J 2021;42(29):2842-"
+            "2850. doi:10.1093/eurheartj/ehab294. PMID 34113975."
         ),
     )
     measures = (ARRHYTHMIC_EVENT_RISK_5Y,)

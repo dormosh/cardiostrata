@@ -576,7 +576,7 @@ class QRISK3Calculator(BaseCalculator[QRISK3Input]):
             "Hippisley-Cox J, Coupland C, Brindle P. Development and validation of "
             "QRISK3 risk prediction algorithms to estimate future risk of "
             "cardiovascular disease: prospective cohort study. BMJ 2017;357:j2099. "
-            "PMID 28637794."
+            "doi:10.1136/bmj.j2099. PMID 28536104."
         ),
     )
     measures = (CVD_RISK_10Y,)

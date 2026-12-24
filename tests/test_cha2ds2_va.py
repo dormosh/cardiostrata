@@ -467,8 +467,9 @@ class TestEnvelopeShape:
         """
         measure = get_measure(calculator.calculate(INPUT_BY_SCORE[1]), POINTS_KEY)
         assert measure.interpretation == (
-            f"{measure.label}: 1.0 points — moderate. "
-            "oral anticoagulation should be considered."
+            f"{measure.label}: 1.0 points — moderate. a score of 1 should be "
+            "considered an indicator of elevated thromboembolic risk for decisions "
+            "on initiating oral anticoagulation."
         )
 
     def test_the_two_published_thresholds_are_declared_as_actions(self, calculator):
@@ -477,9 +478,22 @@ class TestEnvelopeShape:
         source = cites("tbl_ehae176-ILT6")
         assert [(a.at_least, a.source) for a in at_one.actions] == [(1, source)]
         at_two = get_measure(calculator.calculate(INPUT_BY_SCORE[2]), POINTS_KEY)
+        # Copied as the table words it: the graded rows make the score an indicator
+        # for the anticoagulation decision; the anticoagulation act itself is a
+        # separate Class I, Level A row keyed to elevated risk, not to a total.
         assert [(a.at_least, a.action, a.source) for a in at_two.actions] == [
-            (1, "oral anticoagulation should be considered", source),
-            (2, "oral anticoagulation is recommended", source),
+            (
+                1,
+                "a score of 1 should be considered an indicator of elevated "
+                "thromboembolic risk for decisions on initiating oral anticoagulation",
+                source,
+            ),
+            (
+                2,
+                "a score of 2 or more is recommended as an indicator of elevated "
+                "thromboembolic risk for decisions on initiating oral anticoagulation",
+                source,
+            ),
         ]
         at_zero = get_measure(calculator.calculate(INPUT_BY_SCORE[0]), POINTS_KEY)
         assert at_zero.actions == []

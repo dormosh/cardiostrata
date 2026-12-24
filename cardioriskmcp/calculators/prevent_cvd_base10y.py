@@ -451,8 +451,10 @@ class PreventCvdBase10yCalculator(BaseCalculator[PreventCvdBase10yInput]):
             "class)"
         ),
         primary_publication=(
-            "Khan SS, et al. Development and validation of the American Heart "
-            "Association's PREVENT equations. Circulation 2024;149:430-449."
+            "Khan SS, Matsushita K, Sang Y, et al. Development and validation of the "
+            "American Heart Association's PREVENT equations. Circulation "
+            "2024;149(6):430-449. doi:10.1161/CIRCULATIONAHA.123.067626. "
+            "PMID 37947085."
         ),
     )
     measures = (

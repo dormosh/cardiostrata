@@ -259,10 +259,16 @@ class SmartCalculator(BaseCalculator[SmartInput]):
             "chk_019_22_ff92f56e (referenced; no recommendation class assigned "
             "to the original SMART score)"
         ),
+        # The title this field carried was the SMART2 paper's title with "SMART2"
+        # written as "SMART", and belonged to no article. The coefficients in this
+        # module are the original SMART score's (model A), derived below; the SMART2
+        # update is a separate module (`smart2`).
         primary_publication=(
-            "Estimation of recurrent atherosclerotic cardiovascular event risk in "
-            "patients with established cardiovascular disease: the SMART risk "
-            "score algorithm."
+            "Dorresteijn JA, Visseren FL, Wassink AM, et al. Development and "
+            "validation of a prediction rule for recurrent vascular events based on "
+            "a cohort study of patients with arterial disease: the SMART risk score. "
+            "Heart 2013;99(12):866-872. doi:10.1136/heartjnl-2013-303640. "
+            "PMID 23574971."
         ),
     )
     measures = (ASCVD_RISK_10Y,)

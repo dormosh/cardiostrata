@@ -259,7 +259,11 @@ VTE_RISK_POINTS = MeasureSpec(
             action=(
                 "consider thromboprophylaxis with apixaban 2.5 mg twice daily "
                 "(over 180 days this lowered the rate of VTE, though major "
-                "bleeding was more frequent than with placebo)"
+                "bleeding was more frequent than with placebo); the rivaroxaban "
+                "10 mg once-a-day arm printed beside it did not reach significance, "
+                "and the guideline adds that further data are warranted and that "
+                "the decision should follow a discussion of the relative benefits "
+                "and risks with the patient"
             ),
             source="chk_072_07_856b54d0",
         )

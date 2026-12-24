@@ -106,6 +106,12 @@ class SpesiCalculator(BaseCalculator[SpesiInput]):
         definition="tbl_ehz405-T7",
         bands="tbl_ehz405-T7",
         recommendation="tbl_ehz405-T18 (Class IIa, Level B)",
+        primary_publication=(
+            "Jiménez D, Aujesky D, Moores L, et al. Simplification of the pulmonary "
+            "embolism severity index for prognosticating patients with confirmed "
+            "pulmonary embolism. Arch Intern Med 2010;170(15):1383-1389. "
+            "doi:10.1001/ARCHINTERNMED.2010.199. PMID 20696966."
+        ),
     )
     measures = (SPESI_POINTS,)
     headline = "spesi_points"

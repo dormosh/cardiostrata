@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import pathlib
 import re
+import sys
 
 import pytest
 
@@ -254,9 +255,45 @@ class TestReadmeTableAgreesWithCode:
         assert not unused, f"README excuse entries nothing cites: {unused}"
 
 
+def _refresh(names: list[str]) -> int:
+    """Rewrite the payload blocks in place: the checker is the generator.
+
+    `python tests/test_readme_agrees_with_code.py --refresh` after the contract
+    changes. One code path renders and verifies, so a refreshed block cannot drift
+    from what the guard compares - pasting by hand can.
+    """
+    wanted = set(names) or set(EXAMPLES)
+    unknown = wanted - set(EXAMPLES)
+    if unknown:
+        print(f"unknown example(s): {sorted(unknown)}", file=sys.stderr)
+        return 2
+    text = README.read_text()
+    changed = 0
+    # Right-to-left, so earlier offsets stay valid after each replacement.
+    for name, start, end in sorted(
+        ((name, *_span(name, text)) for name in wanted),
+        key=lambda row: row[1],
+        reverse=True,
+    ):
+        block = _render(name)
+        if text[start:end] != block:
+            changed += 1
+        text = text[:start] + block + text[end:]
+    README.write_text(text)
+    print(f"refreshed {len(wanted)} block(s), {changed} changed")
+    return 0
+
+
 def test_no_graph_node_id_survives_in_the_readme():
     """A reader sees the name the guideline prints, never the declared id."""
     offenders = sorted(
         set(re.findall(r"(?:tbl|fig|eq)_[a-z0-9]+-[A-Za-z]*\d+|chk_\d{2}_\d{2}_[0-9a-f]{8}", README.read_text()))
     )
     assert not offenders, f"raw node ids in README.md: {offenders}"
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] != ["--refresh"]:
+        print("usage: python tests/test_readme_agrees_with_code.py --refresh", file=sys.stderr)
+        raise SystemExit(2)
+    raise SystemExit(_refresh([]))

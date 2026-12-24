@@ -153,7 +153,10 @@ class Reveal2LiteCalculator(BaseCalculator[Reveal2LiteInput]):
         - Intermediate: 6-7
         - High: >= 8
 
-    Reference: Benza RL, et al. Chest. 2021;159(1):337-346.
+    Reference: Benza RL, Kanwar MK, Raina A, et al. Development and validation of
+    an abridged version of the REVEAL 2.0 risk score calculator, REVEAL Lite 2, for
+    use in patients with pulmonary arterial hypertension. Chest 2021;159(1):337-346.
+    PMID 32882243.
     """
 
     # Task 29 ran the design §16 procedure over `ehac237`. The node that names the
@@ -173,13 +176,20 @@ class Reveal2LiteCalculator(BaseCalculator[Reveal2LiteInput]):
         episode="ehac237",
         definition="chk_054_02_9a23d970",
         recommendation=(
-            "chk_054_02_9a23d970 (ehac237 Sec 6.2.7 references REVEAL Lite 2 as "
-            "the abridged version of the REVEAL 2.0 risk score calculator; no "
-            "recommendation class is assigned)"
+            "chk_054_02_9a23d970 (ehac237 Sec 6.2.7 names REVEAL Lite 2 as the "
+            "abridged version) and chk_054_05_bd5610e8 (its reported accuracy), both "
+            "ungraded prose. Table 20's '>7' / '>10' numbers say only 'REVEAL risk "
+            "score' and must not be read as Lite 2 thresholds; this module's 6 / 8 "
+            "split comes from the tool's own publication."
         ),
-        # Verbatim from this module's pre-migration docstring - the only form of
-        # this citation the repo carries.
-        primary_publication="Benza RL, et al. Chest. 2021;159(1):337-346.",
+        # The pre-migration docstring carried this citation with the title missing;
+        # the full record was resolved on 2026-12-24.
+        primary_publication=(
+            "Benza RL, Kanwar MK, Raina A, et al. Development and validation of an "
+            "abridged version of the REVEAL 2.0 risk score calculator, REVEAL Lite 2, "
+            "for use in patients with pulmonary arterial hypertension. Chest "
+            "2021;159(1):337-346. doi:10.1016/j.chest.2020.08.2069. PMID 32882243."
+        ),
     )
     measures = (PAH_MORTALITY_POINTS,)
     headline = "pah_mortality_points"

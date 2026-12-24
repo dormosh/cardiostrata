@@ -1083,7 +1083,10 @@ MEAN_STRATUM_GRADE = MeasureSpec(
     actions=[
         Action(
             at_least=2.5,
-            action="add an intravenous or subcutaneous prostacyclin analogue to initial oral therapy",
+            action=(
+                "initial endothelin receptor antagonist plus phosphodiesterase-5 "
+                "inhibitor and intravenous/subcutaneous prostacyclin analogue"
+            ),
             source="fig_ehac237-f9",
             # The algorithm figure prints "(Class IIa)" with no level of evidence;
             # completing one would attribute an evidence grade the guideline did
@@ -1093,7 +1096,14 @@ MEAN_STRATUM_GRADE = MeasureSpec(
     ],
 )
 
-# The ladder is the one the guideline itself prints. `tbl_ehac237-T16`'s header
+# The high floor of the composite ladder below is an SPAHR adaptation and is
+# printed nowhere: §6.2.7's printed mean-score cut-offs are 1.5-1.99 (low to
+# intermediate) and 2.0-2.49 (high to intermediate), used there to sub-stratify the
+# intermediate group, and Table 16 prints no points column at all. The 2.5 floor is
+# this module's reading of "high risk", disclosed by the `_COMPOSITE_*` note beside
+# the declaration.
+#
+# The mortality ladder is the one the guideline itself prints. `tbl_ehac237-T16`'s header
 # row names each stratum by its estimated 1-year mortality: "Determinants of
 # prognosis (estimated 1-year mortality) | Low risk (<5%) | Intermediate risk
 # (5-20%) | High risk (>20%)". The slugs reuse the guideline's own words. On this
@@ -1166,6 +1176,15 @@ class PahRisk3StrataCalculator(BaseCalculator[PahRisk3StrataInput]):
             "fig_ehac237-f9 (Class I initial ERA + PDE5i for low or intermediate "
             "risk; Class IIa adds i.v./s.c. prostacyclin analogue at high risk; no "
             "recommendation class assigned to the score itself)"
+        ),
+        # The mean-of-grades arithmetic this module implements is SPAHR's, derived
+        # below. Table 16 itself is a guideline consensus grid with no derivation
+        # paper behind it, which is why the composite is disclosed as an adaptation.
+        primary_publication=(
+            "Kylhammar D, Kjellström B, Hjalmarsson C, et al. A comprehensive risk "
+            "stratification at early follow-up determines prognosis in pulmonary "
+            "arterial hypertension. Eur Heart J 2018;39(47):4175-4181. "
+            "doi:10.1093/eurheartj/ehx257. PMID 28575277."
         ),
     )
     measures = (MEAN_STRATUM_GRADE, ESTIMATED_1Y_MORTALITY_PCT)

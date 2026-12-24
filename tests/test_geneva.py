@@ -694,10 +694,12 @@ class TestEnvelopeShape:
             "initiate anticoagulation without delay while the diagnostic workup is "
             "in progress."
         )
+        # Table 17's anticoagulation row is worded for the three-level terms only, so
+        # the two-level ladder carries the PE-likely CTPA row instead.
         assert get_measure(result, TWO_LEVEL).interpretation == (
             "Geneva points, two-level PE-unlikely / PE-likely split: 16.0 points — pe_likely. "
-            "initiate anticoagulation without delay while the diagnostic workup is "
-            "in progress."
+            "it should be considered to reject the diagnosis of PE (without further "
+            "testing) if CTPA is normal in a patient who is PE-likely."
         )
 
     def test_a_value_on_a_rung_floor_takes_that_rung(self, calculator):
@@ -746,7 +748,8 @@ class TestEnvelopeShape:
         # probability. A prohibition cannot be an escalation-only action, so the
         # grade survives in the citation where the ladder cannot carry it.
         assert "Class III, Level A" in guideline.recommendation
-        assert guideline.primary_publication is None
+        assert "Class IIa, Level B" in guideline.recommendation
+        assert "PMID 16461960" in guideline.primary_publication
 
 
 # ── Helpers: build an input that lands on a chosen total ─────────────────────
@@ -840,11 +843,15 @@ class TestVersionKeyedActionLadder:
         original = get_measure(
             calculator.calculate(_input_for_original_score(6)), TWO_LEVEL
         )
-        assert [(a.at_least, a.clazz) for a in original.actions] == [(6, "I")]
+        assert [(a.at_least, a.clazz, a.level) for a in original.actions] == [
+            (6, "IIa", "B")
+        ]
         simplified = get_measure(
             calculator.calculate(_input_for_simplified_score(3)), TWO_LEVEL
         )
-        assert [(a.at_least, a.clazz) for a in simplified.actions] == [(3, "I")]
+        assert [(a.at_least, a.clazz, a.level) for a in simplified.actions] == [
+            (3, "IIa", "B")
+        ]
 
     def test_the_other_scale_measure_declares_no_actions(self, calculator):
         """It reports the other scale's total; the advice belongs to one of them.

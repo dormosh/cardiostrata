@@ -369,9 +369,14 @@ class RcriCalculator(BaseCalculator[RcriInput]):
         definition="tbl_ehac270-T6",
         recommendation="tbl_ehac270-ILT2 (Class I, Level B, for pre-operative "
                        "risk assessment; no class assigned to the RCRI itself)",
+        # The index this module implements is the 1999 derivation and prospective
+        # validation. A correction to it exists (JAMA 1999;282:1663), but that letter
+        # is not the source of the six items and their single point each.
         primary_publication=(
-            "Lee TH, Marcantonio ER, Dumont MC, et al. Correction of the "
-            "Cardiac Risk Index for Preoperative Risk. JAMA 1999;282(17):1663."
+            "Lee TH, Marcantonio ER, Mangione CM, et al. Derivation and prospective "
+            "validation of a simple index for prediction of cardiac risk of major "
+            "noncardiac surgery. Circulation 1999;100(10):1043-1049. "
+            "doi:10.1161/01.CIR.100.10.1043. PMID 10477528."
         ),
     )
     measures = (RCRI_POINTS, MACE_RISK_30D)

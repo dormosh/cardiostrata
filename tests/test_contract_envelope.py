@@ -346,7 +346,10 @@ def _composed_text(measure: Measure, spec: MeasureSpec) -> str:
     echoes = [measure.label] + [action.action for action in measure.actions or []]
     if measure.value is None and spec.null_reason:
         echoes.append(spec.null_reason)
-    for echo in echoes:
+    # Longest first: a guideline sentence may quote the measure's own label (Duke's
+    # "…and a low-risk Duke Treadmill Score…"), and removing the label before the
+    # longer action text would corrupt the action and leave its numerals in scope.
+    for echo in sorted(echoes, key=len, reverse=True):
         text = text.replace(echo, " ")
     return text
 

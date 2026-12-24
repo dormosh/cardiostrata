@@ -87,14 +87,20 @@ STROKE_RISK_POINTS = MeasureSpec(
     actions=[
         Action(
             at_least=1,
-            action="oral anticoagulation should be considered",
+            action=(
+                "a score of 1 should be considered an indicator of elevated "
+                "thromboembolic risk for decisions on initiating oral anticoagulation"
+            ),
             source="tbl_ehae176-ILT6",
             clazz="IIa",
             level="C",
         ),
         Action(
             at_least=2,
-            action="oral anticoagulation is recommended",
+            action=(
+                "a score of 2 or more is recommended as an indicator of elevated "
+                "thromboembolic risk for decisions on initiating oral anticoagulation"
+            ),
             source="tbl_ehae176-ILT6",
             clazz="I",
             level="C",
@@ -122,7 +128,26 @@ class Cha2ds2VaCalculator(BaseCalculator[Cha2ds2VaInput]):
         definition="tbl_ehae176-T10",
         bands="tbl_ehae176-ILT6",
         recommendation=(
-            "tbl_ehae176-ILT6 (Class I, Level C at score >=2; score 1 is Class IIa)"
+            "tbl_ehae176-ILT6: 'A CHA2DS2-VA score of 2 or more is recommended as "
+            "an indicator of elevated thromboembolic risk for decisions on "
+            "initiating oral anticoagulation' (Class I, Level C) and 'A CHA2DS2-VA "
+            "score of 1 should be considered an indicator of elevated "
+            "thromboembolic risk for decisions on initiating oral anticoagulation' "
+            "(Class IIa, Level C). The anticoagulation act itself is graded "
+            "separately in the same table - 'Oral anticoagulation is recommended in "
+            "patients with clinical AF at elevated thromboembolic risk …' (Class I, "
+            "Level A) - and is conditioned on elevated risk, not on a point total"
+        ),
+        # CHA2DS2-VA has no development paper of its own: it is the 2024 AF
+        # guideline's sex-free relabelling of CHA2DS2-VASc (`ehae176` Table 10, which
+        # prints the items with the sex category removed). The paper below derived
+        # CHA2DS2-VASc, from which this instrument is taken.
+        primary_publication=(
+            "Lip GY, Nieuwlaat R, Pisters R, Lane DA, Crijns HJ. Refining clinical "
+            "risk stratification for predicting stroke and thromboembolism in atrial "
+            "fibrillation using a novel risk factor-based approach: the Euro heart "
+            "survey on atrial fibrillation. Chest 2010;137(2):263-272. "
+            "doi:10.1378/chest.09-1584. PMID 19762550."
         ),
     )
     measures = (STROKE_RISK_POINTS,)

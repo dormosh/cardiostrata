@@ -245,6 +245,24 @@ class TestReleaseMetadata:
 
         assert pyproject["project"]["version"] == __version__
 
+    def test_every_calculator_names_its_development_paper(self):
+        """`primary_publication` is set for all 33, with a year and an identifier.
+
+        The paper is the only source for coefficients and cut-offs that no ESC node
+        prints, and it travels in every payload as `guideline.primary_publication`, so
+        a reader can reach it from a result. An instrument with no derivation paper of
+        its own (CHA2DS2-VA) says so inside the field rather than leaving it null.
+        """
+        instances = CalculatorRegistry()._instances
+        assert len(instances) == 33, "a calculator appeared or vanished; update this doc's table"
+        for calc_id in sorted(instances):
+            publication = instances[calc_id].guideline.primary_publication
+            assert publication, f"{calc_id} declares no primary_publication"
+            assert re.search(r"(19|20)\d{2}", publication), f"{calc_id}: no year: {publication}"
+            assert re.search(r"PMID \d+|doi:", publication), (
+                f"{calc_id}: no PubMed/DOI identifier: {publication}"
+            )
+
     def test_the_changelog_covers_the_current_version(self):
         from cardioriskmcp import __version__
 

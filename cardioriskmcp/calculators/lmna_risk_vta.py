@@ -47,9 +47,9 @@ score. The declaration cites f17, the figure the sentence points at.
 The arithmetic is untouched; only `_get_risk_level` and its band triple are gone.
 
 Reference:
-    Wahbi et al. Development and Validation of a New Risk Prediction Score
-    for Life-Threatening Ventricular Tachyarrhythmias in Laminopathies.
-    Circulation. 2019 Jul 23;140(4):293-302.
+    Wahbi K, Ben Yaou R, Gandjbakhch E, et al. Development and Validation of a
+    New Risk Prediction Score for Life-Threatening Ventricular Tachyarrhythmias
+    in Laminopathies. Circulation 2019;140(4):293-302. PMID 31155932.
 """
 
 import math
@@ -237,7 +237,13 @@ class LmnaRiskVtaCalculator(BaseCalculator[LmnaRiskVtaInput]):
             "in patients with NDLVC with a genotype associated with high SCD risk "
             "and LVEF >35% in the presence of additional risk factors (see Table "
             "21); tbl_ehad194-T21 lists the LMNA risk score among the predictors, "
-            "with no threshold and no class of its own. The guideline's own "
+            "with no threshold and no class of its own. The 2022 VA/SCD guideline "
+            "does grade a 5-year-risk threshold for this genotype - "
+            "tbl_ehac262-ILT28, Class IIa, Level B: an ICD should be considered in "
+            "patients with a 5-year estimated risk >=10% and a manifest cardiac "
+            "phenotype - but that row is conditioned on the genotype and phenotype, "
+            "not on this calculator's output, so it is not this measure's action "
+            "ladder. The guideline's own "
             "instruction about this score is chk_074_02_2ac60757: 'For some "
             "high-risk genotypes (e.g. LMNA [https://lmna-risk-vta.fr]), "
             "gene-specific ... risk-prediction scores have been developed that "
@@ -270,9 +276,10 @@ class LmnaRiskVtaCalculator(BaseCalculator[LmnaRiskVtaInput]):
             "prevention ICD implantation should be considered'"
         ),
         primary_publication=(
-            "Wahbi et al. Development and Validation of a New Risk Prediction "
-            "Score for Life-Threatening Ventricular Tachyarrhythmias in "
-            "Laminopathies. Circulation. 2019 Jul 23;140(4):293-302."
+            "Wahbi K, Ben Yaou R, Gandjbakhch E, et al. Development and validation "
+            "of a new risk prediction score for life-threatening ventricular "
+            "tachyarrhythmias in laminopathies. Circulation 2019;140(4):293-302. "
+            "doi:10.1161/CIRCULATIONAHA.118.039410. PMID 31155932."
         ),
     )
     measures = (VTA_RISK_5Y,)

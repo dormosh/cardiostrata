@@ -205,12 +205,16 @@ class HcmRiskScdCalculator(BaseCalculator[HcmRiskScdInput]):
         definition="chk_062_13_d51a88dc",
         bands="fig_ehad194-f16",
         recommendation=(
-            "fig_ehad194-f16 (Class IIb at 5-year risk >=4 to <6%; Class IIa at "
-            ">=6%; Class I, Level B secondary prevention in tbl_ehad194-ILT23). "
-            "No class is assigned to the score itself: Sec 7.1.5 maintains the "
-            "recommendation to first estimate SCD risk using the HCM Risk-SCD "
-            "tool as the first step in sudden death prevention in patients aged "
-            "16 years or more."
+            "fig_ehad194-f16 prints a class at each stratum (Class IIb at 5-year "
+            "risk >=4 to <6%; Class IIa at >=6%; and Class IIb in the <4% box when "
+            ">=1 clinical risk factor is present), with no level of evidence "
+            "anywhere on the flow chart. The graded version of the same ladder, "
+            "with levels, is in the 2022 VA/SCD guideline: tbl_ehac262-ILT30 "
+            "(Class I, Level C: 'the 5-year risk of SCD is assessed at first "
+            "evaluation and at 1-3-year intervals'; Class IIa, Level B at >=6%; "
+            "Class IIb, Level B at >=4 to <6%). ehad194's only graded HCM row, "
+            "tbl_ehad194-ILT23 (Class I, Level B), is secondary prevention. No node "
+            "assigns a class to the act of using the score."
         ),
         # The coefficients are the ESC working group's own model, printed in the
         # article below and then reproduced in `ehad194`; the guideline names the

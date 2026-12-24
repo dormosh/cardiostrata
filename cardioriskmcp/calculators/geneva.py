@@ -219,32 +219,35 @@ ANTICOAGULATION_ACTIONS: dict[GenevaVersion, list[Action]] = {
     ],
 }
 
-# The same rule on the two-level classification: PE-likely is 6 original, 3
-# simplified (Table 5), which is where Table 17's "high or intermediate clinical
-# probability" and the likely/unlikely algorithm branch coincide.
-ANTICOAGULATION_ACTIONS_TWO_LEVEL: dict[GenevaVersion, list[Action]] = {
+# The two-level classification on the same table. The anticoagulation row is NOT
+# available here: it is worded "in patients with high or intermediate clinical
+# probability", which are the three-level terms, and no PE-likely row grants it.
+# What Table 17 does print for a PE-likely patient is the CTPA row below, so that
+# is the action this ladder carries - a narrower claim than the three-level
+# ladder's, because the guideline's own wording is narrower.
+CTPA_ACTIONS_TWO_LEVEL: dict[GenevaVersion, list[Action]] = {
     GenevaVersion.ORIGINAL: [
         Action(
             at_least=6,
             action=(
-                "initiate anticoagulation without delay while the diagnostic "
-                "workup is in progress"
+                "it should be considered to reject the diagnosis of PE (without "
+                "further testing) if CTPA is normal in a patient who is PE-likely"
             ),
             source="tbl_ehz405-T17",
-            clazz="I",
-            level="C",
+            clazz="IIa",
+            level="B",
         )
     ],
     GenevaVersion.SIMPLIFIED: [
         Action(
             at_least=3,
             action=(
-                "initiate anticoagulation without delay while the diagnostic "
-                "workup is in progress"
+                "it should be considered to reject the diagnosis of PE (without "
+                "further testing) if CTPA is normal in a patient who is PE-likely"
             ),
             source="tbl_ehz405-T17",
-            clazz="I",
-            level="C",
+            clazz="IIa",
+            level="B",
         )
     ],
 }
@@ -520,7 +523,7 @@ PE_POINTS_TWO_LEVEL = MeasureSpec(
     bands=ByInput(
         field="version",
         bucket=_version_bucket,
-        ladders=_ladders_by_bucket(TWO_LEVEL_BANDS, ANTICOAGULATION_ACTIONS_TWO_LEVEL),
+        ladders=_ladders_by_bucket(TWO_LEVEL_BANDS, CTPA_ACTIONS_TWO_LEVEL),
     ),
 )
 
@@ -598,9 +601,21 @@ class GenevaCalculator(BaseCalculator[GenevaInput]):
             "tbl_ehz405-T17 (Class I, Level A: the diagnostic strategy is based on "
             "clinical probability assessed by a validated prediction rule; Class I, "
             "Level C: anticoagulation without delay at high or intermediate "
-            "probability, declared as the action ladder; Class III, Level A: D-dimer "
-            "is not recommended at high clinical probability, a prohibition the "
-            "escalation-only action ladder cannot carry)"
+            "probability, declared as the three-level action ladder - the row is "
+            "worded for those terms only, so the two-level ladder carries Table 17's "
+            "PE-likely CTPA row (Class IIa, Level B) instead; Class III, Level A: "
+            "D-dimer is not recommended at high clinical probability, a prohibition "
+            "the escalation-only action ladder cannot carry)"
+        ),
+        # The default scale is the revised Geneva score; the `simplified` bucket is
+        # Klok's simplification of it (Arch Intern Med 2008;168(19):2131-2136,
+        # PMID 18955643). The original Geneva rule (Wicki/Perrier 2001) is not
+        # implemented here.
+        primary_publication=(
+            "Le Gal G, Righini M, Roy PM, et al. Prediction of pulmonary embolism in "
+            "the emergency department: the revised Geneva score. Ann Intern Med "
+            "2006;144(3):165-171. doi:10.7326/0003-4819-144-3-200602070-00004. "
+            "PMID 16461960."
         ),
     )
     measures = (

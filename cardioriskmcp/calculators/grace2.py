@@ -1229,10 +1229,14 @@ class Grace2Calculator(BaseCalculator[Grace2Input]):
         bands=(
             "No node in the loaded corpus publishes GRACE 2.0 risk categories. "
             "What the guideline does grade numerically is the score: "
-            "tbl_ehad191-T5 (2023 column; Class IIa, Level A) and fig_ehad191-f8 "
-            "both list 'GRACE risk score >140' among the high-risk criteria for an "
-            "early invasive strategy within 24 h — always the score, never a "
-            "mortality percentage. The low / intermediate / high ladders on "
+            "tbl_ehad191-T5 (2023 column; Class IIa, Level A) lists 'GRACE risk "
+            "score >140' among the high-risk criteria for an early invasive "
+            "strategy, and fig_ehad191-f8 prints the same criterion in its own "
+            "wording, 'GRACE score >140'. The grade in T5 belongs to the change "
+            "table's 2023 column: the live Recommendation Table 4 rows never name "
+            "the score, so no current ehad191 row grades it. Either way the "
+            "criterion is the score, never a mortality percentage. The low / "
+            "intermediate / high ladders on "
             "death_risk_in_hospital and death_risk_6m therefore come from the "
             "GRACE 2.0 publications named in primary_publication, not from this "
             "guideline"
@@ -1246,7 +1250,17 @@ class Grace2Calculator(BaseCalculator[Grace2Input]):
             "class is assigned to the score itself, and the recommendation is "
             "keyed to the score, not to these percentage measures"
         ),
-        primary_publication="https://www.outcomes-umassmed.org/grace/acs_risk2/",
+        # The coefficients are GRACE 2.0's, derived and externally validated in the
+        # paper below; the registry's calculator page (outcomes-umassmed.org/grace)
+        # is where the tool is hosted, and its terms are recorded in
+        # `core/usage_terms.py`, not here.
+        primary_publication=(
+            "Fox KA, Fitzgerald G, Puymirat E, et al. Should patients with acute "
+            "coronary disease be stratified for management according to their risk? "
+            "Derivation, external validation and outcomes using the updated GRACE "
+            "risk score. BMJ Open 2014;4(2):e004425. doi:10.1136/bmjopen-2013-004425. "
+            "PMID 24561498."
+        ),
     )
     measures = (
         DEATH_RISK_IN_HOSPITAL,

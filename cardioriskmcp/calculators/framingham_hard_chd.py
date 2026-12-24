@@ -278,7 +278,8 @@ class FraminghamHardCHDCalculator(BaseCalculator[FraminghamHardCHDInput]):
         primary_publication=(
             "D'Agostino RB Sr, Vasan RS, Pencina MJ, et al. General cardiovascular "
             "risk profile for use in primary care: the Framingham Heart Study. "
-            "Circulation 2008;117:743-753."
+            "Circulation 2008;117(6):743-753. doi:10.1161/CIRCULATIONAHA.107.699579. "
+            "PMID 18212285."
         ),
     )
     measures = (HARD_CHD_RISK_10Y,)
