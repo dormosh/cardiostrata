@@ -7,7 +7,8 @@
   <a href="https://www.python.org/downloads/" alt="Python 3.12+"><img src="https://img.shields.io/badge/python-3.12%2B-blue"></a>
   <a href="LICENSE" alt="MIT License"><img src="https://img.shields.io/badge/license-MIT-green"></a>
   <a href="https://github.com/dormosh/cardiomcp/actions/workflows/ci.yml" alt="CI"><img src="https://github.com/dormosh/cardiomcp/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="CHANGELOG.md" alt="release 0.3.0"><img src="https://img.shields.io/badge/release-0.3.0-informational"></a>
+  <a href="https://github.com/dormosh/cardiomcp/releases" alt="release 0.3.4"><img src="https://img.shields.io/badge/release-0.3.4-informational"></a>
+  <a href="CALCULATORS.md" alt="calculator reference"><img src="https://img.shields.io/badge/docs-calculator%20reference-lightgrey"></a>
 </p>
 
 <p align="center">
@@ -79,13 +80,20 @@ authentication of its own, and exposing it is something you decide, not a defaul
 ### Run the tests
 
 ```bash
-pytest tests/ -q          # 7062 tests, no skips
-python -m build && pip install --no-deps dist/*.whl && cd /tmp && python -c "from cardioriskmcp.core.registry import CalculatorRegistry as R; print(R.calculate.__doc__.splitlines()[0])"
+pytest tests/ -q          # 7079 tests, no skips
 ```
 
-The count is whatever `pytest` prints; trust the run over this sentence. CI
-([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the suite on 3.12 and
-3.13 plus four `--check` guards that keep the generated documents equal to the code.
+The count is whatever `pytest` prints; trust the run over this sentence. The suite is the
+contract check: the arithmetic, the envelope invariants, the citation guards that resolve
+every declared guideline node against the shipped index, the rights guards, and the two
+documentation guards that re-render the README's payload examples through the same
+registry the server uses and re-read every [CALCULATORS.md](CALCULATORS.md) card against
+the code it describes.
+
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs that suite on 3.12 and
+3.13, then builds the wheel, installs it into a clean virtualenv **outside the repository**
+and calculates a score from the installed copy — a wheel that only works inside a clone is
+a release defect — and finally runs `twine check` over the metadata.
 
 ---
 
@@ -681,7 +689,7 @@ Every payload carries a `provenance` block:
 ```json
 "provenance": {
   "contract_version": "1.0.0",
-  "package_version": "0.3.1",
+  "package_version": "0.3.4",
   "corpus_stamp": "esc-index/ed4c6b298d"
 }
 ```

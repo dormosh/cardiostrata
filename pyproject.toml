@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cardioriskmcp"
-version = "0.3.3"
+version = "0.3.4"
 description = "Cardiovascular risk calculator MCP server: 33 ESC-grounded scores with citations, bands and grades in the payload"
 readme = "README.md"
 requires-python = ">=3.12"

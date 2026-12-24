@@ -4,6 +4,38 @@ Notable changes to CardioRiskMCP, following [Keep a Changelog](https://keepachan
 and semantic versioning for the package plus an explicit envelope `contract_version`
 (`core/envelope.py`) that moves when a payload's meaning moves.
 
+## [0.3.4] — 2026-12-24
+
+Documentation-only release: the README had drifted from the package it describes, and
+nothing checked it.
+
+### Fixed
+
+- **The release badge advertised 0.3.0** for three releases running, and linked to the
+  changelog rather than to the releases page.
+- **The test count and the CI description were both stale.** The README claimed CI ran
+  "four `--check` guards that keep the generated documents equal to the code"; those
+  generators left the tree on 2026-12-24 with `scripts/` and `tools/`. What CI actually
+  does now is stated: the suite on 3.12 and 3.13, then the wheel built, installed into a
+  clean virtualenv outside the repository and used to calculate a score, then `twine
+  check`.
+- **A leftover smoke line** in the Quick Start printed a docstring's first line through
+  `python -c`; it is gone, and the CI paragraph says what the package job really checks.
+- **The `provenance` example** in the README showed `package_version` 0.3.1 beside two
+  payload examples showing 0.3.3.
+
+### Added
+
+- `test_the_readme_badge_matches_the_version` and
+  `test_the_readme_headline_counts_are_true` in `tests/test_publishable_repo.py`. The
+  badge is now pinned to `__version__`, and the two headline numbers a reader meets first
+  — how many calculators there are, and how many carry a recommendation class as payload
+  data — are read from the registry rather than typed. The middle number on that line,
+  how many instruments a guideline grades their use of, is a reading of the corpus and is
+  deliberately not pinned here; `CALCULATORS.md` states the standing per card.
+
+No calculator, band, grade, payload field or `contract_version` changed.
+
 ## [0.3.3] — 2026-12-24
 
 A verification pass over `CALCULATORS.md` itself: every ESC claim on every card re-read

@@ -283,7 +283,54 @@ class TestReleaseMetadata:
         assert "build-system" in pyproject
         assert pyproject["tool"]["setuptools"]["packages"]["find"]["include"] == [
             "cardioriskmcp*"
-        ], "auto-discovery would start shipping tests/, docs/ and scripts/"
+        ], "auto-discovery would start shipping tests/ and any directory added later"
+
+    def test_the_readme_badge_matches_the_version(self):
+        """The badge is the first thing a reader sees and the last thing anyone updates:
+        it advertised 0.3.0 for three releases running."""
+        from cardioriskmcp import __version__
+
+        badges = re.findall(
+            r"shields\.io/badge/release-(?P<version>[0-9.]+)-",
+            (ROOT / "README.md").read_text(),
+        )
+        assert badges == [__version__], (
+            f"the README release badge says {badges or 'nothing'}; the package is {__version__}"
+        )
+
+    def test_the_readme_headline_counts_are_true(self):
+        """Two numbers the README leads with, both readable from the registry: how many
+        calculators there are, and how many carry a recommendation class as payload data.
+        The middle number on that line — how many instruments a guideline grades their
+        use of — is a reading of the corpus, not of the code, and `CALCULATORS.md` states
+        the standing per card; pinning it here would only pin this sentence."""
+        instances = CalculatorRegistry()._instances
+        graded = 0
+        for instance in instances.values():
+            actions: list = []
+            for measure in instance.measures:
+                actions += list(measure.actions or [])
+                ladder = getattr(measure.bands, "ladders", None)
+                if ladder:
+                    actions += [a for rung in ladder.values() for a in (rung.actions or [])]
+            if any(action.clazz for action in actions):
+                graded += 1
+
+        readme = (ROOT / "README.md").read_text()
+        headline = re.search(
+            r"<strong>(?P<count>\d+) calculators .*?(?P<graded>\d+) carrying that grade as data",
+            readme,
+            re.S,
+        )
+        assert headline, "the README no longer leads with the counts this test pins"
+        assert int(headline.group("count")) == len(instances), (
+            f"the README says {headline.group('count')} calculators; the registry has "
+            f"{len(instances)}"
+        )
+        assert int(headline.group("graded")) == graded, (
+            f"the README says {headline.group('graded')} carry a class as data; the code "
+            f"carries {graded}"
+        )
 
     def test_the_console_script_exists(self):
         pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text())
