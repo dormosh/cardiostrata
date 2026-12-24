@@ -48,7 +48,7 @@ Guideline cross-references:
 This module is deliberately self-contained: its coefficients, calibration
 tables and numeric helpers live here rather than in a module shared with
 `score2`, even though the two share the region vocabulary and the recalibration
-algebra (see `docs/adr/0003-self-contained-calculator-modules.md`). SCORE2-HF
+algebra (ADR-0003, the design record kept in git history at tag v0.3.0). SCORE2-HF
 is not a variant of SCORE2: different endpoint (heart failure, not atherothro-
 botic CVD), different predictors (eGFR, BMI and antihypertensive use in place
 of total and HDL cholesterol), and a second, 30-year calibration.
@@ -78,8 +78,8 @@ uncalibrated risks. Nineteen of those 20 golden values match bit-for-bit
 (`==`); the male linear predictor differs by one unit in the last place
 (4e-17 absolute), because the workbook's cached cell carries one fewer
 significant digit than IEEE-754 double precision holds. See
-``tests/test_score2_hf.py::TestOfficialExcelParity`` and
-``docs/plans/score2-hf-risk.md`` Sec 1.5.
+``tests/test_score2_hf.py::TestOfficialExcelParity`` and §1.5 of the design note kept
+in git history at tag v0.3.0.
 """
 
 import math

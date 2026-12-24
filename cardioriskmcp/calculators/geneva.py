@@ -250,7 +250,8 @@ ANTICOAGULATION_ACTIONS_TWO_LEVEL: dict[GenevaVersion, list[Action]] = {
 }
 
 # Highest reachable total per version, from enumerating every combination of
-# the nine items (see docs/plans/revised-geneva-risk.md §3).
+# the nine items (the enumeration is §3 of the design note kept in git history
+# at tag v0.3.0).
 MAX_POINTS: dict[GenevaVersion, int] = {
     GenevaVersion.ORIGINAL: 22,
     GenevaVersion.SIMPLIFIED: 9,
@@ -587,8 +588,8 @@ class GenevaCalculator(BaseCalculator[GenevaInput]):
     # threshold behind "intermediate" is 4 on the original scale and 2 on the
     # simplified one, and `MeasureSpec.actions` is one flat ladder while only
     # `bands` is `ByInput` (`core/declaration.py`), so one action list would
-    # attach one version's threshold to the other version's patients. Recorded in
-    # docs/calculators.md as a declaration-surface gap with a follow-up task.
+    # attach one version's threshold to the other version's patients. Recorded as a
+    # declaration-surface gap in the 0.3.0 changelog.
     guideline = Guideline(
         episode="ehz405",
         definition="tbl_ehz405-T5",

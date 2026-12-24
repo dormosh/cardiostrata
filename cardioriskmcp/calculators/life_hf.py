@@ -57,8 +57,8 @@ Guideline cross-reference:
 
 This module is deliberately self-contained: its coefficients, tables and
 numeric helpers live here rather than in a module shared with `life_preserved`,
-`smart2_hf` or `score2_hf` (see docs/adr/0003-self-contained-calculator-
-modules.md). LIFE-HF is a different model from all three: it has one
+`smart2_hf` or `score2_hf` (ADR-0003, the design record kept in git history at tag
+v0.3.0). LIFE-HF is a different model from all three: it has one
 coefficient set with a sex term rather than sex-specific models, its
 non-CV mortality function is shared by both lifetables but recalibrated
 differently for each, and it requires a region input.
@@ -461,7 +461,8 @@ _TREATMENT_HAZARD_RATIOS: dict[str, tuple[float | None, float | None]] = {
 # Keyed by the age at the START of the 3-month interval; the value is the
 # smoothed baseline survival of the reference patient for that interval, i.e.
 # before any individual relative hazard is applied. Generated mechanically from
-# the supplementary .docx by scripts/parse_life_hf_supplement.py; the CORE
+# the supplementary .docx (the extractor is in git history at tag v0.3.0: `git show
+# v0.3.0:scripts/parse_life_hf_supplement.py`); the CORE
 # column of each table, never the ten-predictor or extended columns.
 #
 # S12a and S12b are NOT monotone in age (they are smoothed); S12c is. Do not

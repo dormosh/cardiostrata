@@ -1,9 +1,10 @@
 """Rendering the ids a calculator declares as the names a guideline prints.
 
 A calculator module declares a citation as the node graph names it —
-`tbl_ehae176-ILT6`, `chk_072_07_856b54d0` — because that is what the audit chain
-resolves: `docs/audit/esc-grounding/`, the matrix's §G evidence index and
-`scripts/gen_citation_index.py` all key on the id. A caller must never see that.
+`tbl_ehae176-ILT6`, `chk_072_07_856b54d0` — because that is what an audit resolves: the
+per-module audit reports, the calculator matrix and the generator that built
+`core/citation_index.py` all keyed on the id, and a paraphrase resolves nothing. A caller
+must never see that.
 A guideline does not publish `tbl_ehad194-ILT26`; it publishes *Recommendation
 Table 26 of the 2023 ESC Guidelines for the management of cardiomyopathies*, and
 a figure is *Figure 16*, not `fig_ehad194-f16`.
@@ -111,11 +112,12 @@ def citation_name(node_id: str) -> str | None:
 
 
 # The corpus these printed names were read from, in the short form a payload
-# carries as `provenance.corpus_stamp`. The digest is the canonical one defined in
-# `scripts/fetch_esc_corpus.py` and recorded in `docs/audit/esc-index/PROVENANCE.md`,
-# so a stored result can be re-read later against the same guideline text, and a
-# re-crawled corpus surfaces as a different stamp instead of quietly changing what a
-# citation says.
+# carries as `provenance.corpus_stamp`. The digest is the canonical one computed over
+# the guideline-node snapshot in `citation_index.SNAPSHOT` (the tool that produced it
+# and the snapshot itself are in git history at tag v0.3.0, together with the
+# provenance file that lists the 42 source articles and their DOIs), so a stored result
+# can be re-read later against the same guideline text, and a re-crawled corpus would
+# surface as a different stamp instead of quietly changing what a citation says.
 CORPUS_STAMP = f"esc-index/{SNAPSHOT['corpus_canonical_sha256'][:10]}"
 
 

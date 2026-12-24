@@ -35,8 +35,8 @@ Guideline cross-references:
 
 This module is deliberately self-contained: its coefficients, tables and
 numeric helpers live here rather than in a module shared with `smart2`, even
-though the two calculators share 12 input field names (see
-`docs/adr/0003-self-contained-calculator-modules.md`). SMART2-HF is **not** a
+though the two calculators share 12 input field names (ADR-0003, the design record kept
+in git history at tag v0.3.0). SMART2-HF is **not** a
 variant of SMART2: different endpoint, two cause-specific models instead of
 one, no aspirin term, and European regional factors instead of SMART2's nine
 world regions.
@@ -483,8 +483,8 @@ class Smart2HfInput(CalculatorInput):
 # The reason the base writes into the design §6.6 standing warning. Both HF risk
 # measures share it, so the base emits ONE warning naming both keys rather than
 # two saying the same thing. The wording is the prose this module used to carry in
-# its deleted banding helper, and the heading `docs/calculators.md` still carries
-# under it: "No risk categories exist. Neither the paper nor either guideline
+# its deleted banding helper, and the heading the 0.3.0 reference carried under it:
+# "No risk categories exist. Neither the paper nor either guideline
 # defines cut-offs."
 _NO_BANDS_REASON = (
     "neither the SMART2-HF publication nor the 2026 ESC HF / CKD guidelines "

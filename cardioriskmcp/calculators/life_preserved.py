@@ -48,8 +48,8 @@ Guideline cross-references:
 
 This module is deliberately self-contained: its coefficients, tables and
 numeric helpers live here rather than in a module shared with `smart2_hf` or
-`score2_hf`, even though all three run a lifetable (see
-`docs/adr/0003-self-contained-calculator-modules.md`). LIFE-Preserved is a
+`score2_hf`, even though all three run a lifetable (ADR-0003, the design record
+kept in git history at tag v0.3.0). LIFE-Preserved is a
 different model from both: it predicts a *recurrent* HF event in patients who
 already have HFpEF, it is built from two entirely separate sex-specific models
 rather than one model with sex interactions, and it steps in 3-month rather

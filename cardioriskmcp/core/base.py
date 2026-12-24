@@ -505,9 +505,9 @@ class BaseCalculator(ABC, Generic[I]):
     def _rendered_guideline(self) -> Guideline:
         """This calculator's `Guideline` as a caller should read it.
 
-        The declaration is the machine layer: node ids, because the audit chain
-        (`docs/audit/esc-grounding/`, the matrix's evidence index) resolves ids and
-        a paraphrase resolves nothing. The payload is the human layer: what the
+        The declaration is the machine layer: node ids, because an audit resolves ids
+        (`core/citation_index.py` is the shipped half of that chain) and a paraphrase
+        resolves nothing. The payload is the human layer: what the
         guideline prints for that node, and which guideline it is. Both are derived
         from the same declaration, so neither can drift away from the other, and
         `tests/test_core_citations.py` fails if a raw id survives into a result.

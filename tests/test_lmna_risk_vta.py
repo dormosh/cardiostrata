@@ -241,8 +241,8 @@ class TestNoPublishedCategories:
     """Task 5's decision: this measure publishes no risk categories.
 
     The `low`/None · `intermediate`/5.0 · `high`/15.01 ladder is deleted because
-    nothing sources it. The grounding audit (`docs/audit/esc-grounding/
-    lmna_risk_vta.md` §4) records "NOT GROUNDED in ESC" for both floors and notes
+    nothing sources it. The grounding audit for this module (§4, kept in git history at
+    tag v0.3.0) records "NOT GROUNDED in ESC" for both floors and notes
     that `pln_risk` carried the identical pair for an unrelated instrument; the
     numbers ESC does weigh beside this score are 10% at 5 years and a >=7% cut-off
     it reports as overestimating risk (`chk_068_05_0e064e24`). A ladder needs a

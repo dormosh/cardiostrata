@@ -21,8 +21,8 @@ anchors are pinned:
 
 The baseline survival tables are additionally cross-checked against an
 independent third-party transcription (MediPrisma/mediprisma-app, commit
-ccfcf50), which carries the same 800 numbers; see
-`docs/plans/life-preserved-risk.md` Sec 0.1.
+ccfcf50), which carries the same 800 numbers; see §0.1 of the design note, kept in git
+history at tag v0.3.0.
 
 Migration notes (plan 2026-10-10, Task 14). Every expected number carries over
 verbatim from the pre-envelope assertions (design §17.1): `result.score` at

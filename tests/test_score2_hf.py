@@ -12,7 +12,8 @@ The reference values come from three places, in decreasing order of authority:
    which `TestLinearPredictorTerms` pins one coefficient at a time.
 3. The paper's narrative risk examples and the derived properties of the
    published parameters (region ordering, the 30-year horizon rule, the
-   non-monotonicity noted in docs/plans/score2-hf-risk.md Sec 1.3).
+   non-monotonicity noted in §1.3 of the design note, kept in git history at tag
+   v0.3.0).
 
 Every expected number carries over verbatim from the pre-envelope assertions
 (design §17.1): `result.score` becomes `hf_risk_10y` and `result.risk_30y_pct`
@@ -943,7 +944,7 @@ E3_PATIENT = dict(
 
 
 class TestExpectedValues:
-    """The pinned table in docs/plans/score2-hf-risk.md Sec 5."""
+    """The pinned table from §5 of this module's design note (git history, tag v0.3.0)."""
 
     @pytest.mark.parametrize(
         "label,patient,region,expected_10y,expected_30y",

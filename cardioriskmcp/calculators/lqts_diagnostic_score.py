@@ -377,8 +377,8 @@ class LqtsDiagnosticScoreCalculator(BaseCalculator[LqtsDiagnosticScoreInput]):
     # for clinical diagnosis" — which is the `high` rung at `at_least=3.5` on this
     # measure's 0.5 grid. The `intermediate` floor at 1.5 is printed by no node in
     # `ehac262`; it comes from the 1993 Schwartz paper, which is why
-    # `primary_publication` carries that source (design §16 step 5). Recorded in
-    # docs/calculators.md. `bands` says the same split in the payload, not only
+    # `primary_publication` carries that source (design §16 step 5).
+    # `bands` says the same split in the payload, not only
     # here, so a caller reading `band_thresholds: [1.5, 3.5]` can tell which floor
     # the guideline printed.
     guideline = Guideline(

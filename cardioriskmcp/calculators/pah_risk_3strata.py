@@ -305,7 +305,8 @@ def _grade_cardiac_index(ci_l_min_m2: float) -> StratumGrade:
     """Cardiac index: >=2.5 low, 2.0-2.4 intermediate, <2.0 high.
 
     Table 16 leaves values strictly between 2.4 and 2.5 unclassified; they are
-    treated as intermediate (documented convention, see docs/calculators.md).
+    treated as intermediate, a stated convention of this module and not a printed
+    band. `bands` says the same in the payload.
     """
     if ci_l_min_m2 >= 2.5:
         return StratumGrade.LOW

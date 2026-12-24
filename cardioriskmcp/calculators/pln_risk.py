@@ -12,8 +12,9 @@ call, and the module adds its own standing `guideline_gap`. The
 and 15% floors, is deleted: no node in any ESC episode prints those floors, and
 they are not the numbers the corpus weighs for any variant-specific score. The
 decisive evidence is the coincidence itself - `lmna_risk_vta` carried the
-identical pair for a different instrument from a different paper, which the audit
-(`docs/audit/esc-grounding/pln_risk.md` §4 and §6.2) reads as copying rather than
+identical pair for a different instrument from a different paper, which the 2026-10
+grounding audit for this module (§4 and §6.2, kept in git history at tag v0.3.0) reads
+as copying rather than
 as two publications agreeing. What ESC does put numbers against is the sibling
 LMNA score: `ehad194` `chk_068_05_0e064e24` weighs "a higher threshold of 10% risk
 at 5 years to guide primary prevention ICD implantation in patients with DCM and

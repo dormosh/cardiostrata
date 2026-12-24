@@ -324,8 +324,8 @@ class Smart2Calculator(BaseCalculator[Smart2Input]):
     # `recommendation` is the Class I / Level B for SMART2 in the same episode
     # (Table ILT7, "the use of the SMART2 risk score is recommended in patients who
     # have CKD and pre-existing atherosclerotic vascular disease to estimate the
-    # risk of recurrent vascular events"), the anchor `docs/calculators.md`
-    # already quotes; `primary_publication` is the SMART2 algorithm paper this
+    # risk of recurrent vascular events"), which is the Class I row the 2026-10
+    # audit recorded; `primary_publication` is the SMART2 algorithm paper this
     # module's coefficients and baseline table come from.
     guideline = Guideline(
         episode="ehag098",

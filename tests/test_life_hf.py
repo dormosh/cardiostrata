@@ -14,12 +14,13 @@ implementation under test. Three independent anchors are pinned:
 2. `TestFigureS13Exemplars` - all three Figure S13 exemplar patients, whose
    current and on-quadruple-therapy 2-/5-year risks, absolute risk reductions
    and median event-free ages are printed in the figure panels.
-3. `TestTableS12BaselineSurvivals` - the 660 baseline survival values checked
-   against a fixture parsed mechanically from the supplementary .docx by
-   scripts/parse_life_hf_supplement.py. Those same three core columns were
+3. `TestTableS12BaselineSurvivals` - the 660 baseline survival values checked against
+   `tests/fixtures/life_hf_s12.json`, the fixture that script produced (the extractor
+   is in git history at tag v0.3.0: `git show v0.3.0:scripts/parse_life_hf_supplement.py`).
+   Those same three core columns were
    independently cross-checked bit-for-bit against the third-party R arrays in
-   resplab/papercode (LIFE-HF/Rcode_lifehf_val_guideit.R @ 935dcbf); see
-   docs/plans/life-hf-risk.md Sec 0.1. That R code is NOT used as a golden
+   resplab/papercode (LIFE-HF/Rcode_lifehf_val_guideit.R @ 935dcbf); see §0.1 of the
+   design note, kept in git history at tag v0.3.0. That R code is NOT used as a golden
    source for behaviour: it adds the regional term instead of subtracting it
    and uses a multiplicative lifetable in its mortality function.
 

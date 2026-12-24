@@ -8,7 +8,7 @@ Source of the items, the weights and the five classes:
     2019 ESC Guidelines for the diagnosis and management of acute pulmonary
     embolism, Table 7 - "Original and simplified Pulmonary Embolism Severity
     Index" (corpus node `tbl_ehz405-T7`). Task 29's design §16 pass moved this
-    citation: `docs/audit/result-contract-2026-10.md` §3 recorded Table 18 as the
+    citation: the 2026-10 result-contract audit §3 recorded Table 18 as the
     band source, but `tbl_ehz405-T18` is the *Recommendations for prognostic
     assessment* table and prints no classes. Table 7 is where the guideline states
     "Class I: <=65 points very low 30 day mortality risk (0-1.6%)" through "Class

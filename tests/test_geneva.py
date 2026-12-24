@@ -459,7 +459,8 @@ class TestExhaustiveEnumeration:
     """Every combination of the nine items, in both scales.
 
     Table 5 has no gaps: the original scale reaches every integer 0-22 and the
-    simplified scale every integer 0-9 (docs/plans/revised-geneva-risk.md §3).
+    simplified scale every integer 0-9 (§3 of the design note, kept in git history
+    at tag v0.3.0).
     """
 
     _BOOL_FIELDS = (

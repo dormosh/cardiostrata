@@ -88,8 +88,9 @@ class DukeTreadmillInput(CalculatorInput):
 # -10" is printed by the guideline (`tbl_ehae177-ILT14`, and the same row in
 # `tbl_ehae177-T3` and `tbl_ehae177-T10`). The `>= 5` boundary of the low-risk
 # category is not printed anywhere in the episode - the guideline says only
-# "a low-risk Duke Treadmill Score" - so that floor is unconfirmed and recorded
-# in docs/calculators.md. Both floors are already inclusive lower bounds on the
+# "a low-risk Duke Treadmill Score" - so that floor is unconfirmed, and `bands`
+# says so in the payload rather than in a document. Both floors are already
+# inclusive lower bounds on the
 # 0.1 dp grid the reported value moves on, so nothing is restated and the
 # deleted `_get_risk_level` (`>= 5` then `>= -10`) is reproduced exactly
 # (design §6.3).

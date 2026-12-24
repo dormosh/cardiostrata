@@ -17,8 +17,9 @@ calculator overestimated arrhythmic risk when using >=7% predicted 5-year risk
 as threshold (specificity 26%, C-statistic 0.85), despite a high sensitivity".
 Neither is a 5% or 15% boundary. The same pair
 of floors also sat on `pln_risk`, an unrelated instrument from an unrelated paper,
-which the audit (`docs/audit/esc-grounding/lmna_risk_vta.md` §4 and
-`pln_risk.md` §6.2) reads as copying rather than as two publications agreeing.
+which the 2026-10 grounding audits for the two modules (§4 here, §6.2 for `pln_risk`,
+both kept in git history at tag v0.3.0) read as copying rather than as two
+publications agreeing.
 
 ESC's actual statement about this score is an endorsement of using it, not a
 stratification of it: `chk_074_02_2ac60757` names `https://lmna-risk-vta.fr` and

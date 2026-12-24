@@ -28,8 +28,8 @@ Guideline context (2022 ESC/ERS, Sec 6.2.7):
 
 This module is deliberately self-contained: its cut-offs, graders and numeric
 helpers live here rather than in a module shared with `pah_risk_3strata`, so
-that reading one calculator is enough to audit it (see
-`docs/adr/0003-self-contained-calculator-modules.md`).
+that reading one calculator is enough to audit it (ADR-0003, the design record kept in
+git history at tag v0.3.0).
 
 Three implementation decisions worth knowing:
 

@@ -375,8 +375,8 @@ class TestNoPublishedCategories:
     """Task 5's decision: this measure publishes no risk categories.
 
     The `low`/None · `intermediate`/5.0 · `high`/15.01 ladder and the seven resolver
-    probes that tested it are deleted. The grounding audit
-    (`docs/audit/esc-grounding/pln_risk.md` §4) records both floors as "NOT GROUNDED
+    probes that tested it are deleted. The grounding audit for this module (§4, kept in
+    git history at tag v0.3.0) records both floors as "NOT GROUNDED
     in ESC" and §6.2 names the decisive evidence: `lmna_risk_vta` carried the
     identical pair for an unrelated instrument, so the floors were copied, not
     published. The numbers the corpus does weigh beside a variant-specific score are
