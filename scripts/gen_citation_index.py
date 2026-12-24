@@ -16,8 +16,8 @@ Run from the repository root:
     python scripts/gen_citation_index.py --check    # fail if the module is stale
 
 Inputs:
-    docs/audit/esc-index/nodes.jsonl      all 19,823 nodes, with printed labels
-    docs/audit/esc-index/episodes.json    42 episode codes to guideline titles
+    docs/audit/esc-index/cited_nodes.jsonl  the corpus rows this repo cites
+    docs/audit/esc-index/episodes.json      42 episode codes to guideline titles
 Source of the id set:
     every node id token appearing in cardioriskmcp/calculators/*.py
 
@@ -28,13 +28,18 @@ index's `label` field is a truncated prefix for recommendation tables
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import pathlib
 import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-NODES = ROOT / "docs" / "audit" / "esc-index" / "nodes.jsonl"
+# The tracked subset: the 100 corpus nodes this repository actually cites. The full
+# 19,823-row snapshot stays local (see docs/audit/esc-index/PROVENANCE.md for why), and
+# this generator needs only the cited rows, because the id set it resolves is the set of
+# ids appearing in the calculator modules.
+NODES = ROOT / "docs" / "audit" / "esc-index" / "cited_nodes.jsonl"
 EPISODES = ROOT / "docs" / "audit" / "esc-index" / "episodes.json"
 CALCULATORS = ROOT / "cardioriskmcp" / "calculators"
 OUT = ROOT / "cardioriskmcp" / "core" / "citation_index.py"
@@ -147,7 +152,31 @@ def collect() -> tuple[dict[str, str], dict[str, str], dict[str, str], dict[str,
     return episodes, labels, node_episodes, node_titles, change_tables, unresolved
 
 
-def render(episodes, labels, node_episodes, node_titles, change_tables, unresolved) -> str:
+def corpus_snapshot() -> dict:
+    """What corpus these printed names came from, so a payload can say so too.
+
+    The digest is the canonical one defined in `scripts/fetch_esc_corpus.py` (rows
+    sorted by episode and id) over `cited_nodes.jsonl`, the tracked evidence subset —
+    which is also the value `docs/audit/esc-index/PROVENANCE.md` records and CI
+    checks. Importing the function rather than reimplementing it keeps one definition
+    of "unchanged", and one artifact being digested.
+    """
+    spec = importlib.util.spec_from_file_location(
+        "fetch_esc_corpus", ROOT / "scripts" / "fetch_esc_corpus.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    rows = module.read_rows(module.NODES)
+    return {
+        "corpus_canonical_sha256": module.canonical_sha256(rows),
+        "cited_nodes": len(rows),
+        "episodes": len(json.loads(EPISODES.read_text())),
+    }
+
+
+def render(episodes, labels, node_episodes, node_titles, change_tables, unresolved,
+           snapshot: dict) -> str:
     def block(mapping: dict[str, str]) -> str:
         lines = []
         for key in sorted(mapping):
@@ -191,6 +220,11 @@ def render(episodes, labels, node_episodes, node_titles, change_tables, unresolv
         + f"UNRESOLVED_CITATIONS: tuple[str, ...] = (\n"
         + "".join(f"    {node!r},\n" for node in unresolved)
         + ")\n"
+        + "\n# The corpus snapshot the labels above were read from. A payload carries\n"
+        + "# `provenance.corpus_stamp` derived from this, so a stored result says which\n"
+        + "# guideline text its citations resolved against. The same digest is recorded\n"
+        + "# in docs/audit/esc-index/PROVENANCE.md and checked in CI.\n"
+        + f"SNAPSHOT: dict = {snapshot!r}\n"
     )
 
 
@@ -202,11 +236,15 @@ def main() -> int:
         print(f"missing corpus index: {NODES}", file=sys.stderr)
         return 2
     episodes, labels, node_episodes, node_titles, change_tables, unresolved = collect()
-    text = render(episodes, labels, node_episodes, node_titles, change_tables, unresolved)
+    text = render(
+        episodes, labels, node_episodes, node_titles, change_tables, unresolved,
+        corpus_snapshot(),
+    )
     if args.check:
         if OUT.read_text() != text:
             print("core/citation_index.py is stale; run scripts/gen_citation_index.py", file=sys.stderr)
             return 1
+        print(f"core/citation_index.py is current ({len(labels)} nodes)")
         return 0
     OUT.write_text(text)
     episodes_covered = {

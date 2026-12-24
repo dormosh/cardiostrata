@@ -18,8 +18,10 @@ HRs below are transcribed from this paper and its Supplementary Material):
     patients with heart failure with reduced ejection fraction: The LIFE-HF
     model.
     Eur J Heart Fail 2023;25(11):1962-1975. doi:10.1002/ejhf.3028.
-    PMID 37691140. Supplementary Material (local copy:
-    docs/ejhf3028-sup-0001-supinfo1.docx):
+    PMID 37691140. Supplementary Material (the author's local copy at
+    docs/ejhf3028-sup-0001-supinfo1.docx — not redistributed, gitignored: the
+    article is not open access and publisher permission would be needed; see
+    THIRD_PARTY_NOTICES.md):
     - Tables S12a / S12b / S12c - age-specific 3-month baseline survival for
       CV death, CV death or first HFH, and non-CV mortality, interval start
       ages 40.00-94.75, three model variants each. Only the CORE column of

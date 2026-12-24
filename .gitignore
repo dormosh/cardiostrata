@@ -7,4 +7,16 @@ build/
 .venv/
 **/.*/
 memory-bank/
+# The complete ESC node-graph index (19,823 rows) is read from the guideline corpus
+# and stays local: it is large, and it is ESC-derived content whose reproduction the
+# ESC permits only in the narrow form this repository uses. The tracked evidence
+# subset - the rows for the 100 nodes actually cited - is cited_nodes.jsonl.
+# See docs/audit/esc-index/PROVENANCE.md and THIRD_PARTY_NOTICES.md.
 docs/audit/esc-index/nodes.jsonl
+
+# Publisher supplementary material and third-party spreadsheets, kept on disk as
+# verification evidence for the coefficient tables but not redistributed: the LIFE-HF
+# supplement (EJHF, not open access) and the SCORE2-HF calculator workbook. Their md5
+# and DOI are recorded in docs/calculators.md so anyone can fetch and check them.
+docs/ejhf3028-sup-0001-supinfo1.docx
+docs/SCORE2-HF_calculator.xlsm

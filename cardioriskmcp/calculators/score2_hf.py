@@ -19,9 +19,12 @@ below is transcribed from this paper's Supplementary Material):
       (scale1, scale2) recalibration pairs
     - Supplementary Table 5 - the four European risk regions by country
     - Supplementary Table 8 - the recalibration factors
-    - Supplementary Appendix S1 - the official Excel calculator, supplied in
-      this repository as ``docs/SCORE2-HF_calculator.xlsm`` (byte-identical to
-      the published file, md5 2667a503e50ce8cea51a2cae8aa30866)
+    - Supplementary Appendix S1 - the official Excel calculator, checked against
+      the author's local copy ``docs/SCORE2-HF_calculator.xlsm`` (byte-identical
+      to the published file, md5 2667a503e50ce8cea51a2cae8aa30866). Not
+      redistributed: the workbook's origin is unestablished and ESC copyright
+      materials may not be reproduced without written permission
+      (THIRD_PARTY_NOTICES.md).
 
 Guideline cross-references:
     2026 ESC HF guidelines (ehag100), Sec 4.1.2 "Risk scores for individuals

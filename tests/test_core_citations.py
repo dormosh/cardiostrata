@@ -50,7 +50,10 @@ from tests.contract.samples import SAMPLE_INPUTS
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CALCULATOR_DIR = ROOT / "cardioriskmcp" / "calculators"
-INDEX = ROOT / "docs" / "audit" / "esc-index" / "nodes.jsonl"
+# The tracked evidence subset: the corpus rows for every node this repository cites.
+# The full 19,823-row index is local-only (`.gitignore`, PROVENANCE.md), and nothing
+# here needs it - the ids under test are exactly the ids in the subset.
+INDEX = ROOT / "docs" / "audit" / "esc-index" / "cited_nodes.jsonl"
 GENERATOR = ROOT / "scripts" / "gen_citation_index.py"
 
 CITATION_FIELDS = ("definition", "bands", "recommendation")

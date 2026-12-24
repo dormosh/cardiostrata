@@ -2,6 +2,30 @@
 
 Detailed guideline references and clinical notes for each calculator.
 
+## What every payload says about itself
+
+Three fields exist so a reader can judge a result without opening this repository.
+
+- **`provenance`** — `contract_version` (the envelope contract this payload conforms
+  to), `package_version` (the release), `corpus_stamp` (the digest of the guideline
+  index the citations resolved against, recorded in
+  `docs/audit/esc-index/PROVENANCE.md`). A stored payload therefore says which edition
+  of the guideline text and which code produced it. Payloads from before 0.3.0 have no
+  such field; read that as contract version 0. (ADR-0007.)
+- **`guideline.title` / `guideline.edition`** — the guideline a citation belongs to, by
+  name and year, derived from the declared episode rather than written by hand.
+- **`usage_terms`** — on `list_calculators` and `get_calculator_schema`, not per result:
+  who holds rights to the instrument, what their published terms say, the URL and the
+  date read, plus the separate condition that applies whenever a module declares an ESC
+  guideline edition. The MIT licence covers this code and cannot cover the instruments;
+  `THIRD_PARTY_NOTICES.md` is the long form.
+
+Failures are data too: `calculate` and `get_calculator_schema` return
+`{"ok": false, "error": {"code": …, "errors": [field, type, message]}}` for
+`unknown_calculator` and `invalid_input`, and `calculator_defect` / `internal_error`
+when the fault is ours. An unknown parameter key is an `invalid_input`, never a silently
+dropped variable.
+
 ## Guideline node ids — verified against the ESC corpus
 
 Every `guideline` field below was checked node by node against the loaded ESC
@@ -289,7 +313,7 @@ Primary source: SCORE2-HF Writing Group and ESC Cardiovascular Risk Collaboratio
 - **Region ordering is not monotone at 30 years.** The high- and very-high-risk 30-year slopes (0.3944 and 0.3275 in men) are much flatter than the moderate-risk one, so past an uncalibrated 10-year risk of about 6.8% (men) / 10.4% (women) the high region estimates *less* 30-year risk than the moderate region. That is in the publication, not a transcription error. Ten-year risks stay ordered across regions at all realistic inputs.
 - **Extreme inputs saturate** at ~100% and can invert both the horizon and region ordering; a warning is issued above 95%.
 
-**Verification.** `docs/SCORE2-HF_calculator.xlsm` is byte-identical (md5 `2667a503e50ce8cea51a2cae8aa30866`) to the published Supplementary Appendix S1. `tests/test_score2_hf.py::TestOfficialExcelParity` reproduces that workbook's cached cells — both linear predictors, both uncalibrated risks, and all 16 region × sex × horizon outputs for its default patient (a 55-year-old man, low-risk region, SBP 120, BMI 25, current smoker, eGFR 90). Nineteen of those 20 golden values are asserted with `==`, i.e. bit-for-bit; the male linear predictor alone differs by one unit in the last place (4e-17 absolute), because the workbook's cached cell holds one fewer significant digit than a double does. The end-to-end public result is asserted at `abs=0.005`, since `score` is rounded to 2 dp.
+**Verification.** The author's local copy of `docs/SCORE2-HF_calculator.xlsm` is byte-identical (md5 `2667a503e50ce8cea51a2cae8aa30866`) to the published Supplementary Appendix S1; the workbook is not redistributed in this repository (`THIRD_PARTY_NOTICES.md`), so check the parity claim by fetching the published file and comparing that md5. `tests/test_score2_hf.py::TestOfficialExcelParity` reproduces that workbook's cached cells — both linear predictors, both uncalibrated risks, and all 16 region × sex × horizon outputs for its default patient (a 55-year-old man, low-risk region, SBP 120, BMI 25, current smoker, eGFR 90). Nineteen of those 20 golden values are asserted with `==`, i.e. bit-for-bit; the male linear predictor alone differs by one unit in the last place (4e-17 absolute), because the workbook's cached cell holds one fewer significant digit than a double does. The end-to-end public result is asserted at `abs=0.005`, since `score` is rounded to 2 dp.
 
 ## CHA2DS2-VA
 
