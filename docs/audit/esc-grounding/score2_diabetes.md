@@ -5,9 +5,11 @@
 ```
 definition="chk_028_03_7883376e"  bands="tbl_ehad192-T7"
 recommendation="tbl_ehad192-T3 (Class I, Level B)"      # Table 3 = "New recommendations" — a change table
-measure ascvd_risk_10y  BandLadder: low/None · moderate/5.0 · high/10.0 · very_high/20.0
+measure ~~ascvd_risk_10y~~  BandLadder: low/None · moderate/5.0 · high/10.0 · very_high/20.0   # key wrong: the module declares cvd_risk_10y
 ```
 Citations: `tbl_ehad192-T7` = **Table 7 — "Cardiovascular risk categories in type 2 diabetes"** (§4.1.1); `tbl_ehad192-T3` = **Table 3 — "New recommendations"** (§2.2 *What is new*).
+
+**§1 correction (2026-12-24).** The struck key is the audit's error, not the module's: the measure has been declared `cvd_risk_10y` in `cardioriskmcp/calculators/score2_diabetes.py` since before this audit, and `ascvd_risk_10y` has never appeared in that file (`git log -S 'ascvd_risk_10y' -- cardioriskmcp/calculators/score2_diabetes.py` returns nothing). The four floors and their Table 7 provenance are correct as recorded above.
 
 ## 2. Aliases searched
 `SCORE2-Diabetes`, `SCORE2 Diabetes`, `type 2 diabetes risk categories`, `T2DM CVD risk`.
@@ -60,3 +62,10 @@ Item 1 applied in both halves; item 2 not taken; item 3's verdict held. Ladder u
 The audit's "plausible" on `definition` is settled by rendering: `chk_028_03_7883376e` prints as **Section 4.1.2. SCORE2-Diabetes: estimating 10-year cardiovascular disease risk in the 2023 ESC Guidelines for the management of cardiovascular disease in patients with diabetes**, the section behind the figure marker the audit read. The open action question is answered in the negative — `actions` stays null with the reason recorded ("no action is conditional on") in `tests/test_band_action_consistency.py`, and `TestEnvelopeShape::test_the_measure_declares_no_actions` keeps it. `guideline.edition = "2023"`.
 
 Note on §1: the measure is `cvd_risk_10y`, not `ascvd_risk_10y`; that key has been the module's since before the audit.
+
+**Recorded on the 2026-12-24 verification pass — a defect neither audit nor status block caught.** Two claims in the module contradicted the guideline the module cites, and the closure fixed both in the code:
+
+- The docstring and `description` attributed the score to **"ESC 2021"** — the pre-correction `description` read "estimates 10-year cardiovascular risk per ESC 2021 guidelines for European patients aged 18-69 with diabetes". Every node this module cites is `ehad192` (2023 diabetes) or `ehag098` (2026 CKD). `description` now reads: "as recommended by the 2023 ESC diabetes guideline, which states the eligible population as adults aged 40-69 without ASCVD or severe target-organ damage."
+- The accepted age range is 18-69, while `ehad192` `chk_028_02_703db497` gives the recommended population as "individuals with T2DM aged 40–69 years without ASCVD or severe TOD". That scope node is now declared in `guideline.recommendation` ("the guideline's own scope sentence"), and a call for someone under 40 still returns the estimate but carries `extrapolated_predictor` — "This calculator also accepts ages 18-39, where no ESC guideline recommends the model". Pinned by `TestGuidelineAgeScope::test_a_patient_below_the_endorsed_age_is_flagged`, `::test_the_estimate_is_still_returned_for_that_patient`, `::test_no_scope_warning_inside_the_endorsed_range` and `::test_the_endorsed_range_is_cited_where_a_reader_checks_it`.
+
+**This status block did not flag either contradiction.** It recorded `guideline.edition = "2023"` without noticing that the module's prose said 2021 beside it, and it passed over the 18-69 acceptance range as unremarkable. The audit itself is clean on both counts: §1 records only the guideline fields and the four-rung ladder, and §3-§5 read nothing but `ehad192` and `ehag098`. So the defect sat in the module's wording and in this block's silence, not in any verdict — the edition recommending SCORE2-Diabetes is the 2023 diabetes guideline, not the 2021 prevention guideline whose SCORE2 family the score extends.

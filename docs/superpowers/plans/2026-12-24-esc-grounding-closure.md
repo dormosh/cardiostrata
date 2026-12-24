@@ -307,3 +307,32 @@ One keyed lookup, not two that must agree — the shape the 2026-10-10 plan's Ta
 ## Order and blast radius
 
 Task 1 first (nothing is reviewable while the evidence is untracked). Tasks 2 and 17 are the guards: land Task 2 before Tasks 3–7 so each citation fix is immediately pinned. Task 9 blocks Tasks 10–11. Tasks 14–15 come last and must run after every code task, since both documents are generated from the declarations.
+
+---
+
+## Outcome (2026-12-24)
+
+All seventeen tasks landed, across six commits: `579aab0` (the evidence), `90ab472` (Tasks 0, 2–10, 12, 13, 17), `c91e45c` (Task 14), `90ee2dd` + `2dca8b9` (the first review pass and Task 11's ADRs), `dd7a274` (Tasks 15–16), `72033eb` (the verification pass below). Suite at the end: **7035 passed**, no skips; `gen_citation_index.py --check` green at 83 nodes across 22 guidelines.
+
+**What the closure changed in the contract.** A payload now names what it cites: `guideline.definition/bands/recommendation`, every `Action.source` and every warning message are rendered from declared node ids through `core/citation_index.py`, and `guideline.title`/`guideline.edition` are derived from `episode`. `Action.clazz`/`level` are closed Literals copied from the source node. `ByInput` buckets carry `BucketLadder(band, actions)`, which closed ADR-0004 known gap 2 and let `score2`, `cha2ds2_vasc` and `geneva` ship the graded actions they had been citing as prose.
+
+**Decisions taken against an audit's recommendation, and why.**
+- `grace2` — the audit asked for `NoBandsPublished` on both ladders. Not done: a guideline that publishes nothing and a module that bands on an external scheme are different disclosures, so the rungs stay and are attributed to the GRACE 2.0 publications.
+- `has_bled` — the audit's cleanest option was to stop banding. Not done: adopting the corpus's `0-2` low would re-band every patient scoring 2. The rungs stay, the disagreement is named on every result (`scales_disagree`).
+- `khorana` — of the two fixes the audit offered, the code moved `high` to ESC's **2** rather than labelling all three rungs external, because the band and the apixaban action then agree at the same point; the 2008 publication's ≥3 tertile still drives only the reported VTE range.
+- `lmna_risk_vta` / `pln_risk` — the audit asked for provenance labelling of the 5.0 / 15.01 ladders; the closure withdrew them (`NoBandsPublished`) instead, since no ESC node publishes any ladder for either score.
+- Ceilings, negatives and prohibitions (`pesi` ≤85 early discharge, `cha2ds2_vasc` Class I/A at 0, `geneva` III/A, `dapt` harm below 2, `score2` low-to-moderate) stay in `description` — ADR-0004 known gap 3, unchanged.
+
+**The verification pass, and what it found.** Two agents re-opened every cited node — 79 nodes, ~175 claims — and found six claims in the freshly-landed code that were wrong. Four were assertions of absence, which is the one class of claim no test can catch:
+- `euroscore_ii`: ">8% … nowhere in `ehaf194`, the triple is STS-PROM's" — the 2021 text prints ">8%" and "<4%" for "STS-PROM/EuroSCORE II" jointly (`tbl_ehaf194-T4` 2021 column, `fig_ehab395-f4`, `ehab368` §12.3.1); only 4–8% is STS-PROM's alone.
+- `has_bled`: "the corpus's only numeric HAS-BLED statement" — `ehx419` `chk_032_03_c9a81162` and `ehy339` `chk_125_03_c866eb74` both print ≥3 as an ungraded high-bleeding cut; and the disagreement message described its own ladder wrongly ("2-3 moderate, 3-4 high" against floors 2 / 3 / 5).
+- `lmna_risk_vta` / `pln_risk`: "the only statement conditioning an ICD on a 5-year risk belongs to `ehac262`" — `fig_ehad194-f16` grades 5-year risk inside `ehad194`; those are HCM Risk-SCD's numbers, and the narrowed claim is what the code now states.
+- `score2_diabetes`: attributed to "ESC 2021" throughout while every cited node is `ehad192` (2023), and accepting 18–69 while the guideline states 40–69 — now declared (`chk_028_02_703db497`) and disclosed as `extrapolated_predictor` below 40.
+- `pesi`: `published_class` is a normalisation, not Table 7's printed wording, and the reachable total is 18–350, not 0–220.
+- `duke_treadmill`: the 2019 CCS definition sentence it quoted as history is in a loaded episode (`tbl_ehz425-T6`) and is now a declared citation.
+
+METHOD.md gained rule 10 from this: an absence claim must name the scope searched, and the search must be corpus-wide before the sentence is written.
+
+**Guard inventory.** `tests/test_core_citations.py` (ids resolve, no prose reference in a citation field, change tables labelled and never an action source, cross-episode ids attributed, no raw id in a payload, index not stale); `tests/test_band_action_consistency.py` (action floors on band floors, one excused mismatch with a reason, banded-measure-without-actions needs a written reason); `tests/test_matrix_agrees_with_code.py` (§A/§B cite only declared nodes or a written waiver, §G resolves, grades match); `tests/test_readme_agrees_with_code.py` (payload blocks byte-equal to live calls, every Table/Figure/§ in the table cited, every grade present, no raw id, positive control). Each carries a failure case of its own, because the 2026-10 gate passed by matching nothing.
+
+**Still open, recorded rather than fixed.** `has_bled`'s declared episode (`ehae176`) is the one guideline printing no HAS-BLED number — deliberate, and now commented in the module. `reveal2`'s published score range and strata remain unverified against a node; the reading of Table 20's ">7"/">10" as points is stated, not quoted. Grades quoted inside `guideline.recommendation` strings are verified by hand per node, not by a guard: no check can yet tell that a `(Class I, Level B)` beside an id matches that row. `duke_treadmill` still has no `definition` anchor in `ehae177`.

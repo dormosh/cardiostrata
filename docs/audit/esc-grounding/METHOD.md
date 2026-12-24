@@ -73,10 +73,23 @@ large — for a big table, fetch it once and inspect the saved output rather tha
    safe route; the same trap applies to tables, whose `number` collides across the `T` and
    `ILT` families (see the citation convention below).
 9. **A published grade is copied as the source prints it.** A recommendation table prints a
-   class *and* a level; an algorithm figure usually prints a class alone — `fig_ehac237-f9`
-   says "(Class IIa)" and nothing else, and `fig_ehad194-f16` likewise. Do not complete the
-   level from a neighbouring row. Where prose states an action with no grade at all
-   (`chk_072_07_856b54d0` on Khorana thromboprophylaxis), say so rather than borrowing one.
+class *and* a level; an algorithm figure usually prints a class alone - `fig_ehac237-f9`
+says "(Class IIa)" and nothing else, and `fig_ehad194-f16` likewise. Do not complete the
+level from a neighbouring row. Where prose states an action with no grade at all
+(`chk_072_07_856b54d0` on Khorana thromboprophylaxis), say so rather than borrowing one.
+10. **A claim of absence must name the scope that was searched, and the search must be
+the whole corpus.** The 2026-12-24 closure wrote two sentences of this shape and both were
+false on re-check: `euroscore_ii`'s "the 8.01 floor is printed for EuroSCORE II nowhere in
+`ehaf194`, and the `<4% / 4-8% / >8%` triple is the STS-PROM tiering" - `tbl_ehaf194-T4`'s
+2021 column and `fig_ehab395-f4` print ">8%" and "<4%" for "STS-PROM/EuroSCORE II"
+*jointly*, so only the intermediate tier is STS-PROM's alone; and `has_bled`'s "the
+corpus's only numeric HAS-BLED statement" - `chk_032_03_c9a81162` (`ehx419`) and
+`chk_125_03_c866eb74` (`ehy339`) both print "HAS-BLED ≥3" as an ungraded high-risk cut.
+An absence claim is the one kind of finding a test cannot catch (nothing asserts that a
+string appears nowhere), so it owes the reader its scope: name the episodes searched, and
+search them - `mcp__esc_guidelines_search <term>` with no `episode`, then per-episode for
+the near misses. Prefer the narrow true claim ("no **2025** text prints an 8% EuroSCORE II
+cut-off"; "no node prints a 2-point **band floor**") over the wide false one.
 
 ## Categories — assign exactly one per mention
 

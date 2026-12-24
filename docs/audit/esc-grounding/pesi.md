@@ -25,6 +25,8 @@ Band ladder (`PESI_LADDER`):
 | `high` | 106 |
 | `very_high` | 126 |
 
+**§1 note (corrected 2026-12-24).** That table lists the **calculator's** slugs. Table 7 prints numeral + point range + mortality phrase — "Class IV: 106–125 points high mortality risk (4.0–11.4%)", transcribed correctly in §3(a) — and the module's `published_class` string "Class IV (High Risk)" joins the score's own class name to the guideline's numeral, which the module now labels a normalisation, not a quotation. Reachable totals on the accepted inputs are **18 to 350** points; the "Score ranges from 0 to 220" the module's `description` printed is not a corpus figure and is gone (see the status block).
+
 Actions: **null**. The module docstring records that the only action the episode attaches to a PESI category is at the low-risk end — `tbl_ehz405-T23`, "Carefully selected patients with low-risk PE should be considered for early discharge and continuation of treatment at home" (Class IIa, Level A) — and a ceiling has no `at_least` form.
 
 ---
@@ -139,10 +141,10 @@ Category: **action at a threshold** — but it is a **ceiling** (conditioned on 
 | `definition="tbl_ehz405-T7"` | **Correct** | Table 7 prints the items, weights, and five classes |
 | `bands="tbl_ehz405-T7"` | **Correct** | Table 7 is the sole node that prints the five-class ladder |
 | `recommendation="tbl_ehz405-T18 (Class IIa, Level B)"` | **Correct node, correct class/level** | Row "use of clinical prediction rules integrating PE severity and comorbidity, preferably the PESI or sPESI, should be considered for risk assessment in the acute phase of PE" — IIa / B |
-| Band `low` floor `66` | **Grounded** | Table 7: "Class II: 66–85 points" |
-| Band `moderate` floor `86` | **Grounded** | Table 7: "Class III: 86–105 points" |
-| Band `high` floor `106` | **Grounded** | Table 7: "Class IV: 106–125 points" |
-| Band `very_high` floor `126` | **Grounded** | Table 7: "Class V: >125 points" |
+| Band `low` floor `66` | **Grounded** | Table 7: "Class II: 66–85 points low mortality risk (1.7–3.5%)" |
+| Band `moderate` floor `86` | **Grounded** | Table 7: "Class III: 86–105 points moderate mortality risk (3.2–7.1%)" |
+| Band `high` floor `106` | **Grounded** | Table 7: "Class IV: 106–125 points high mortality risk (4.0–11.4%)" |
+| Band `very_high` floor `126` | **Grounded** | Table 7: "Class V: >125 points very high mortality risk (10.0–24.5%)" |
 | `actions = null` | **Correct** | The only PESI-conditioned action (T23 early discharge) is a ceiling at the low-risk end. The intermediate-risk classification (Table 8, Figure 6) keys on "PESI class III–V" (≥86), but the action is "hospitalize/monitor" which is the default, not an `at_least` action the envelope can express. |
 
 ### 4.1 Shared citation with `spesi`
@@ -196,3 +198,14 @@ Items 1 and 2 held; item 3 not taken; item 4 is a corpus-side gap the closure di
 | 4. Table 7's footnote 'a' | **Unchanged, and out of code reach.** The scraper still does not capture that footnote; the closure made no change to the corpus side, and no verdict here depended on it. |
 
 `description` also carries Table 18's second low-end rule — "right ventricular assessment should be considered even at a low PESI (Class IIa, Level B)" — and keeps the distinction §5 draws: "The five classes are severity classes; they are not classes of recommendation."
+
+**Amended on the 2026-12-24 verification pass.** Two statements the closure had written about Table 7 were wrong, and this status block repeated neither — it quotes neither the class strings nor the score range.
+
+- The docstring and the `PESI_PUBLISHED_CLASS` comment said the parenthesised labels ("Class IV (High Risk)") are what Table 7 prints. It prints `Class IV: 106–125 points high mortality risk (4.0–11.4%)` — a numeral, a point range and a mortality phrase. The severity words are the score's own class names joined to the numeral, so `PESI_PUBLISHED_CLASS` is now labelled a **normalisation, not a quotation**, and the comment credits the numeral to the guideline while attributing the words to the class name the band slugs follow.
+- `description` claimed "Score ranges from 0 to 220". The accepted inputs produce **18 to 350** points (age 18-120 plus at most 230 points of sex, comorbidity and vital-sign criteria), and that is what `description` now states.
+
+Pinned by `TestCalculate::test_class_iv_high_risk`, `TestPublishedBandLadder::test_published_class_table_is_keyed_by_the_declared_slugs` and `TestCalculatorMetadata::test_the_class_map_that_discarded_the_label_is_gone`. The audit's §3(a) transcription of Table 7 was right, so the verdicts "Band `low` floor 66 / `moderate` 86 / `high` 106 / `very_high` 126 — grounded" are untouched; the defect was in what the module said about the table, not in the bands. The range correction leaves the ladder unchanged — 350 was never a floor and no band boundary sat inside the old claim.
+
+**Item weights, checked on the 2026-12-24 pass.** §3(a) states that Table 7 "prints the 11 PESI items with their weights" and then never transcribes them, so the audit could not have compared the module's coefficients to the node. `tbl_ehz405-T7` re-read: the module's ten non-age weights match Table 7 exactly — male sex +10, cancer +30, chronic heart failure +10, chronic pulmonary disease +10, pulse rate ≥110 +20, systolic BP <100 mmHg +30, respiratory rate +20, temperature <36 °C +20, altered mental status +60, arterial oxyhaemoglobin saturation <90% +20, plus age in years — which is what makes **18 the reachable floor and 350 the ceiling** (120 + 230) rather than the old "0 to 220". One boundary does differ: Table 7 prints "Respiratory rate **>30** breaths per min", the module awards the point at `respiratory_rate >= 30`, so a rate of exactly 30 scores +20 here and nothing in the guideline's printed wording. That is an arithmetic question in the module, not a citation error, and it is outside this file to fix; named here because the audit's §4 row "`definition=tbl_ehz405-T7` — Correct | Table 7 prints the items, weights, and five classes" is true of the node and says nothing about whether the module copies them faithfully.
+
+**Closed on the same pass.** The module now tests `respiratory_rate > 30`, matching the printed comparator, and the coefficient key follows it (`respiratory_rate_gt_30`). Sweep of the affected corner — every swept input with the rate exactly 30, ages 18 to 120, both sexes, all flag combinations, pulse at 80/120, systolic BP at 80/120, temperature at 35/37 °C, saturation at 85/95%: 7168 inputs. 1470 change band, **all downward one rung** (very_high→high 662, high→moderate 450, moderate→low 252, low→very_low 106), because the point is no longer awarded at 30; nothing else in the score or the ladder moves, and the pulse row's inclusive `≥110` is unchanged. `tests/test_pesi.py::TestCalculate::test_the_respiratory_rate_boundary_is_strict_as_the_table_prints` pins 30 → no point and 31 → +20.
