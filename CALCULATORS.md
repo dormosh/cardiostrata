@@ -74,6 +74,8 @@ The guideline's words (recommendation table row): “OAC is recommended for stro
 
 **Developed in** — Lip GY, Nieuwlaat R, Pisters R, Lane DA, Crijns HJ. Refining clinical risk stratification for predicting stroke and thromboembolism in atrial fibrillation using a novel risk factor-based approach: the Euro heart survey on atrial fibrillation. Chest 2010;137(2):263-272. doi:10.1378/chest.09-1584. PMID 19762550.
 
+**Guideline sources** — Table 8 (definition); Table 29 (band source, recommendation, graded action).
+
 **Bands**
 
 | Measure | Run ladder |
@@ -96,7 +98,7 @@ Band provenance, as verified: partially - the low band is printed with the code'
 
 Required: `age`, `sex`, `congestive_heart_failure`, `hypertension`, `diabetes`, `stroke_tia_thromboembolism`, `vascular_disease`
 
-**Standing warnings on this call**: `instrument_superseded` — disclosures the band cannot carry.
+**Standing warnings** — which appear depends on the input. The ones this module can emit: `instrument_superseded`. `core/warning_codes.py` registers what each code means.
 
 ---
 
@@ -112,6 +114,8 @@ The guideline's words (recommendation table row): “A CHA2DS2-VA score of 2 or 
 - `stroke_risk_points` — CHA2DS2-VA stroke risk points: ischaemic stroke or systemic embolism, no horizon (a point score), points; higher is worse
 
 **Developed in** — Lip GY, Nieuwlaat R, Pisters R, Lane DA, Crijns HJ. Refining clinical risk stratification for predicting stroke and thromboembolism in atrial fibrillation using a novel risk factor-based approach: the Euro heart survey on atrial fibrillation. Chest 2010;137(2):263-272. doi:10.1378/chest.09-1584. PMID 19762550.
+
+**Guideline sources** — Table 10 (definition); Recommendation Table 6 (band source, recommendation, graded action).
 
 **Bands**
 
@@ -132,6 +136,8 @@ Band provenance, as verified: not printed as bands - the 1 and 2 cut-offs are pr
 
 Required: `age`, `congestive_heart_failure`, `hypertension`, `diabetes`, `stroke_tia_thromboembolism`, `vascular_disease`
 
+**Standing warnings** — none: no call the test suite makes to this module discloses anything.
+
 ---
 
 ### HAS-BLED
@@ -148,6 +154,8 @@ Grades present in the cited text but keyed to something other than this score's 
 
 **Developed in** — Pisters R, Lane DA, Nieuwlaat R, de Vos CB, Crijns HJ, Lip GY. A novel user-friendly score (HAS-BLED) to assess 1-year risk of major bleeding in patients with atrial fibrillation: the Euro Heart Survey. Chest 2010;138(5):1093-1100. doi:10.1378/chest.10-0134. PMID 20299623.
 
+**Guideline sources** — Table 10 [ehaa612] (definition); Section 10.1.2 Bleeding risk assessment [ehaa612] (band source); Section 7.1 Risk stratification and strategies to improve outcome after percutaneous coronary intervention [ehx419] (band source); Section 9.2 Antiplatelet therapy and anticoagulant therapy [ehy339] (band source); Section 6.7.1. Assessment of bleeding risk (band source); Table 29 [ehaa612] (recommendation); Recommendation Table 12 (recommendation).
+
 **Bands**
 
 | Measure | Run ladder |
@@ -160,7 +168,7 @@ Band provenance, as verified: mismatch - only two levels are printed: low = 0-2 
 
 Required: `hypertension`, `abnormal_renal_function`, `abnormal_liver_function`, `stroke`, `bleeding_history`, `labile_inr`, `elderly`, `drug_usage`, `alcohol_usage`
 
-**Standing warnings on this call**: `scales_disagree`; `recommendation_superseded` — disclosures the band cannot carry.
+**Standing warnings** — which appear depends on the input. The ones this module can emit: `recommendation_superseded`; `scales_disagree`. `core/warning_codes.py` registers what each code means.
 
 ---
 
@@ -180,6 +188,8 @@ Grades present in the cited text but keyed to something other than this score's 
 
 **Developed in** — Yeh RW, Secemsky EA, Kereiakes DJ, et al. Development and validation of a prediction rule for benefit and harm of dual antiplatelet therapy beyond 1 year after percutaneous coronary intervention. JAMA 2016;315(16):1735-1749. doi:10.1001/jama.2016.3775. PMID 27022822.
 
+**Guideline sources** — Section 3.5 Risk stratification tools for ischaemia and bleeding risks (definition, band source); Table 3 (band source); Table 7 (recommendation).
+
 **Bands**
 
 | Measure | Run ladder |
@@ -191,6 +201,8 @@ Band provenance, as verified: printed - both the >=2/<2 split and the words high
 **Inputs** — 9 required, none optional
 
 Required: `age`, `current_smoker`, `diabetes`, `mi_presentation`, `prior_pci_or_mi`, `paclitaxel_eluting_stent`, `stent_diameter_lt_3mm`, `chf_lvef_lt_30`, `vein_graft_stent`
+
+**Standing warnings** — none: no call the test suite makes to this module discloses anything.
 
 ---
 
@@ -207,6 +219,8 @@ Grades present in the cited text but keyed to something other than this score's 
 - `precise_dapt_points` — PRECISE-DAPT bleeding risk points: out-of-hospital bleeding, no horizon (a point score), points; higher is worse
 
 **Developed in** — Costa F, van Klaveren D, James S, et al. Derivation and validation of the predicting bleeding complications in patients undergoing stent implantation and subsequent dual antiplatelet therapy (PRECISE-DAPT) score: a pooled analysis of individual-patient datasets from clinical trials. Lancet 2017;389(10073):1025-1034. doi:10.1016/S0140-6736(17)30397-5. PMID 28290994.
+
+**Guideline sources** — Table 3 (definition, band source, graded action); Table 7 (recommendation).
 
 **Bands**
 
@@ -226,6 +240,8 @@ Band provenance, as verified: printed - both rungs and their labels (high bleedi
 
 Required: `age`, `hemoglobin`, `wbc_count`, `creatinine_clearance`, `prior_spontaneous_bleeding`
 
+**Standing warnings** — none: no call the test suite makes to this module discloses anything.
+
 ---
 
 ### Khorana score
@@ -241,6 +257,8 @@ The guideline's words (section prose): “For ambulatory patients, VTE risk shou
 - `estimated_vte_risk_2.5m` — Estimated 2.5-month VTE risk: venous thromboembolism, 2.5 months, percent; higher is worse
 
 **Developed in** — Khorana AA, Kuderer NM, Culakova E, Lyman GH, Francis CW. Development and validation of a predictive model for chemotherapy-associated thrombosis. Blood 2008;111(10):4902-4907. doi:10.1182/blood-2007-10-116327. PMID 18216292.
+
+**Guideline sources** — Section 6.6.4. Anticoagulation therapy (definition, recommendation, graded action); Section 6.6.4. Anticoagulation therapy (recommendation).
 
 **Bands**
 
@@ -260,6 +278,8 @@ Band provenance, as verified: partially - only the >= 2 high-risk floor is print
 **Inputs** — 6 required, none optional
 
 Required: `cancer_type`, `platelet_count_x10e9_per_l`, `hemoglobin_g_dl`, `leukocyte_count_x10e9_per_l`, `bmi_kg_m2`, `receiving_erythropoiesis_stimulating_agent`
+
+**Standing warnings** — none: no call the test suite makes to this module discloses anything.
 
 ---
 
@@ -282,6 +302,8 @@ Grades present in the cited text but keyed to something other than this score's 
 - `death_or_mi_risk_1y` — 1-year mortality or MI: death or myocardial infarction within 1 year, 1 year, percent; higher is worse
 
 **Developed in** — Fox KA, Fitzgerald G, Puymirat E, et al. Should patients with acute coronary disease be stratified for management according to their risk? Derivation, external validation and outcomes using the updated GRACE risk score. BMJ Open 2014;4(2):e004425. doi:10.1136/bmjopen-2013-004425. PMID 24561498.
+
+**Guideline sources** — Section 8.2.2. Risk assessment (definition); Table 5 (band source, recommendation); Figure 8 (band source, recommendation).
 
 **Bands**
 
@@ -310,7 +332,7 @@ Required: `age`, `heart_rate`, `systolic_bp`, `cardiac_arrest`, `elevated_cardia
 Every substitution is also reported per call in `variables[]`, with the raw value,
 the value used, and prose saying what happened in between.
 
-**Standing warnings on this call**: `no_published_risk_categories` — disclosures the band cannot carry.
+**Standing warnings** — which appear depends on the input. The ones this module can emit: `no_published_risk_categories`; `predictor_ignored`. `core/warning_codes.py` registers what each code means.
 
 ---
 
@@ -327,6 +349,8 @@ Grades present in the cited text but keyed to something other than this score's 
 - `duke_treadmill_score` — Duke Treadmill Score: cardiovascular death, no horizon (a point score), points; higher is better
 
 **Developed in** — Mark DB, Shaw L, Harrell FE Jr, et al. Prognostic value of a treadmill exercise score in outpatients with suspected coronary artery disease. N Engl J Med 1991;325(12):849-853. doi:10.1056/NEJM199109193251204. PMID 1875969.
+
+**Guideline sources** — Recommendation Table 14 (band source, recommendation); Table 6 [ehz425] (band source); Section 3.2.3. Exercise electrocardiogram testing (graded action).
 
 **Bands**
 
@@ -345,6 +369,8 @@ Band provenance, as verified: partially - only the high-risk floor (< -10) is ES
 **Inputs** — 3 required, none optional
 
 Required: `exercise_time`, `max_st_depression`, `angina_index`
+
+**Standing warnings** — none: no call the test suite makes to this module discloses anything.
 
 ---
 
@@ -366,6 +392,8 @@ The guideline's words (recommendation table row): “It is recommended that the 
 - `estimated_pe_prevalence_two_level_pct` — Observed PE prevalence for the two-level PE-likely classification: confirmed pulmonary embolism, no horizon (a point score), percent; higher is worse
 
 **Developed in** — Le Gal G, Righini M, Roy PM, et al. Prediction of pulmonary embolism in the emergency department: the revised Geneva score. Ann Intern Med 2006;144(3):165-171. doi:10.7326/0003-4819-144-3-200602070-00004. PMID 16461960.
+
+**Guideline sources** — Table 5 (definition, band source); Table 17 (recommendation, graded action).
 
 **Bands**
 
@@ -402,6 +430,8 @@ Required: `age`, `heart_rate`, `previous_pe_or_dvt`, `surgery_or_fracture_within
 Every substitution is also reported per call in `variables[]`, with the raw value,
 the value used, and prose saying what happened in between.
 
+**Standing warnings** — none: no call the test suite makes to this module discloses anything.
+
 ---
 
 ### PESI
@@ -418,6 +448,8 @@ Grades present in the cited text but keyed to something other than this score's 
 
 **Developed in** — Aujesky D, Obrosky DS, Stone RA, et al. Derivation and validation of a prognostic model for pulmonary embolism. Am J Respir Crit Care Med 2005;172(8):1041-1046. doi:10.1164/RCCM.200506-862OC. PMID 16020800.
 
+**Guideline sources** — Table 7 (definition, band source); Table 18 (recommendation).
+
 **Bands**
 
 | Measure | Run ladder |
@@ -429,6 +461,8 @@ Band provenance, as verified: printed - the five point floors (66/86/106/126) an
 **Inputs** — 11 required, none optional
 
 Required: `age`, `sex`, `cancer_history`, `heart_failure_history`, `chronic_lung_disease`, `heart_rate`, `systolic_bp`, `respiratory_rate`, `temperature`, `altered_mental_status`, `oxygen_saturation`
+
+**Standing warnings** — none: no call the test suite makes to this module discloses anything.
 
 ---
 
@@ -446,6 +480,8 @@ Grades present in the cited text but keyed to something other than this score's 
 
 **Developed in** — Jiménez D, Aujesky D, Moores L, et al. Simplification of the pulmonary embolism severity index for prognosticating patients with confirmed pulmonary embolism. Arch Intern Med 2010;170(15):1383-1389. doi:10.1001/ARCHINTERNMED.2010.199. PMID 20696966.
 
+**Guideline sources** — Table 7 (definition, band source); Table 18 (recommendation).
+
 **Bands**
 
 | Measure | Run ladder |
@@ -457,6 +493,8 @@ Band provenance, as verified: printed - the binary split at 1 point is Table 7's
 **Inputs** — 6 required, none optional
 
 Required: `age`, `cancer_history`, `chronic_cardiopulmonary_disease`, `heart_rate`, `systolic_bp`, `oxygen_saturation`
+
+**Standing warnings** — none: no call the test suite makes to this module discloses anything.
 
 ---
 
@@ -475,6 +513,8 @@ The guideline's words (section prose — Section 6.2.7. Comprehensive prognostic
 - `estimated_1y_mortality_pct` — Estimated 1-year mortality: death from any cause, 1 year, percent; higher is worse
 
 **Developed in** — Kylhammar D, Kjellström B, Hjalmarsson C, et al. A comprehensive risk stratification at early follow-up determines prognosis in pulmonary arterial hypertension. Eur Heart J 2018;39(47):4175-4181. doi:10.1093/eurheartj/ehx257. PMID 28575277.
+
+**Guideline sources** — Table 16 (definition, band source); Figure 9 (recommendation, graded action).
 
 **Bands**
 
@@ -527,6 +567,8 @@ Required: none — every input may be omitted, and the model's own validation de
 Every substitution is also reported per call in `variables[]`, with the raw value,
 the value used, and prose saying what happened in between.
 
+**Standing warnings** — which appear depends on the input. The ones this module can emit: `clinician_override`; `key_variables_not_graded`; `predictor_ignored`. `core/warning_codes.py` registers what each code means.
+
 ---
 
 ### Four-strata risk
@@ -542,6 +584,8 @@ The guideline's words (section prose — Section 6.2.7. Comprehensive prognostic
 - `estimated_1y_mortality_pct` — Estimated 1-year mortality: death from any cause, 1 year, percent; higher is worse
 
 **Developed in** — Hoeper MM, Pausch C, Olsson KM, et al. COMPERA 2.0: a refined four-stratum risk assessment model for pulmonary arterial hypertension. Eur Respir J 2022;60(1):2100711. doi:10.1183/13993003.02311-2021. PMID 34737226.
+
+**Guideline sources** — Table 18 (definition, band source); Section 6.2.7. Comprehensive prognostic evaluation, risk assessment, and treatment goals (band source); Figure 9 (recommendation, graded action); Table 20 (graded action).
 
 **Bands**
 
@@ -571,6 +615,8 @@ Required: `who_functional_class`, `six_minute_walk_distance_m`
 Every substitution is also reported per call in `variables[]`, with the raw value,
 the value used, and prose saying what happened in between.
 
+**Standing warnings** — which appear depends on the input. The ones this module can emit: `cut_off_provenance`; `guideline_gap`. `core/warning_codes.py` registers what each code means.
+
 ---
 
 ### REVEAL 2.0
@@ -585,6 +631,8 @@ The guideline's words (section prose — Section 6.2.7. Comprehensive prognostic
 - `pah_mortality_points` — REVEAL 2.0 PAH risk points: death from any cause, 1 year, points; higher is worse
 
 **Developed in** — Benza RL, et al. Predicting survival in patients with pulmonary arterial hypertension: the REVEAL risk score calculator 2.0. Chest 2019;156(2):323-337. PMID 30772387.
+
+**Guideline sources** — Section 6.2.7. Comprehensive prognostic evaluation, risk assessment, and treatment goals (definition, recommendation); Table 20 (recommendation, graded action).
 
 **Bands**
 
@@ -613,7 +661,7 @@ Required: `who_group1_subgroup`, `age`, `sex`, `renal_insufficiency`, `nyha_clas
 Every substitution is also reported per call in `variables[]`, with the raw value,
 the value used, and prose saying what happened in between.
 
-**Standing warnings on this call**: `guideline_gap` — disclosures the band cannot carry.
+**Standing warnings** — which appear depends on the input. The ones this module can emit: `guideline_gap`. `core/warning_codes.py` registers what each code means.
 
 ---
 
@@ -629,6 +677,8 @@ The guideline's words (section prose): “REVEAL Lite 2 provides accurate predic
 - `pah_mortality_points` — REVEAL Lite 2 PAH risk points: death from any cause, 1 year, points; higher is worse
 
 **Developed in** — Benza RL, Kanwar MK, Raina A, et al. Development and validation of an abridged version of the REVEAL 2.0 risk score calculator, REVEAL Lite 2, for use in patients with pulmonary arterial hypertension. Chest 2021;159(1):337-346. doi:10.1016/j.chest.2020.08.2069. PMID 32882243.
+
+**Guideline sources** — Section 6.2.7. Comprehensive prognostic evaluation, risk assessment, and treatment goals (definition, recommendation); Section 6.2.7. Comprehensive prognostic evaluation, risk assessment, and treatment goals (recommendation).
 
 **Bands**
 
@@ -650,7 +700,7 @@ Required: `six_minute_walk_distance`, `nyha_class`, `systolic_bp`, `heart_rate`,
 Every substitution is also reported per call in `variables[]`, with the raw value,
 the value used, and prose saying what happened in between.
 
-**Standing warnings on this call**: `guideline_gap` — disclosures the band cannot carry.
+**Standing warnings** — which appear depends on the input. The ones this module can emit: `guideline_gap`. `core/warning_codes.py` registers what each code means.
 
 ---
 
@@ -668,6 +718,8 @@ The guideline's words (recommendation table row): “In apparently healthy peopl
 - `cvd_risk_10y` — 10-year risk of fatal and non-fatal atherothrombotic CVD: fatal and non-fatal cardiovascular disease, 10 years, percent; higher is worse
 
 **Developed in** — SCORE2 Working Group and ESC Cardiovascular Risk Collaboration. SCORE2 risk prediction algorithms: new models to estimate 10-year risk of cardiovascular disease in Europe. Eur Heart J 2021;42(25):2439-2454. doi:10.1093/eurheartj/ehab309. PMID 34120177.
+
+**Guideline sources** — Section 3.2.3. Cardiovascular disease risk classification (definition); Table 5 (band source); Table 23 (recommendation, graded action).
 
 **Bands**
 
@@ -691,6 +743,8 @@ Band provenance, as verified: printed (code's score2 buckets reproduce the <50 a
 
 Required: `age`, `sex`, `smoking`, `sbp`, `total_cholesterol`, `hdl_cholesterol`, `region`
 
+**Standing warnings** — none: no call the test suite makes to this module discloses anything.
+
 ---
 
 ### SCORE2-OP
@@ -705,6 +759,8 @@ The guideline's words (recommendation table row): “In apparently healthy peopl
 - `cvd_risk_10y` — 10-year risk of fatal and non-fatal atherothrombotic CVD: fatal and non-fatal cardiovascular disease, 10 years, percent; higher is worse
 
 **Developed in** — SCORE2-OP Working Group and ESC Cardiovascular Risk Collaboration. SCORE2-OP risk prediction algorithms: estimating incident cardiovascular event risk in individuals aged 70-89 years in Europe. Eur Heart J 2021;42(25):2455-2467. doi:10.1093/eurheartj/ehab312. PMID 34120185.
+
+**Guideline sources** — Section 3.2.3. Cardiovascular disease risk classification (definition); Table 5 (band source); Table 23 (recommendation, graded action).
 
 **Bands**
 
@@ -725,6 +781,8 @@ Band provenance, as verified: printed - code's 7.5 / 15 cut-offs match the >=70-
 
 Required: `age`, `sex`, `diabetes`, `smoking`, `sbp`, `total_cholesterol`, `hdl_cholesterol`, `region`
 
+**Standing warnings** — which appear depends on the input. The ones this module can emit: `saturation_risk`. `core/warning_codes.py` registers what each code means.
+
 ---
 
 ### SCORE2-Diabetes
@@ -740,6 +798,8 @@ Grades present in the cited text but keyed to something other than this score's 
 - `cvd_risk_10y` — 10-year risk of fatal and non-fatal atherothrombotic CVD: fatal and non-fatal cardiovascular disease, 10 years, percent; higher is worse
 
 **Developed in** — SCORE2-Diabetes Working Group and the ESC Cardiovascular Risk Collaboration. SCORE2-Diabetes: 10-year cardiovascular risk estimation in type 2 diabetes: a co-authored clinical practice guideline of the ESC and the EASD. Eur Heart J 2023;44(28):2544-2556. doi:10.1093/eurheartj/ehad260. PMID 37247330.
+
+**Guideline sources** — Section 4.1.2. SCORE2-Diabetes: estimating 10-year cardiovascular disease risk (definition); Table 7 (band source); Table 12 (recommendation); Recommendation Table 2 (recommendation); Recommendation Table 7 [ehag098] (recommendation); Section 4.1.2. SCORE2-Diabetes: estimating 10-year cardiovascular disease risk (recommendation).
 
 **Bands**
 
@@ -760,6 +820,8 @@ Required: `age`, `sex`, `diabetes`, `smoking`, `sbp`, `total_cholesterol`, `hdl_
 Every substitution is also reported per call in `variables[]`, with the raw value,
 the value used, and prose saying what happened in between.
 
+**Standing warnings** — which appear depends on the input. The ones this module can emit: `predictor_ignored`; `saturation_risk`. `core/warning_codes.py` registers what each code means.
+
 ---
 
 ### SCORE2-HF
@@ -775,6 +837,8 @@ The guideline's words (section prose (ungraded); also a named row, ungraded, in 
 - `hf_risk_30y` — 30-year risk of incident heart failure: new heart failure, 30 years, percent; higher is worse
 
 **Developed in** — SCORE2-HF Writing Group and European Society of Cardiology's Cardiovascular Risk Collaboration. Prediction of incident heart failure in individuals without prior cardiovascular disease: the SCORE2-HF risk model. Eur Heart J 2026;47(34):4758-4772. doi:10.1093/eurheartj/ehag154. PMID 41810943, PMC13549722.
+
+**Guideline sources** — Section 4.1.2. Risk scores for individuals without heart failure (definition, recommendation); Table 4 [ehag098] (recommendation).
 
 **Bands**
 
@@ -797,7 +861,7 @@ Required: `age`, `sex`, `systolic_bp`, `bmi`, `current_smoking`, `antihypertensi
 Every substitution is also reported per call in `variables[]`, with the raw value,
 the value used, and prose saying what happened in between.
 
-**Standing warnings on this call**: `do_not_sum_with_score2_cvd`; `no_published_risk_categories` — disclosures the band cannot carry.
+**Standing warnings** — which appear depends on the input. The ones this module can emit: `do_not_sum_with_score2_cvd`; `no_published_risk_categories`; `predictor_ignored`; `value_not_available`. `core/warning_codes.py` registers what each code means.
 
 ---
 
@@ -814,6 +878,8 @@ The guideline's words (section prose): “Risk stratification tools for secondar
 
 **Developed in** — Dorresteijn JA, Visseren FL, Wassink AM, et al. Development and validation of a prediction rule for recurrent vascular events based on a cohort study of patients with arterial disease: the SMART risk score. Heart 2013;99(12):866-872. doi:10.1136/heartjnl-2013-303640. PMID 23574971.
 
+**Guideline sources** — Section 3.2.3. Cardiovascular disease risk classification (definition, recommendation).
+
 **Bands**
 
 | Measure | Run ladder |
@@ -826,7 +892,7 @@ Band provenance, as verified: not printed - consistent with the code's no-bands 
 
 Required: `age`, `sex`, `diabetes`, `current_smoking`, `systolic_bp`, `total_cholesterol`, `hdl_cholesterol`, `hscrp`, `egfr`, `years_since_first_event`, `cad`, `cevd`, `aaa`, `pad`
 
-**Standing warnings on this call**: `no_published_risk_categories` — disclosures the band cannot carry.
+**Standing warnings** — which appear depends on the input. The ones this module can emit: `no_published_risk_categories`; `saturation_risk`. `core/warning_codes.py` registers what each code means.
 
 ---
 
@@ -852,6 +918,8 @@ Grades present in the cited text but keyed to something other than this score's 
 - `ascvd_risk_10y` — 10-year risk of a recurrent atherosclerotic cardiovascular event: a recurrent atherosclerotic event, 10 years, percent; higher is worse
 
 **Developed in** — Hageman SHJ, McKay AJ, Ueda P, et al. Estimation of recurrent atherosclerotic cardiovascular event risk in patients with established cardiovascular disease: the updated SMART2 algorithm. Eur Heart J 2022;43(18):1715-1727. doi:10.1093/eurheartj/ehac056.
+
+**Guideline sources** — Table 4 (definition); Recommendation Table 7 (recommendation).
 
 **Bands**
 
@@ -881,7 +949,7 @@ Required: `age`, `sex`, `aspirin`, `current_smoking`, `diabetes`, `systolic_bp`,
 Every substitution is also reported per call in `variables[]`, with the raw value,
 the value used, and prose saying what happened in between.
 
-**Standing warnings on this call**: `saturation_risk`; `no_published_risk_categories` — disclosures the band cannot carry.
+**Standing warnings** — which appear depends on the input. The ones this module can emit: `no_published_risk_categories`; `saturation_risk`. `core/warning_codes.py` registers what each code means.
 
 ---
 
@@ -900,6 +968,8 @@ The guideline's words (section prose (ungraded 'may be considered'); the score i
 - `hf_free_life_expectancy` — Age at which predicted heart failure-free survival falls below 50%: new heart failure, no horizon (a point score), years; higher is better
 
 **Developed in** — Reitsma TH, Lim CE, Gynnild MN, Kaptoge S, Loo L, Holtrop J, et al; UCC-SMART study group & the ESC Cardiovascular Risk Collaboration. Prediction of incident heart failure in established atherosclerotic cardiovascular disease: the SMART2-HF model. Eur Heart J 2026;47(34):4743-4757. doi:10.1093/eurheartj/ehag153. PMID 41810961, PMC13549727.
+
+**Guideline sources** — Section 4.1.2. Risk scores for individuals without heart failure (definition, recommendation); Table 4 [ehag098] (recommendation).
 
 **Bands**
 
@@ -924,7 +994,7 @@ Required: `age`, `sex`, `years_since_ascvd`, `cad`, `cevd`, `pad`, `aaa`, `atria
 Every substitution is also reported per call in `variables[]`, with the raw value,
 the value used, and prose saying what happened in between.
 
-**Standing warnings on this call**: `do_not_sum_with_score2_cvd`; `no_published_risk_categories` — disclosures the band cannot carry.
+**Standing warnings** — which appear depends on the input. The ones this module can emit: `do_not_sum_with_score2_cvd`; `extrapolated_predictor`; `lifetable_interval_clamped`; `median_age_censored`; `no_published_risk_categories`. `core/warning_codes.py` registers what each code means.
 
 ---
 
@@ -944,6 +1014,8 @@ The nearest text in the corpus, about a different instrument (section prose): �
 - `stroke_risk_10y` — 10-year risk of stroke: stroke, 10 years, percent; higher is worse
 
 **Developed in** — Khan SS, Matsushita K, Sang Y, et al. Development and validation of the American Heart Association's PREVENT equations. Circulation 2024;149(6):430-449. doi:10.1161/CIRCULATIONAHA.123.067626. PMID 37947085.
+
+**Guideline sources** — Section 4.1.2. Risk scores for individuals without heart failure [ehag100] (band source, recommendation).
 
 **Bands**
 
@@ -969,7 +1041,7 @@ Required: `age`, `sex`, `sbp`, `bp_tx`, `total_c`, `hdl_c`, `statin`, `dm`, `smo
 Every substitution is also reported per call in `variables[]`, with the raw value,
 the value used, and prose saying what happened in between.
 
-**Standing warnings on this call**: `no_esc_anchor`; `no_published_risk_categories` — disclosures the band cannot carry.
+**Standing warnings** — which appear depends on the input. The ones this module can emit: `no_esc_anchor`; `no_published_risk_categories`. `core/warning_codes.py` registers what each code means.
 
 ---
 
@@ -985,6 +1057,8 @@ The guideline's words (section prose): “The most contemporary relevant data co
 - `cvd_risk_10y` — 10-year risk of cardiovascular disease: cardiovascular disease, 10 years, percent; higher is worse
 
 **Developed in** — Hippisley-Cox J, Coupland C, Brindle P. Development and validation of QRISK3 risk prediction algorithms to estimate future risk of cardiovascular disease: prospective cohort study. BMJ 2017;357:j2099. doi:10.1136/bmj.j2099. PMID 28536104.
+
+**Guideline sources** — Section 3.3.2. Ethnicity [ehab484] (band source, recommendation); Table 5 [ehab484] (band source).
 
 **Bands**
 
@@ -1005,7 +1079,7 @@ Required: `age`, `sex`, `bmi`, `cholesterol_hdl_ratio`, `systolic_bp`, `systolic
 Every substitution is also reported per call in `variables[]`, with the raw value,
 the value used, and prose saying what happened in between.
 
-**Standing warnings on this call**: `no_esc_anchor` — disclosures the band cannot carry.
+**Standing warnings** — which appear depends on the input. The ones this module can emit: `no_esc_anchor`; `saturation_risk`. `core/warning_codes.py` registers what each code means.
 
 ---
 
@@ -1022,6 +1096,8 @@ The guideline's words (section prose): “Resistant hypertension is associated w
 
 **Developed in** — D'Agostino RB Sr, Vasan RS, Pencina MJ, et al. General cardiovascular risk profile for use in primary care: the Framingham Heart Study. Circulation 2008;117(6):743-753. doi:10.1161/CIRCULATIONAHA.107.699579. PMID 18212285.
 
+**Guideline sources** — Section 8.1.2 Pseudo-resistant hypertension [ehy339] (band source); Section 4.2. Risk factors [ehae179] (band source).
+
 **Bands**
 
 | Measure | Run ladder |
@@ -1034,7 +1110,7 @@ Band provenance, as verified: not printed - the low/moderate/high 10% / 20% hard
 
 Required: `age`, `sex`, `smoker`, `total_cholesterol`, `hdl_cholesterol`, `systolic_bp`, `bp_medication`
 
-**Standing warnings on this call**: `no_esc_anchor` — disclosures the band cannot carry.
+**Standing warnings** — which appear depends on the input. The ones this module can emit: `no_esc_anchor`; `saturation_risk`. `core/warning_codes.py` registers what each code means.
 
 ---
 
@@ -1080,6 +1156,8 @@ The guideline's words (section prose): “the more recent ESC initiated LIFE-HF 
 - `treatment_hazard_ratio` — Net hazard ratio applied to the cardiovascular functions: not an outcome: an input-derived total, no horizon (a point score), ratio; higher is worse
 
 **Developed in** — Burger PM, Savarese G, Tromp J, et al. Personalized lifetime prediction of survival and treatment benefit in patients with heart failure with reduced ejection fraction: The LIFE-HF model. Eur J Heart Fail 2023;25:1962-1975. doi:10.1002/ejhf.3028. PMID 37691140.
+
+**Guideline sources** — Section 4.3. Risk prediction in patients with established heart failure (definition, recommendation).
 
 **Bands**
 
@@ -1135,7 +1213,7 @@ Required: `age`, `sex`, `lvef`, `nyha_class`, `prior_hf_hospitalization`, `diabe
 Every substitution is also reported per call in `variables[]`, with the raw value,
 the value used, and prose saying what happened in between.
 
-**Standing warnings on this call**: `do_not_sum_with_score2_cvd`; `no_published_risk_categories` — disclosures the band cannot carry.
+**Standing warnings** — which appear depends on the input. The ones this module can emit: `counterfactual_method`; `do_not_sum_with_score2_cvd`; `no_published_risk_categories`; `value_not_available`. `core/warning_codes.py` registers what each code means.
 
 ---
 
@@ -1164,6 +1242,8 @@ The guideline's words (a column, not a sentence, of the score-overview grid — 
 - `treatment_hazard_ratio` — Net hazard ratio applied to the heart failure hospitalization or cardiovascular death function: not an outcome: an input-derived total, no horizon (a point score), ratio; higher is worse
 
 **Developed in** — Reitsma TH, Savarese G, Kuzma L, Deo SV, Pennells L, Hageman SHJ, et al; CVD-COVID-UK/COVID-IMPACT Consortium & the ESC Cardiovascular Risk Collaboration. Risk prediction in patients with heart failure with preserved ejection fraction: the LIFE-Preserved model. Eur Heart J 2026;47(34):4773-4788. doi:10.1093/eurheartj/ehag182. PMID 41810940, PMC13549728.
+
+**Guideline sources** — Section 4.3. Risk prediction in patients with established heart failure (definition, recommendation); Table 4 [ehag098] (recommendation).
 
 **Bands**
 
@@ -1199,7 +1279,7 @@ Required: `age`, `sex`, `lvef`, `diabetes`, `current_smoking`, `hf_hospitalizati
 Every substitution is also reported per call in `variables[]`, with the raw value,
 the value used, and prose saying what happened in between.
 
-**Standing warnings on this call**: `external_validation_gap`; `do_not_sum_with_score2_cvd`; `no_published_risk_categories` — disclosures the band cannot carry.
+**Standing warnings** — which appear depends on the input. The ones this module can emit: `counterfactual_method`; `do_not_sum_with_score2_cvd`; `external_validation_gap`; `no_published_risk_categories`; `regimen_adjustment_applied`; `value_not_available`. `core/warning_codes.py` registers what each code means.
 
 ---
 
@@ -1218,6 +1298,8 @@ Grades present in the cited text but keyed to something other than this score's 
 - `in_hospital_mortality_pct` — Risk of in-hospital mortality after major cardiac surgery: death during the hospital stay, during the hospital stay, percent; higher is worse
 
 **Developed in** — Nashef SA, Roques F, Sharples LD, Nilsson J, Smith C, Goldstone AR, Lockowandt U. EuroSCORE II. Eur J Cardiothorac Surg 2012;41(4):734-744; discussion 744-745. doi:10.1093/ejcts/ezs043. PMID 22378855.
+
+**Guideline sources** — Section 5.2. Assessment of comorbidities and risk stratification (definition); Recommendation Table 4 (band source, recommendation); Table 4 (band source, recommendation); Figure 4 [ehab395] (band source); Section 12.3.1 Aortic stenosis [ehab368] (band source); Section 4.4.4. Assessment of clinical risk and anatomical complexity [ehae177] (band source); Section 5.3.1 Criteria for decision-making [ehy394] (band source).
 
 **Bands**
 
@@ -1242,7 +1324,7 @@ Required: `age`, `sex`, `nyha_class`, `ccs_class_4`, `iddm`, `extracardiac_arter
 Every substitution is also reported per call in `variables[]`, with the raw value,
 the value used, and prose saying what happened in between.
 
-**Standing warnings on this call**: `guideline_gap` — disclosures the band cannot carry.
+**Standing warnings** — which appear depends on the input. The ones this module can emit: `guideline_gap`; `saturation_risk`. `core/warning_codes.py` registers what each code means.
 
 ---
 
@@ -1260,6 +1342,8 @@ Grades present in the cited text but keyed to something other than this score's 
 - `mace_risk_30d` — 30-day risk of myocardial infarction, cardiac arrest or death: myocardial infarction, cardiac arrest or death, 30 days, percent; higher is worse
 
 **Developed in** — Lee TH, Marcantonio ER, Mangione CM, et al. Derivation and prospective validation of a simple index for prediction of cardiac risk of major noncardiac surgery. Circulation 1999;100(10):1043-1049. doi:10.1161/01.CIR.100.10.1043. PMID 10477528.
+
+**Guideline sources** — Table 6 (definition); Recommendation Table 2 (recommendation).
 
 **Bands**
 
@@ -1282,6 +1366,8 @@ Required: `history_of_ischaemic_heart_disease`, `history_of_congestive_heart_fai
 Every substitution is also reported per call in `variables[]`, with the raw value,
 the value used, and prose saying what happened in between.
 
+**Standing warnings** — which appear depends on the input. The ones this module can emit: `boundary_inclusiveness_disagrees`; `guideline_gap`; `no_published_risk_categories`. `core/warning_codes.py` registers what each code means.
+
 ---
 
 ## Inherited cardiac disease
@@ -1298,6 +1384,8 @@ The guideline's words (figure): “HCM-risk scores -> stratified into: Low risk 
 - `scd_risk_5y` — 5-year risk of sudden cardiac death: sudden cardiac death, 5 years, percent; higher is worse
 
 **Developed in** — O'Mahony C, Jichi F, Pavlou M, et al, on behalf of the ESC Working Group on Myocardial and Pericardial Diseases. A novel clinical risk prediction model for sudden cardiac death in hypertrophic cardiomyopathy (HCM Risk-SCD). Eur Heart J 2014;35(30):2010-2020. doi:10.1093/eurheartj/eht439. PMID 24126876.
+
+**Guideline sources** — Section 7.1.5. Sudden cardiac death prevention in hypertrophic cardiomyopathy (definition); Figure 16 (band source, recommendation, graded action); Recommendation Table 30 [ehac262] (recommendation); Recommendation Table 23 (recommendation).
 
 **Bands**
 
@@ -1318,6 +1406,8 @@ Band provenance, as verified: printed - the three bands and their boundaries (<4
 
 Required: `age`, `max_wall_thickness`, `la_diameter`, `max_lvot_gradient`, `family_history_scd`, `nsvt`, `unexplained_syncope`
 
+**Standing warnings** — none: no call the test suite makes to this module discloses anything.
+
 ---
 
 ### LMNA-risk VTA
@@ -1334,6 +1424,8 @@ Grades present in the cited text but keyed to something other than this score's 
 
 **Developed in** — Wahbi K, Ben Yaou R, Gandjbakhch E, et al. Development and validation of a new risk prediction score for life-threatening ventricular tachyarrhythmias in laminopathies. Circulation 2019;140(4):293-302. doi:10.1161/CIRCULATIONAHA.118.039410. PMID 31155932.
 
+**Guideline sources** — Table 21 (definition, recommendation); Recommendation Table 26 (recommendation); Recommendation Table 28 [ehac262] (recommendation); Section 7.3.5. Sudden cardiac death prevention in non-dilated left ventricular cardiomyopathy (recommendation); Figure 17 (recommendation); Section 7.2.5. Sudden cardiac death prevention in dilated cardiomyopathy (recommendation); Figure 16 (recommendation); Section 7.1.3. Cardiomyopathies [ehac262] (recommendation).
+
 **Bands**
 
 | Measure | Run ladder |
@@ -1346,7 +1438,7 @@ Band provenance, as verified: not printed - no low/intermediate/high categories 
 
 Required: `sex`, `non_missense_mutation`, `av_block`, `nsvt`, `lvef`
 
-**Standing warnings on this call**: `guideline_gap`; `no_published_risk_categories` — disclosures the band cannot carry.
+**Standing warnings** — which appear depends on the input. The ones this module can emit: `guideline_gap`; `no_published_risk_categories`. `core/warning_codes.py` registers what each code means.
 
 ---
 
@@ -1364,6 +1456,8 @@ Grades present in the cited text but keyed to something other than this score's 
 
 **Developed in** — Verstraelen TE, van Lint FHM, Bosman LP, et al. Prediction of ventricular arrhythmia in phospholamban p.Arg14del mutation carriers: reaching the frontiers of individual risk prediction. Eur Heart J 2021;42(29):2842-2850. doi:10.1093/eurheartj/ehab294. PMID 34113975.
 
+**Guideline sources** — Table 21 (definition, recommendation); Recommendation Table 26 (recommendation); Section 7.3.5. Sudden cardiac death prevention in non-dilated left ventricular cardiomyopathy (recommendation); Figure 17 (recommendation); Section 7.2.5. Sudden cardiac death prevention in dilated cardiomyopathy (recommendation); Figure 16 (recommendation); Section 7.1.3. Cardiomyopathies [ehac262] (recommendation).
+
 **Bands**
 
 | Measure | Run ladder |
@@ -1376,7 +1470,7 @@ Band provenance, as verified: not printed - Table 21 names the calculator and pr
 
 Required: `lvef`, `twi_count`, `low_amplitude_qrs`, `pvc_burden`
 
-**Standing warnings on this call**: `guideline_gap`; `no_published_risk_categories` — disclosures the band cannot carry.
+**Standing warnings** — which appear depends on the input. The ones this module can emit: `guideline_gap`; `no_published_risk_categories`. `core/warning_codes.py` registers what each code means.
 
 ---
 
@@ -1392,6 +1486,8 @@ The guideline's words (recommendation table row): “It is recommended that LQTS
 - `lqts_diagnostic_points` — Modified long QT syndrome diagnostic score: long QT syndrome, no horizon (a point score), points; higher is worse
 
 **Developed in** — Schwartz PJ, Moss AJ, Vincent GM, Crampton RS. Diagnostic criteria for the long QT syndrome. An update. Circulation 1993;88(2):782-4. PMID 8339437.
+
+**Guideline sources** — Table 10 (definition); Section 7.2.2. Long QT syndrome (including acquired long QT syndrome) (band source, recommendation); Recommendation Table 41 (band source, recommendation, graded action).
 
 **Bands**
 
@@ -1411,7 +1507,7 @@ Band provenance, as verified: partially - the >=3.5 'high' rung is ESC text (as 
 
 Required: `sex`, `qtc_ms`, `qtc_ge_480_in_fourth_minute_of_recovery`, `torsade_de_pointes`, `t_wave_alternans`, `notched_t_wave_in_three_leads`, `low_heart_rate_for_age`, `syncope`, `family_member_with_definite_lqts`, `unexplained_scd_first_degree_under_30`, `pathogenic_mutation`
 
-**Standing warnings on this call**: `measurement_convention_assumed` — disclosures the band cannot carry.
+**Standing warnings** — which appear depends on the input. The ones this module can emit: `boundary_is_exclusive`; `diagnosis_without_confirming_measurement`; `genetic_finding_implications`; `measurement_convention_assumed`. `core/warning_codes.py` registers what each code means.
 
 ---
 

@@ -207,7 +207,7 @@ That is what the envelope actually says — the agent is reading `band`, `band_s
   "calculator_id": "cha2ds2_vasc",
   "provenance": {
     "contract_version": "1.0.0",
-    "package_version": "0.3.2",
+    "package_version": "0.3.3",
     "corpus_stamp": "esc-index/ed4c6b298d"
   },
   "guideline": {
@@ -373,7 +373,7 @@ Calculators that accept an incomplete variable set return the grading detail as 
   "calculator_id": "pah_risk_3strata",
   "provenance": {
     "contract_version": "1.0.0",
-    "package_version": "0.3.2",
+    "package_version": "0.3.3",
     "corpus_stamp": "esc-index/ed4c6b298d"
   },
   "guideline": {
