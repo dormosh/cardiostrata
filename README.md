@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <strong>33 calculators — 16 with formal ESC recommendation (Class I / IIa).</strong>
+  <strong>33 calculators — 14 with an ESC recommendation class attached to their use, 9 carrying that grade as data in the payload.</strong>
 </p>
 
 ---
@@ -32,7 +32,7 @@ Cardiovascular risk assessment is broken for AI-assisted workflows:
 
 CardioRiskMCP splits the work: the **LLM extracts** variables from natural language; **CardioRiskMCP computes** the exact score from published algorithms. This tool-augmented pattern raises accuracy from **40.9% to 87.7%** (AgentMD, *Nature Communications* 2025).
 
-33 cardiovascular risk calculators — **16 with formal ESC recommendation (Class I / IIa)** — implemented as Pydantic-validated, deterministic MCP tools. No hallucination. No approximation.
+33 cardiovascular risk calculators — **14 with an ESC recommendation class attached to their use, 9 carrying that grade as machine-readable action data** — implemented as Pydantic-validated, deterministic MCP tools. No hallucination. No approximation.
 
 ## Overview
 
@@ -600,6 +600,13 @@ Two things that example shows and the old three-field response could not. `estim
 
 ## Available Risk Calculators
 
+The full reference is [CALCULATORS.md](CALCULATORS.md): per calculator, the development
+paper with its PMID, the ESC guideline edition that stands behind it, the printed table or
+figure that grades it, the class and level as printed, the band cut-offs and where they come
+from, the outcome and horizon, and which inputs are required versus defaulted or imputed.
+That page is pinned to the code by `tests/test_calculators_doc_agrees_with_code.py`, and
+every guideline claim on it was re-read against the ESC corpus on 2026-12-24.
+
 | Calculator | Category | Purpose | ESC Guideline | Recommendation |
 |-----------|----------|---------|--------------|---------------|
 | `score2` | CVD Prevention | 10-year ASCVD risk (40–69) | ESC CVD Prevention 2021 §3.2.3 + Table 5 (age-specific categories) + Table 23 | Class I, Level B (Table 23, risk estimation); risk-factor treatment IIa/C in the high band, I/C in the very-high band |
@@ -618,7 +625,7 @@ Two things that example shows and the old three-field response could not. `estim
 | `cha2ds2_vasc` | Arrhythmia | Stroke risk in AF (with sex) | ESC AF 2020 Table 8 + Table 29 | Class I, Level A at ≥2 in men / ≥3 in women; Class IIa, Level B at 1 / 2. The 2024 guideline replaced the instrument with `cha2ds2_va`, so every call carries `instrument_superseded` |
 | `has_bled` | Arrhythmia | Bleeding risk in AF on OAC | Component table is ESC AF 2020 Table 10; ESC AF 2024 §10.1.2 recommends no specific bleeding score (Recommendation Table 12) | Class I, Level B (2020 Table 29) / not recommended (2024 Recommendation Table 12). No node prints this ladder as categories: 2 and 5 are printed nowhere as band floors, and the ≥3 that two episodes do print is an ungraded high-bleeding cut; the 0–2 low boundary also contradicts this ladder's 0–1 — disclosed on every call |
 | `grace2` | Acute Cardiovascular Care | ACS risk stratification | ESC ACS 2023 §8.2.2 + Table 5 (2023 column) + Figure 8 | no class for the score; Class IIa, Level A at GRACE >140 for the invasive strategy |
-| `dapt` | Acute Cardiovascular Care | DAPT benefit vs risk post-ACS | ESC DAPT focused update 2017 §3.5 — the ≥2 / <2 split is prose there; Table 3 prints the PRECISE-DAPT column only | Class IIb, Level A (2017 Table 7) |
+| `dapt` | Acute Cardiovascular Care | DAPT benefit vs risk post-ACS | ESC DAPT focused update 2017 §3.5 — the ≥2 / <2 split is prose there; Table 3 names both scores but only the PRECISE-DAPT column is machine-readable | Class IIb, Level A (2017 Table 7) |
 | `precise_dapt` | Acute Cardiovascular Care | Bleeding risk on DAPT post-PCI | ESC DAPT focused update 2017 Table 3 + Table 7 | Class IIb, Level A (2017 Table 7) |
 | `euroscore_ii` | Acute Cardiovascular Care | Perioperative mortality (cardiac surgery) | ESC VHD 2025 §5.2; Recommendation Table 4 footnote ᴅ; the 2021 editions (2021 VHD Table 4 column, 2021 VHD Figure 4, 2021 HF §12.3.1) | no class for the score. `<4%` is the only cut-off the live 2025 text prints, as a ceiling; `>8%` and `<4%` were printed jointly for "STS-PROM/EuroSCORE II" in the 2021 editions, since superseded, and only the intermediate 4–8% tier is STS-PROM's alone; no node prints this ladder's 8.01, and no established EuroSCORE II cut-offs exist — disclosed on every call |
 | `rcri` | Perioperative Risk | 30-day MI / cardiac arrest / death after non-cardiac surgery | ESC Non-cardiac Surgery 2022 (Table 6) | Class I, Level B (pre-operative risk assessment) |
@@ -629,10 +636,10 @@ Two things that example shows and the old three-field response could not. `estim
 | `pah_risk_4strata` | Pulmonary Hypertension | Follow-up risk, ESC/ERS four-strata model (COMPERA 2.0) | ESC/ERS PAH 2022 Table 18 + Figure 9 | Recommended at follow-up (no class assigned to the score) |
 | `reveal2` | Pulmonary Hypertension | Comprehensive PAH risk stratification | ESC/ERS PAH 2022 §6.2.7; the ≥8 / ≥11 transplant-referral triggers are Table 20's | Referenced (no class assigned) |
 | `reveal2_lite` | Pulmonary Hypertension | Non-invasive PAH risk | ESC/ERS PAH 2022 §6.2.7 | Referenced (no class assigned) |
-| `hcm_risk_scd` | Inherited Cardiomyopathies | SCD risk in HCM (≥16) | ESC Cardiomyopathies 2023 §7.1.5 + Figure 16 + Recommendation Table 23 | Class IIb at ≥4 to <6%, Class IIa at ≥6% (the figure prints no levels) |
+| `hcm_risk_scd` | Inherited Cardiomyopathies | SCD risk in HCM (≥16) | ESC Cardiomyopathies 2023 Figure 16 + Recommendation Table 23; ESC VA/SCD 2022 Recommendation Table 30 | Class IIb at ≥4 to <6%, Class IIa at ≥6% (the figure prints no levels; VA/SCD Recommendation Table 30 prints them: IIa/B at ≥6%, IIb/B at ≥4 to <6%) |
 | `lmna_risk_vta` | Inherited Cardiomyopathies | VTA risk in LMNA carriers | ESC Cardiomyopathies 2023 Table 21 + Figure 17 (the DCM/NDLVC ICD flow chart §7.3.5 points at); Recommendation Table 26 | Class IIa, Level C for ICD; **bands withheld** — ESC names no VTA-risk ladder, so the call returns `no_published_risk_categories` |
 | `pln_risk` | Inherited Cardiomyopathies | Sustained VA risk in PLN p.Arg14del | ESC Cardiomyopathies 2023 Table 21 + Figure 17; Recommendation Table 26 | Class IIa, Level C for ICD; **bands withheld**, same reason |
-| `lqts_diagnostic_score` | Inherited Arrhythmias | Diagnostic probability of long QT syndrome (not a risk score) | ESC VA/SCD 2022 §7.2.2 + Table 10 | Diagnostic criterion (`>3` for clinical diagnosis; no class assigned) |
+| `lqts_diagnostic_score` | Inherited Arrhythmias | Diagnostic probability of long QT syndrome (not a risk score) | ESC VA/SCD 2022 §7.2.2 + Table 10 + Recommendation Table 41 | Class I, Level C — a score >3 establishes the diagnosis; the ≤1 and 1.5 rungs come from the 1993 scale, not from ESC |
 | `duke_treadmill` | Exercise Testing | High adverse-event risk from exercise ECG | ESC CCS 2024 Recommendation Table 14 | Class I, Level B (−10 floor only; +5 is external) |
 | `khorana` | Cancer-Associated Thrombosis | VTE risk in cancer on chemotherapy | ESC Cardio-Oncology 2022 §6.6.4 names the **≥2** group as high-risk ambulatory patients; the five components come from ASCO/ISTH, which ESC does not reproduce | no class: §6.6.4 offers apixaban 2.5 mg to that group without grading it |
 

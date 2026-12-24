@@ -48,11 +48,21 @@ python -m build && python -m twine check dist/*  # the release surface
 There are no generator scripts. The reader-facing documents are checked, not generated:
 
 - **The README payload examples** are compared byte-for-byte against live calls by
-  `tests/test_readme_agrees_with_code.py`. To refresh a block after the contract changes,
-  run the call in the test's `EXAMPLES` table and paste `json.dumps(result.model_dump(),
-  indent=2)` between the block's `<!-- BEGIN/END -->` markers.
+  `tests/test_readme_agrees_with_code.py`. After the contract changes, refresh them with
+  `python tests/test_readme_agrees_with_code.py --refresh` — that guard file *is* the
+  generator, so a refreshed block cannot be built by a different code path than the one
+  that checks it. Never paste a payload into those blocks by hand.
 - **The rights table** in `THIRD_PARTY_NOTICES.md` is parsed row by row against
   `core/usage_terms.py` by the same guard file. Edit the module first, then the row.
+- **The calculator reference** in `CALCULATORS.md` is prose, but its facts are pinned by
+  `tests/test_calculators_doc_agrees_with_code.py`: every card must name a registered
+  module, print that module's `primary_publication` character for character, list exactly
+  the schema's required inputs, print no band edge no ladder declares, print no class and
+  level the code does not carry, and contain no raw node id. When a declaration changes —
+  a floor, a grade, an input, a citation — the guard names the card and the fact, and you
+  edit the card. The ESC standing, printed quotations and provenance verdicts on that page
+  are a dated reading of the corpus (2026-12-24), not something this repository can re-derive;
+  they are checked for internal consistency only.
 - **`core/citation_index.py`** is generated from the ESC guideline corpus, which this
   repository does not redistribute. Adding a citation by hand means adding its printed
   label, its episode and — if the source is a change table — its entry in `CHANGE_TABLES`;
