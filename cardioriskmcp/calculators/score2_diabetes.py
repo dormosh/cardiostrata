@@ -423,13 +423,16 @@ class Score2DiabetesCalculator(BaseCalculator[Score2DiabetesInput]):
     # model is described — "SCORE2-Diabetes integrates information on conventional
     # CVD risk factors (i.e. age, smoking status, systolic blood pressure [SBP], and
     # total and high-density lipoprotein [HDL]-cholesterol) with diabetes-specific
-    # information" — so it is the definition node. `tbl_ehad192-T3` carries the
-    # Class I, Level B row ("In patients with T2DM without symptomatic ASCVD or
-    # severe TOD, it is recommended to estimate 10-year CVD risk via
-    # SCORE2-Diabetes"); its id was written without the `tbl_` prefix, which is not
-    # how the graph names it. The dedicated recommendations table for this section,
-    # `tbl_ehad192-ILT2`, was checked and does not contain the SCORE2-Diabetes row,
-    # so T3 stays. `actions` stays null: the treatment rows in this episode are
+    # information" — so it is the definition node. The Class I, Level B row ("In
+    # patients with T2DM without symptomatic ASCVD or severe TOD, it is recommended
+    # to estimate 10-year CVD risk via SCORE2-Diabetes") was cited from
+    # `tbl_ehad192-T3`, which is the guideline's "New recommendations" change table:
+    # a change table records what moved between editions, it is not a live
+    # recommendation. The same row is printed in the 'What to do' table
+    # (`tbl_ehad192-T12`), and that is what is declared now. The section's own
+    # recommendations table, `tbl_ehad192-ILT2`, was checked and does not carry the
+    # SCORE2-Diabetes row, which is why T12 is cited rather than ILT2.
+    # `actions` stays null: the treatment rows in this episode are
     # keyed to the CV risk categories, which severe target-organ damage or
     # established ASCVD also satisfy on their own, so no action is conditional on
     # these score thresholds alone.

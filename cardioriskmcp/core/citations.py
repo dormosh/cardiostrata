@@ -12,7 +12,7 @@ a figure is *Figure 16*, not `fig_ehad194-f16`.
 result assembly emits — `guideline.definition`, `.bands`, `.recommendation`,
 `Measure.actions[].source`, `Warning.message` — and replaces each node id with
 the label the corpus records for it, qualified by the guideline that contains it.
-`tests/test_core_citations.py::test_no_payload_string_contains_a_node_id` makes
+`tests/test_core_citations.py::test_no_payload_string_carries_a_raw_node_id` makes
 that universal: an unrendered id, prefixed or bare (`ehaa612-T29`), fails the
 contract suite.
 

@@ -221,9 +221,13 @@ class HcmRiskScdCalculator(BaseCalculator[HcmRiskScdInput]):
             "after their initial evaluation. The result is one measure, "
             "scd_risk_5y, banded low (<4%) / intermediate (4-6%) / high (>=6%), "
             "and the ICD guidance that goes with the two upper bands is reported "
-            "as actions on that measure: below 4% an ICD is generally not "
-            "indicated, at 4-6% it may be considered, and at 6% or above it "
-            "should be considered."
+            "as actions on that measure: at 4 to <6% an ICD may be considered "
+            "(Class IIb, as Figure 16 prints it) and at >=6% it should be "
+            "considered (Class IIa). Below 4% the figure splits on clinical risk "
+            "factors, not on the percentage alone: a patient under 4% who still "
+            "has >=1 clinical risk factor is routed to 'ICD (Class IIb)' too, so "
+            "the low band carries no blanket statement here - an ICD is generally "
+            "not indicated below 4% only when no clinical risk factor is present."
         )
 
     def get_input_model(self) -> type[HcmRiskScdInput]:

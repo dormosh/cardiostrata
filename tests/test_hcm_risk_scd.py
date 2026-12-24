@@ -556,8 +556,16 @@ class TestCalculatorMetadata:
     def test_description_keeps_the_low_band_guidance(self, calculator):
         """"ICD generally not indicated" is guidance about the band, not an assertion
         about this patient, so it stays in the description rather than becoming an
-        action every patient crosses."""
+        action every patient crosses - and it stays conditional.
+
+        Figure 16 branches on clinical risk factors as well as on the percentage: a
+        patient below 4% with >=1 risk factor is routed to "ICD (Class IIb)". A flat
+        "below 4%: not indicated" would tell a caller the low band needs no ICD
+        discussion at all, which is not what the cited figure prints.
+        """
         assert "generally not indicated" in calculator.description
+        assert "below 4% an ICD is generally not indicated" not in calculator.description
+        assert "no clinical risk factor" in calculator.description
 
     def test_schema_lists_the_input_fields(self, calculator):
         properties = calculator.get_input_schema()["properties"]

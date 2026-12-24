@@ -17,6 +17,7 @@ import re
 import pytest
 
 from cardioriskmcp.core.citations import citation_name, render_citation
+from cardioriskmcp.core.declaration import ByInput
 from cardioriskmcp.core.registry import CalculatorRegistry
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -145,6 +146,13 @@ def _grades(calculator_id: str) -> set[str]:
     for measure in calculator.measures:
         for action in measure.actions or ():
             grades.update({action.clazz or "", action.level or ""})
+        if isinstance(measure.bands, ByInput):
+            # A bucket-keyed measure keeps its actions on the bucket, not on the
+            # measure, and `score2`, `cha2ds2_vasc` and `geneva` are exactly the
+            # rows whose grades a reader would otherwise take on trust.
+            for ladder in measure.bands.ladders.values():
+                for action in ladder.actions or ():
+                    grades.update({action.clazz or "", action.level or ""})
     return {grade for grade in grades if grade}
 
 

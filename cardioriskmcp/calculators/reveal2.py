@@ -191,6 +191,16 @@ PAH_MORTALITY_POINTS = MeasureSpec(
     # `>7` is `at_least=8` and `>10` is `at_least=11` (design §6.3). Note that
     # these are transplant thresholds, not this ladder's band floors: the 7 / 9
     # category boundaries are printed by no node in the corpus.
+    #
+    # "REVEAL risk score >7 / >10" is read as **points**, not as per-cent
+    # probability. The corpus never says which, so this is a stated reading and not
+    # a quote: the measure these actions sit on is an integer point total, and the
+    # strata published with it (`primary_publication`; the `BandLadder` above) are
+    # low <= 6, intermediate 7-8, high >= 9 points. A probability reading would put
+    # the referral threshold at 7%, inside the low band's <2.6%-to-6.2% range, which
+    # is how the same paper states its own categories - so points is the only
+    # coherent unit here, and the 12-month mortality rates stay in `audit`, where a
+    # percentage cannot be confused with a score.
     actions=[
         Action(
             at_least=8,
@@ -257,6 +267,14 @@ class Reveal2Calculator(BaseCalculator[Reveal2Input]):
             "chk_054_02_9a23d970 (ehac237 Sec 6.2.7 references the REVEAL 2.0 risk "
             "score calculator among the tools developed from the US REVEAL "
             "registry; no recommendation class is assigned)"
+        ),
+        # The strata and the <2.6% / 6.2-7.0% / >10.7% rates this module carries
+        # are the calculator's own, not the corpus's (see `_PUBLISHED_RANGE_GAP`),
+        # so the publication behind them is declared rather than left implicit.
+        primary_publication=(
+            "Benza RL, et al. Predicting survival in patients with pulmonary "
+            "arterial hypertension: the REVEAL risk score calculator 2.0. "
+            "Chest 2019;156(2):323-337. PMID 30772387."
         ),
     )
     measures = (PAH_MORTALITY_POINTS,)
