@@ -320,11 +320,21 @@ class TestCalculate:
         # age=30, spo2_lt_90=20 => 50
         assert_value(result, POINTS_KEY, 50.0)
 
-    def test_respiratory_rate_at_threshold(self, calculator):
-        """Test respiratory rate at exactly 30 triggers points."""
-        result = calculator.calculate(_input(age=30, sex="female", respiratory_rate=30))
-        # age=30, rr_ge_30=20 => 50
-        assert_value(result, POINTS_KEY, 50.0)
+    def test_the_respiratory_rate_boundary_is_strict_as_the_table_prints(self, calculator):
+        """Table 7: "Respiratory rate >30 breaths per min" - so 30 scores nothing.
+
+        The only PESI vital-sign row printed with a strict comparator on the high
+        side; the pulse row is ">=110 b.p.m.". A patient at exactly 30 was awarded
+        20 points before the 2026-12-24 pass, which could move them down a class.
+        """
+        at_thirty = calculator.calculate(
+            _input(age=30, sex="female", respiratory_rate=30)
+        )
+        assert_value(at_thirty, POINTS_KEY, 30.0)
+        at_thirty_one = calculator.calculate(
+            _input(age=30, sex="female", respiratory_rate=31)
+        )
+        assert_value(at_thirty_one, POINTS_KEY, 50.0)
 
 
 class TestCalculatorMetadata:

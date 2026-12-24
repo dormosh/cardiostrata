@@ -63,7 +63,11 @@ _PESI_COEFFS = {
     "chronic_lung_disease": 10,
     "heart_rate_ge_110": 20,
     "systolic_bp_lt_100": 30,
-    "respiratory_rate_ge_30": 20,
+    # Table 7 prints "Respiratory rate >30 breaths per min" - strict, unlike the
+    # pulse row's ">=110 b.p.m.". The pre-envelope module tested `>= 30`, awarding
+    # the point at exactly 30; corrected on the 2026-12-24 grounding pass, with the
+    # affected band moves swept and reported in that commit.
+    "respiratory_rate_gt_30": 20,
     "temperature_lt_36": 20,
     "altered_mental_status": 60,
     "oxygen_saturation_lt_90": 20,
@@ -232,8 +236,10 @@ class PesiCalculator(BaseCalculator[PesiInput]):
 
         The arithmetic is byte-for-byte what `_calculate_from_validated` did:
         age as the base, then the same ten coefficient tests in the same order,
-        including the inclusive `>= 110` / `>= 30` and the strict `< 100` /
-        `< 36.0` / `< 90` comparisons. What leaves is `_get_risk_class`,
+        with the boundaries as Table 7 prints them: inclusive `>= 110`, strict
+        `< 100` / `< 36.0` / `< 90`, and strict `> 30` for the respiratory rate
+        (the one place the pre-envelope module read the printed `>30 breaths per
+        min` as `>= 30`, corrected 2026-12-24). What leaves is `_get_risk_class`,
         `_PESI_RISK_LEVEL_MAP` and the result model, because the base owns the
         band triple (design §10.1).
         """
@@ -263,9 +269,9 @@ class PesiCalculator(BaseCalculator[PesiInput]):
         if validated_input.systolic_bp < 100:
             score += _PESI_COEFFS["systolic_bp_lt_100"]
 
-        # Respiratory rate >= 30: +20
-        if validated_input.respiratory_rate >= 30:
-            score += _PESI_COEFFS["respiratory_rate_ge_30"]
+        # Respiratory rate > 30: +20 (the table's comparator is strict)
+        if validated_input.respiratory_rate > 30:
+            score += _PESI_COEFFS["respiratory_rate_gt_30"]
 
         # Temperature < 36.0: +20
         if validated_input.temperature < 36.0:
