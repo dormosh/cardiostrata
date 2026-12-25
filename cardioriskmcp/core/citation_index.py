@@ -319,7 +319,7 @@ UNRESOLVED_CITATIONS: tuple[str, ...] = (
 
 # The corpus snapshot the labels above were read from. A payload carries
 # `provenance.corpus_stamp` derived from this, so a stored result says which
-# guideline text its citations resolved against. The same digest is recorded in
-# `CHANGELOG.md` beside the release that first stamped it, and
-# `tests/test_core_errors.py` fails if the two ever disagree.
+# guideline text its citations resolved against. This table is the only record of
+# that digest in the repository, and `tests/test_core_errors.py` fails if the stamp
+# a payload emits ever disagrees with it.
 SNAPSHOT: dict = {'corpus_canonical_sha256': 'ed4c6b298d728e4c4a70231dc60b05660f0193d1ce84f636cd8c0ecfb85a26da', 'cited_nodes': 100, 'episodes': 42}

@@ -1,8 +1,5 @@
+# No contribution intake is offered: no templates, and no blank issue either, so the
+# "New issue" form presents nothing to fill in. This file stays for that one line —
+# deleting the directory would put GitHub's blank issue form back. Issues the owner
+# opens with the `gh` CLI still work (AGENTS.md, Issue tracker).
 blank_issues_enabled: false
-contact_links:
-  - name: Security report
-    url: https://github.com/nomandormosh/cardiomcp/security/advisories/new
-    about: Report a vulnerability privately, not in an issue.
-  - name: Rights or attribution concern
-    url: https://github.com/nomandormosh/cardiomcp/issues/new?template=rights-concern.md
-    about: A licence, trademark or attribution problem in this repository.

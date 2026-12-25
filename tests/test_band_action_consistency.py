@@ -17,7 +17,8 @@ Two failure modes the 2026-10 audit found and this file closes:
 
 The exception list is audited by its own test: an excuse that the check never
 consults fails, so the list cannot quietly become a blanket waiver. (Same
-discipline as `MATRIX_ONLY_NODES` in `tests/test_matrix_agrees_with_code.py`.)
+discipline as `MATRIX_ONLY_NODES` in the matrix guard, kept in history at
+`git show v0.3.0:tests/test_matrix_agrees_with_code.py`.)
 """
 
 from __future__ import annotations

@@ -27,7 +27,7 @@ cardioriskmcp = "cardioriskmcp.server:main"
 Homepage = "https://github.com/dormosh/cardiomcp"
 Repository = "https://github.com/dormosh/cardiomcp"
 Issues = "https://github.com/dormosh/cardiomcp/issues"
-Changelog = "https://github.com/dormosh/cardiomcp/blob/main/CHANGELOG.md"
+Releases = "https://github.com/dormosh/cardiomcp/releases"
 
 [project.optional-dependencies]
 dev = [

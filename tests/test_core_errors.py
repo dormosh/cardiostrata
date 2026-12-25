@@ -166,8 +166,8 @@ class TestProvenanceContract:
         citation through. Deriving the assertion from that table catches the real
         defect: an index regenerated (or hand-edited) while the stamp in the payload
         keeps naming the old text, which would make a stored result say something about
-        a corpus nobody can check. The changelog carries the value too, so a reader can
-        tell which release resolved which snapshot.
+        a corpus nobody can check. The reader-facing reference names the value too, so a
+        stamp in an old payload can be followed back to the index it points at.
         """
         import pathlib
 
@@ -175,7 +175,7 @@ class TestProvenanceContract:
 
         assert CORPUS_STAMP == f"esc-index/{SNAPSHOT['corpus_canonical_sha256'][:10]}"
         root = pathlib.Path(__file__).resolve().parents[1]
-        assert CORPUS_STAMP in (root / "CHANGELOG.md").read_text()
+        assert CORPUS_STAMP in (root / "API.md").read_text()
         assert SNAPSHOT["episodes"] >= 20 and SNAPSHOT["cited_nodes"] >= 80
 
     def test_the_contract_version_is_a_release_decision_not_a_timestamp(self):

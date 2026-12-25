@@ -27,8 +27,8 @@ jobs:
 
       # The suite is the contract check: the arithmetic, the envelope invariants, the
       # citation guards that resolve every declared guideline node against the shipped
-      # index, the licence and rights guards, and the README guards that re-render every
-      # payload example through the same registry the server uses.
+      # index, the licence and rights guards, and the documentation guards that re-render
+      # every `API.md` payload example through the same registry the server uses.
       - name: Unit, contract and documentation guards
         run: python -m pytest tests/ -q
 

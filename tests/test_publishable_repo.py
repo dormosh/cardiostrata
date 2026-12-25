@@ -38,8 +38,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 class TestLicenceFiles:
     def test_the_readme_license_link_resolves(self):
-        """README:8 and README:627 advertise MIT and link `LICENSE`; a broken licence
-        link on a public repository is a repository with no licence."""
+        """The badge row and the licence section both advertise MIT and link `LICENSE`;
+        a broken licence link on a public repository is a repository with no licence."""
         readme = (ROOT / "README.md").read_text()
         assert "[MIT License](LICENSE)" in readme
         assert (ROOT / "LICENSE").exists()
@@ -122,20 +122,19 @@ class TestInstrumentRightsCoverage:
 class TestNoDanglingReferences:
     """A repository whose documentation moved must not keep pointing at it.
 
-    Every live document and source comment here names files by path. After the 2026-12-24
-    layout change the most likely defect was not a broken behaviour but a broken pointer:
-    a comment telling a contributor to read `docs/calculators.md`, or a CI step running a
-    script that no longer exists. Three exemptions, each tested below:
-    `CHANGELOG.md` records paths as they were at the time; a revision-qualified path
+    Every live document and source comment here names files by path. The most likely defect
+    after a layout change is not a broken behaviour but a broken pointer: a comment telling
+    a contributor to read `docs/calculators.md`, or a CI step running a script that no longer
+    exists. Two exemptions, each tested below: a revision-qualified path
     (`git show v0.3.0:scripts/...`) is a claim about history, which stays true; and a
-    **gitignored** path is something this project publishes on purpose — the publisher
+    **gitignored** path is something this project keeps on purpose — the publisher
     supplement behind `life_hf` and the SCORE2-HF workbook are cited by local path in
     `THIRD_PARTY_NOTICES.md` and in those modules, with their DOI and md5 beside them,
     precisely so a reader can fetch and check them.
     """
 
     SCANNED = (
-        ["README.md", "CONTRIBUTING.md", "SECURITY.md", "CODE_OF_CONDUCT.md",
+        ["README.md", "API.md", "CALCULATORS.md",
          "THIRD_PARTY_NOTICES.md", "AGENTS.md", "pyproject.toml"]
         + [str(path.relative_to(ROOT)) for path in (ROOT / "cardioriskmcp").rglob("*.py")]
         + [str(path.relative_to(ROOT)) for path in (ROOT / ".github").rglob("*")
@@ -169,7 +168,7 @@ class TestNoDanglingReferences:
         shutil.copy(ROOT / "pyproject.toml", tmp_path / "pyproject.toml")
         subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
         (tmp_path / ".gitignore").write_text("docs/private-supplement.xlsm\n")
-        (tmp_path / "CONTRIBUTING.md").write_text(
+        (tmp_path / "API.md").write_text(
             "Read docs/audit/does-not-exist.md before changing a grade.\n"
             "The old text is in `git show v0.3.0:docs/audit/does-not-exist.md`.\n"
             "Compare against docs/private-supplement.xlsm, kept local and gitignored.\n"
@@ -178,7 +177,7 @@ class TestNoDanglingReferences:
         # the same path stays true (that is how deleted files are cited here), and the
         # gitignored one is unpublished by design, with its DOI and checksum beside it.
         assert self._broken(tmp_path) == {
-            "CONTRIBUTING.md": ["docs/audit/does-not-exist.md"]
+            "API.md": ["docs/audit/does-not-exist.md"]
         }
 
     @classmethod
@@ -263,14 +262,6 @@ class TestReleaseMetadata:
                 f"{calc_id}: no PubMed/DOI identifier: {publication}"
             )
 
-    def test_the_changelog_covers_the_current_version(self):
-        from cardioriskmcp import __version__
-
-        heading = f"## [{__version__}]"
-        assert heading in (ROOT / "CHANGELOG.md").read_text(), (
-            "a release without a changelog entry is a release nobody can upgrade safely"
-        )
-
     def test_dependencies_are_bounded(self):
         """An unbounded major version is a broken install on someone else's machine;
         fastmcp 2 to 3 already broke the client API this package imports."""
@@ -345,20 +336,24 @@ class TestReleaseMetadata:
 class TestCommunitySurface:
     @pytest.mark.parametrize(
         "name",
-        ["CONTRIBUTING.md", "SECURITY.md", "CODE_OF_CONDUCT.md", "CHANGELOG.md",
-         "THIRD_PARTY_NOTICES.md"],
+        ["API.md", "CALCULATORS.md", "THIRD_PARTY_NOTICES.md"],
     )
     def test_the_file_exists(self, name):
         assert (ROOT / name).exists()
 
-    def test_security_policy_names_the_private_report_route(self):
-        text = (ROOT / "SECURITY.md").read_text()
-        assert "Report a vulnerability" in text or "security advisory" in text.lower()
+    def test_the_readme_states_how_to_report_a_vulnerability(self):
+        """No SECURITY.md any more, so the private-report route has to be on the front page.
+
+        A repository that ships an unauthenticated endpoint with a route to nothing has no
+        disclosure path at all: the private-advisory wording must stay in the README.
+        """
+        readme = (ROOT / "README.md").read_text()
+        assert "Report a vulnerability" in readme
+        assert "security/advisories/new" in readme
 
     def test_the_readme_links_the_documents_it_ships(self):
         readme = (ROOT / "README.md").read_text()
-        for name in ("CHANGELOG.md", "SECURITY.md", "CONTRIBUTING.md",
-                     "THIRD_PARTY_NOTICES.md", "LICENSE"):
+        for name in ("API.md", "CALCULATORS.md", "THIRD_PARTY_NOTICES.md", "LICENSE"):
             assert f"]({name})" in readme, f"README never links {name}"
 
     def test_every_local_link_in_the_readme_resolves(self):

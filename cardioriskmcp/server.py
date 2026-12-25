@@ -141,8 +141,8 @@ def run_streamable_http(host: str = "127.0.0.1", port: int = 8000):
     Args:
         host: Host to bind to. Loopback by default: the README's privacy claim is
             that nothing leaves the machine, and `0.0.0.0` with no authentication
-            contradicts it. Pass an address deliberately to expose it, and put a
-            proxy in front (see SECURITY.md).
+            contradicts it. Pass an address deliberately to expose it, and put a proxy
+            with TLS and authentication in front (README, Privacy & security).
         port: Port to listen on.
     """
     server.run(
@@ -159,7 +159,8 @@ def main(argv: list[str] | None = None) -> int:
     configurations in the README use. `--stdio` is the zero-network option: an MCP
     client spawns the process and talks over its pipes, so nothing is listening at
     all. Binding a routable address is a deliberate flag, not a default, and the
-    server does no authentication of its own — see SECURITY.md.
+    server does no authentication of its own — see the README's Privacy & security
+    section.
     """
     import argparse
 

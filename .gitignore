@@ -7,8 +7,9 @@ build/
 .venv/
 **/.*/
 memory-bank/
-# Nothing under docs/ is tracked any more (see THIRD_PARTY_NOTICES.md and CHANGELOG.md
-# for 2026-12-24). These rules stay because the material is still useful on disk while
+# Nothing under docs/ is tracked any more (2026-12-24; the release notes are on the
+# repository's Releases page). These rules stay because the material is still useful on
+# disk while
 # working: the complete ESC node-graph index read from the guideline corpus, and the
 # publisher files below. The index is ESC-derived content whose reproduction the ESC
 # permits only in the narrow form this project uses, and its tracked 100-row evidence

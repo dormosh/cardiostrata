@@ -209,9 +209,9 @@ class Provenance(BaseModel):
     Without it a stored result cannot be re-interpreted: the meaning of a band or a
     grade moves when a guideline edition is re-read or a module is corrected, and
     `guideline.edition` names the edition a *citation* belongs to, not the snapshot
-    that citation resolved against. `corpus_stamp` is the digest of that snapshot,
-    taken from `citation_index.SNAPSHOT` and recorded in `CHANGELOG.md` beside the
-    release that first stamped it.
+    that citation resolved against. `corpus_stamp` is the digest of that snapshot, taken
+    from `citation_index.SNAPSHOT` — that table is the record, and the release that first
+    moved the stamp is named in its release notes.
     """
 
     model_config = ConfigDict(frozen=True)

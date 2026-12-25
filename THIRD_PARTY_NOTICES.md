@@ -23,36 +23,6 @@ An MIT notice on this repository grants you rights over the code. It grants you 
 over QRISK®, EuroSCORE II, PREVENT™, SCORE2 or the text of an ESC guideline, and a
 downstream licence you cannot grant is one this project could never have given you.
 
-## The one sentence that shapes most of this repository
-
-The ESC's copyright page states:
-
-> "The content of ESC guidelines has been published for personal and educational use
-> only. No commercial use is authorised. No part of the ESC Clinical Practice Guidelines
-> may be translated or reproduced in any form without written permission from the ESC."
-
-<https://www.escardio.org/guidelines/clinical-practice-guidelines/ESC-Guidelines-Copyright>
-
-The ESC additionally operates a separate licensing framework for digital, AI and
-clinical-decision-support integration, and states that a project licensed for
-non-commercial use requires prior written authorisation before commercialisation.
-
-**30 of the 33 calculators here declare an ESC guideline edition** (`guideline.episode`)
-and cite that guideline's tables and figures in every payload they emit. For those
-modules the ESC sentence above applies to the guideline material they reference, on top
-of whatever the instrument's own authors say. The three that do not are
-`framingham_hard_chd`, `prevent_cvd_base10y` and `qrisk3`, whose instruments come from
-FHS, the AHA and the QRISK team respectively — each with its own terms below.
-
-This project's position, until 2026-12-24: the guideline material it held was the
-**shortest attributed quotation that settles a specific audit finding**, plus the corpus
-**index** rows for the 100 nodes it actually cited — a 42 KB subset of a 19,823-row
-index, with the full index kept local. Even that has now been taken out of the
-published tree; the quotations survive only in git history at tag `v0.3.0`
-(`git ls-tree -r --name-only v0.3.0 -- docs`), and the claims they supported are pinned
-by tests instead. If your use is commercial, product-embedded, or a redistribution of
-ESC material beyond a citation, ask the ESC first.
-
 ## Trademarks
 
 `QRISK®` (University of Nottingham and EMIS), `EuroSCORE` and `EuroSCORE II` (Royal
@@ -111,20 +81,6 @@ first, then the row.
 Per-module `note` text — the sentence each source actually said — is in
 `core/usage_terms.py` and in the API response. If a status there says
 `no_terms_found`, that is a report of a search, not a legal conclusion.
-
-## Files this repository does not redistribute
-
-These artifacts are useful evidence and not ours to publish, so they are gitignored and
-kept out of every release. The first two remain on the author's disk as working material;
-the third left the repository entirely in the 2026-12-24 layout change and is recoverable
-from tag `v0.3.0`. The checksums and DOIs below let anyone fetch the source and confirm
-what the modules were built against.
-
-| file | what it is | why it is not shipped | how to verify the claim instead |
-|---|---|---|---|
-| `docs/ejhf3028-sup-0001-supinfo1.docx` | LIFE-HF supplementary material (lifetables behind `life_hf`) | EJHF 2023;25:1962-75 is **not open access** (Europe PMC `isOpenAccess=N`); Wiley permission would be needed | `doi:10.1002/ejhf.3028`, PMID 37691140 — `cardioriskmcp/calculators/life_hf.py` names the supplement and the tables it copies. One derived artifact **is** tracked: `tests/fixtures/life_hf_s12.json`, the 660 baseline-survival values transcribed mechanically from that supplement, which `TestTableS12BaselineSurvivals` compares against the module. If Wiley objects to any redistribution, that fixture is the file to remove first, and the test with it |
-| `docs/SCORE2-HF_calculator.xlsm` | the published SCORE2-HF workbook, used to check the module's arithmetic byte-for-byte | origin not established; ESC copyright materials may not be reproduced without written permission | md5 `2667a503e50ce8cea51a2cae8aa30866`, recorded in `cardioriskmcp/calculators/score2_hf.py` and in the 0.3.0 changelog; the article itself is CC BY 4.0 |
-| the ESC node-graph index (`nodes.jsonl`, 19,823 rows; its 100-row cited subset; `PROVENANCE.md`) | the machine-readable index of the ESC guideline articles this project was grounded against | size, and ESC-derived `title`/`path_string` content beyond what this project cites; the whole `docs/` tree was removed from the published repository on 2026-12-24 | `git show v0.3.0:docs/audit/esc-index/PROVENANCE.md` lists the 42 source articles with DOIs and the digest of the snapshot that was read; `cardioriskmcp/core/citation_index.py` is the artifact derived from it, and the payload's `corpus_stamp` (`esc-index/ed4c6b298d`) names it |
 
 ## What to do before shipping this publicly or commercially
 

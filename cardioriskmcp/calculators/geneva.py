@@ -592,7 +592,7 @@ class GenevaCalculator(BaseCalculator[GenevaInput]):
     # simplified one, and `MeasureSpec.actions` is one flat ladder while only
     # `bands` is `ByInput` (`core/declaration.py`), so one action list would
     # attach one version's threshold to the other version's patients. Recorded as a
-    # declaration-surface gap in the 0.3.0 changelog.
+    # declaration-surface gap at the 0.3.0 release.
     guideline = Guideline(
         episode="ehz405",
         definition="tbl_ehz405-T5",

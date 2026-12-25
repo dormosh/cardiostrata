@@ -25,6 +25,7 @@ from cardioriskmcp.core.citation_index import NODE_LABELS
 from cardioriskmcp.core.registry import CalculatorRegistry
 from cardioriskmcp.core.warning_codes import WARNING_CODES
 from tests.contract.samples import SAMPLE_INPUTS
+from tests.helpers.docs import find_node_ids
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 DOC = ROOT / "CALCULATORS.md"
@@ -39,7 +40,6 @@ REQUIRED = re.compile(
 )
 GLANCE_ROW = re.compile(r"^\| \*\*([^*|]+)\*\* \|", re.M)
 REQUIRED_LIST = re.compile(r"^Required: (?P<fields>.+)$", re.M)
-NODE_ID = re.compile(r"\b(?:tbl|fig|chk|sec)_[A-Za-z0-9_]+(?:-[A-Za-z0-9]+)*\b")
 GRADE = re.compile(r"Class (I|IIa|IIb|III), Level (A|B|C)")
 FLOOR = re.compile(r"`(?P<slug>[a-z_]+)` (?:(?P<low>[-\d.]+)–< (?P<high>[-\d.]+)|(?P<op>[<>]=?) (?P<value>[-\d.]+))")
 
@@ -268,8 +268,30 @@ def test_every_grade_the_document_prints_is_a_declared_grade(registry):
 # ── Names, not node ids ─────────────────────────────────────────────────────
 
 def test_no_graph_node_id_survives_in_the_document():
-    offenders = sorted(set(NODE_ID.findall(_text())))
+    offenders = find_node_ids(_text())
     assert not offenders, f"raw node ids in CALCULATORS.md: {offenders}"
+
+
+def test_the_node_id_search_finds_every_spelling():
+    """Positive control for the scan above: an id in the document is reported.
+
+    The 2026-10-14 gate reported a clean audit while its pattern matched nothing, so the
+    detector that guards "a reader never sees a node id" carries its own planted id —
+    every prefix the citation index uses, in both the episode-suffixed and the bare form.
+    """
+    planted = (
+        "tbl_ehad194-ILT26 fig_ehad194-f16 chk_074_02_2ac60757 "
+        "sec_024_412_risk_scores_for_individuals_without_heart_failure tbl_ehac237-T16"
+    )
+    assert find_node_ids(planted) == sorted(
+        {
+            "chk_074_02_2ac60757",
+            "fig_ehad194-f16",
+            "sec_024_412_risk_scores_for_individuals_without_heart_failure",
+            "tbl_ehad194-ILT26",
+            "tbl_ehac237-T16",
+        }
+    )
 
 
 def test_every_rendered_table_or_figure_name_is_one_the_package_can_render():
