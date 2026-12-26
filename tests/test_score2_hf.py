@@ -37,7 +37,7 @@ import math
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.score2_hf import (
+from cardiostrata.calculators.score2_hf import (
     HF_RISK_10Y,
     HF_RISK_30Y,
     Score2HfCalculator,
@@ -52,7 +52,7 @@ from cardioriskmcp.calculators.score2_hf import (
     _resolve_t2dm_predictors,
     _uncalibrated_risk,
 )
-from cardioriskmcp.core.envelope import RiskResult, Variable
+from cardiostrata.core.envelope import RiskResult, Variable
 from tests.helpers.envelope import (
     cites,
     assert_headline,

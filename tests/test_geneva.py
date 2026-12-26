@@ -17,7 +17,7 @@ from itertools import product
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.geneva import (
+from cardiostrata.calculators.geneva import (
     ITEM_KEYS,
     MAX_POINTS,
     GenevaAudit,
@@ -25,7 +25,7 @@ from cardioriskmcp.calculators.geneva import (
     GenevaInput,
     GenevaVersion,
 )
-from cardioriskmcp.core.envelope import RiskResult
+from cardiostrata.core.envelope import RiskResult
 from tests.helpers.envelope import (
     cites,
     assert_band,

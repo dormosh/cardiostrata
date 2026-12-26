@@ -17,7 +17,7 @@ so (design §5.4).
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.pah_risk_3strata import (
+from cardiostrata.calculators.pah_risk_3strata import (
     ESTIMATED_1Y_MORTALITY_PCT,
     MEAN_STRATUM_GRADE,
     MIN_GRADED_VARIABLES,
@@ -48,8 +48,8 @@ from cardioriskmcp.calculators.pah_risk_3strata import (
     _mean_lt,
     _round_half_up_2dp,
 )
-from cardioriskmcp.core.envelope import RiskResult, Variable
-from cardioriskmcp.core.resolution import resolve_band
+from cardiostrata.core.envelope import RiskResult, Variable
+from cardiostrata.core.resolution import resolve_band
 from tests.helpers.envelope import (
     assert_band,
     assert_headline,

@@ -29,7 +29,7 @@ Three things this file exists to pin beyond the arithmetic.
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.khorana import (
+from cardiostrata.calculators.khorana import (
     ESTIMATED_VTE_RISK_2_5M,
     HIGH_RISK_CANCERS,
     VTE_RISK_POINTS,
@@ -39,8 +39,8 @@ from cardioriskmcp.calculators.khorana import (
     KhoranaInput,
     VERY_HIGH_RISK_CANCERS,
 )
-from cardioriskmcp.core.envelope import RiskResult
-from cardioriskmcp.core.resolution import resolve_band
+from cardiostrata.core.envelope import RiskResult
+from cardiostrata.core.resolution import resolve_band
 from tests.helpers.envelope import (
     assert_action,
     cites,

@@ -27,14 +27,14 @@ import re
 
 import pytest
 
-from cardioriskmcp.core.citation_index import (
+from cardiostrata.core.citation_index import (
     CHANGE_TABLES,
     EPISODE_TITLES,
     NODE_EPISODES,
     NODE_LABELS,
     UNRESOLVED_CITATIONS,
 )
-from cardioriskmcp.core.citations import (
+from cardiostrata.core.citations import (
     EPISODE_CODE,
     NODE_ID,
     citation_name,
@@ -42,12 +42,12 @@ from cardioriskmcp.core.citations import (
     render_citation,
     unresolved_citations,
 )
-from cardioriskmcp.core.registry import CalculatorRegistry
-from cardioriskmcp.core.envelope import Guideline
+from cardiostrata.core.registry import CalculatorRegistry
+from cardiostrata.core.envelope import Guideline
 from tests.contract.samples import SAMPLE_INPUTS
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-CALCULATOR_DIR = ROOT / "cardioriskmcp" / "calculators"
+CALCULATOR_DIR = ROOT / "cardiostrata" / "calculators"
 
 CITATION_FIELDS = ("definition", "bands", "recommendation")
 

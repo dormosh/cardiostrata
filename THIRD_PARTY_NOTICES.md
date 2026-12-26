@@ -34,7 +34,7 @@ market a derivative as "the QRISK3 calculator" or "the EuroSCORE II calculator".
 
 ## Instrument terms, per module
 
-Maintained from `cardioriskmcp/core/usage_terms.py`, which is the same data
+Maintained from `cardiostrata/core/usage_terms.py`, which is the same data
 `list_calculators` and `get_calculator_schema` return as `usage_terms`. Grouped worst
 first. `tests/test_publishable_repo.py` parses this table row by row and fails on any
 field that disagrees with the module, so the table cannot drift quietly; edit the module

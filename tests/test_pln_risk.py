@@ -30,14 +30,14 @@ import math
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.pln_risk import (
+from cardiostrata.calculators.pln_risk import (
     ARRHYTHMIC_EVENT_RISK_5Y,
     PlnRiskCalculator,
     PlnRiskInput,
     _MODEL_COEFFS,
 )
-from cardioriskmcp.core.declaration import NoBandsPublished
-from cardioriskmcp.core.envelope import RiskResult
+from cardiostrata.core.declaration import NoBandsPublished
+from cardiostrata.core.envelope import RiskResult
 from tests.helpers.envelope import (
     assert_headline,
     assert_no_band,

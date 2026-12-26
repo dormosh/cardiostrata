@@ -16,9 +16,9 @@ The tools are called as plain functions; nothing here exercises the MCP transpor
 
 import pytest
 
-from cardioriskmcp.core.envelope import RiskResult
-from cardioriskmcp.core.registry import CalculatorRegistry
-from cardioriskmcp.server import calculate, get_calculator_schema, list_calculators
+from cardiostrata.core.envelope import RiskResult
+from cardiostrata.core.registry import CalculatorRegistry
+from cardiostrata.server import calculate, get_calculator_schema, list_calculators
 
 registry = CalculatorRegistry()
 

@@ -49,7 +49,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.life_hf import (
+from cardiostrata.calculators.life_hf import (
     INTERVALS_PER_YEAR,
     INTERVAL_YEARS,
     MAX_AGE,

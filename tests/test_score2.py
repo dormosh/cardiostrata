@@ -17,13 +17,13 @@ import math
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.score2 import (
+from cardiostrata.calculators.score2 import (
     CVD_10Y,
     Score2Calculator,
     Score2Input,
 )
-from cardioriskmcp.core.envelope import RiskResult
-from cardioriskmcp.core.resolution import select_actions
+from cardiostrata.core.envelope import RiskResult
+from cardiostrata.core.resolution import select_actions
 from tests.helpers.envelope import (
     cites,
     assert_band,

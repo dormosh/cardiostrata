@@ -21,8 +21,8 @@ import subprocess
 import pytest
 import tomllib
 
-from cardioriskmcp.core.registry import CalculatorRegistry
-from cardioriskmcp.core.usage_terms import STATUS_ORDER, USAGE_TERMS
+from cardiostrata.core.registry import CalculatorRegistry
+from cardiostrata.core.usage_terms import STATUS_ORDER, USAGE_TERMS
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -31,7 +31,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 # and its provenance file) is not in this repository any more, so the guards that read
 # it are gone with it. What they proved is now proved against the shipped artifact
 # instead: `tests/test_core_citations.py` resolves every citation against
-# `cardioriskmcp/core/citation_index.py`, and `tests/test_core_errors.py` pins that
+# `cardiostrata/core/citation_index.py`, and `tests/test_core_errors.py` pins that
 # index's digest to the stamp every payload carries. The evidence and the tools that
 # derived it are in the release that last shipped them: `git show v0.3.0 --stat`.
 
@@ -59,7 +59,7 @@ class TestLicenceFiles:
     def test_the_package_metadata_agrees_with_the_license(self):
         pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text())
         assert pyproject["project"]["license"] == "MIT"
-        assert pyproject["project"]["name"] == "cardioriskmcp"
+        assert pyproject["project"]["name"] == "cardiostrata"
 
 
 class TestInstrumentRightsCoverage:
@@ -136,7 +136,7 @@ class TestNoDanglingReferences:
     SCANNED = (
         ["README.md", "API.md", "CALCULATORS.md",
          "THIRD_PARTY_NOTICES.md", "AGENTS.md", "pyproject.toml"]
-        + [str(path.relative_to(ROOT)) for path in (ROOT / "cardioriskmcp").rglob("*.py")]
+        + [str(path.relative_to(ROOT)) for path in (ROOT / "cardiostrata").rglob("*.py")]
         + [str(path.relative_to(ROOT)) for path in (ROOT / ".github").rglob("*")
            if path.is_file()]
     )
@@ -240,7 +240,7 @@ class TestNoRedistributedThirdPartyBinaries:
 class TestReleaseMetadata:
     def test_the_version_is_stated_once_and_matches(self):
         pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text())
-        from cardioriskmcp import __version__
+        from cardiostrata import __version__
 
         assert pyproject["project"]["version"] == __version__
 
@@ -273,13 +273,13 @@ class TestReleaseMetadata:
         pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text())
         assert "build-system" in pyproject
         assert pyproject["tool"]["setuptools"]["packages"]["find"]["include"] == [
-            "cardioriskmcp*"
+            "cardiostrata*"
         ], "auto-discovery would start shipping tests/ and any directory added later"
 
     def test_the_readme_badge_matches_the_version(self):
         """The badge is the first thing a reader sees and the last thing anyone updates:
         it advertised 0.3.0 for three releases running."""
-        from cardioriskmcp import __version__
+        from cardiostrata import __version__
 
         badges = re.findall(
             r"shields\.io/badge/release-(?P<version>[0-9.]+)-",
@@ -325,7 +325,7 @@ class TestReleaseMetadata:
 
     def test_the_console_script_exists(self):
         pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text())
-        target = pyproject["project"]["scripts"]["cardioriskmcp"]
+        target = pyproject["project"]["scripts"]["cardiostrata"]
         module_name, _, attribute = target.partition(":")
         import importlib
 

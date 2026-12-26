@@ -33,12 +33,12 @@ from itertools import product
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.prevent_cvd_base10y import (
+from cardiostrata.calculators.prevent_cvd_base10y import (
     PreventCvdBase10yCalculator,
     PreventCvdBase10yInput,
     PreventOutcome,
 )
-from cardioriskmcp.core.envelope import RiskResult, Variable
+from cardiostrata.core.envelope import RiskResult, Variable
 from tests.helpers.envelope import (
     cites,
     assert_band,

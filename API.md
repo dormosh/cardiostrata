@@ -23,7 +23,7 @@ labelled as such where they appear.
 - `guideline_terms` — present for any module that declares an ESC guideline edition,
   stating that ESC guideline material is published for personal and educational use only.
 
-Both are derived from `cardioriskmcp/core/usage_terms.py`; [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md)
+Both are derived from `cardiostrata/core/usage_terms.py`; [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md)
 is the long form. A caller choosing a calculator for anything beyond personal or academic
 use reads this field first.
 
@@ -60,7 +60,7 @@ envelope is described by `get_calculator_schema` and by this document, not by th
 
 ## The result envelope
 
-Every calculator returns the same shape, defined in `cardioriskmcp/core/envelope.py` (fields
+Every calculator returns the same shape, defined in `cardiostrata/core/envelope.py` (fields
 elided — the next section shows a real one):
 
 ```json
@@ -108,7 +108,7 @@ instrument is no longer the guideline's chosen one.
   "calculator_id": "cha2ds2_vasc",
   "provenance": {
     "contract_version": "1.0.0",
-    "package_version": "0.3.4",
+    "package_version": "0.4.0",
     "corpus_stamp": "esc-index/ed4c6b298d"
   },
   "guideline": {
@@ -308,7 +308,7 @@ audit shapes are the general rule, not this calculator's quirk.
 Every row: `field`, `label`, `state`, `value` (as the caller supplied it), `unit`,
 `used_value` (in the scale the equations consume), `used_unit`, and `derivation` — prose
 saying what happened in between. The `state` vocabulary is closed
-(`cardioriskmcp/core/envelope.py`):
+(`cardiostrata/core/envelope.py`):
 
 | State | Meaning |
 |---|---|
@@ -335,7 +335,7 @@ Closed vocabulary, one entry per decision:
 ## Warnings
 
 Each is `{code, message}`. The codes are a closed vocabulary registered in
-`cardioriskmcp/core/warning_codes.py`, which states what each means; a calculator may not
+`cardiostrata/core/warning_codes.py`, which states what each means; a calculator may not
 invent one. Those a reader is most likely to meet:
 
 - `instrument_superseded` — a later guideline edition replaced this instrument with a
@@ -359,7 +359,7 @@ A warning is part of the result. Suppressing one is a defect, not a fix.
 {
   "provenance": {
     "contract_version": "1.0.0",
-    "package_version": "0.3.4",
+    "package_version": "0.4.0",
     "corpus_stamp": "esc-index/ed4c6b298d"
   }
 }
@@ -372,7 +372,7 @@ A warning is part of the result. Suppressing one is a defect, not a fix.
 - `package_version` is the release that computed the number.
 - `corpus_stamp` is the digest of the citation index the citations in this payload resolved
   against. Its source of truth is the `SNAPSHOT` table in
-  `cardioriskmcp/core/citation_index.py`, and `tests/test_core_errors.py` fails if a
+  `cardiostrata/core/citation_index.py`, and `tests/test_core_errors.py` fails if a
   payload's stamp ever disagrees with it; the release that first moved the stamp is named in
   that release's notes.
 
@@ -444,5 +444,5 @@ calculator, reported in one reply:
 | `calculator_defect` | this package | `requested`, `reason` — a calculator module broke the result contract |
 | `internal_error` | this package | `requested`, `reason` |
 
-The Python API raises matching classes from `cardioriskmcp/core/errors.py` — all of them
+The Python API raises matching classes from `cardiostrata/core/errors.py` — all of them
 `ValueError` subclasses — with the same payload on `.details`.

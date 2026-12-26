@@ -19,7 +19,7 @@ from itertools import product
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.lqts_diagnostic_score import (
+from cardiostrata.calculators.lqts_diagnostic_score import (
     BOOLEAN_ROWS,
     CRITERION_KEYS,
     LQTS_DIAGNOSTIC_POINTS,
@@ -30,8 +30,8 @@ from cardioriskmcp.calculators.lqts_diagnostic_score import (
     LqtsDiagnosticScoreCalculator,
     LqtsDiagnosticScoreInput,
 )
-from cardioriskmcp.core.envelope import RiskResult
-from cardioriskmcp.core.warning_codes import WARNING_CODES
+from cardiostrata.core.envelope import RiskResult
+from cardiostrata.core.warning_codes import WARNING_CODES
 from tests.helpers.envelope import (
     assert_band,
     assert_headline,

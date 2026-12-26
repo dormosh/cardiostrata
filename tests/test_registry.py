@@ -29,19 +29,19 @@ import warnings
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.cha2ds2_vasc import Cha2ds2VascCalculator
-from cardioriskmcp.calculators.score2 import Score2Calculator
-from cardioriskmcp.core.base import (
+from cardiostrata.calculators.cha2ds2_vasc import Cha2ds2VascCalculator
+from cardiostrata.calculators.score2 import Score2Calculator
+from cardiostrata.core.base import (
     BaseCalculator,
     CalculatorDescription,
     CalculatorInput,
     Computation,
     MeasureSummary,
 )
-from cardioriskmcp.core.declaration import Band, BandLadder, MeasureSpec
-from cardioriskmcp.core.envelope import Guideline, ResultContractError, RiskResult
-from cardioriskmcp.core.errors import UnknownCalculatorError
-from cardioriskmcp.core.registry import CalculatorRegistry
+from cardiostrata.core.declaration import Band, BandLadder, MeasureSpec
+from cardiostrata.core.envelope import Guideline, ResultContractError, RiskResult
+from cardiostrata.core.errors import UnknownCalculatorError
+from cardiostrata.core.registry import CalculatorRegistry
 from tests.contract.samples import SAMPLE_INPUTS
 from tests.helpers.envelope import (
     assert_band,

@@ -1,4 +1,4 @@
-"""Contract tests for the declaration types in `cardioriskmcp/core/declaration.py`.
+"""Contract tests for the declaration types in `cardiostrata/core/declaration.py`.
 
 These are the types a calculator declares as data (design §6.1, §6.4, §10.2). The
 algorithm that turns a declaration plus a value into a band triple belongs to
@@ -11,7 +11,7 @@ Every case named in the plan's Task 2 Step 1 is pinned here.
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.core.declaration import (
+from cardiostrata.core.declaration import (
     NOT_APPLICABLE,
     Band,
     BandLadder,
@@ -21,7 +21,7 @@ from cardioriskmcp.core.declaration import (
     NoBandsPublished,
     NotApplicable,
 )
-from cardioriskmcp.core.envelope import Action, Measure
+from cardiostrata.core.envelope import Action, Measure
 
 # `NO_BANDS_PUBLISHED` is no longer a singleton: the state carries the reason the
 # design §6.6 standing warning is built from, so every declaration states it.

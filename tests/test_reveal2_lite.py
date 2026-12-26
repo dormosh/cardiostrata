@@ -18,12 +18,12 @@ node in the loaded corpus prints.
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.reveal2_lite import (
+from cardiostrata.calculators.reveal2_lite import (
     PAH_MORTALITY_POINTS,
     Reveal2LiteCalculator,
     Reveal2LiteInput,
 )
-from cardioriskmcp.core.envelope import RiskResult
+from cardiostrata.core.envelope import RiskResult
 from tests.helpers.envelope import (
     assert_band,
     assert_headline,

@@ -22,7 +22,7 @@ import math
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.framingham_hard_chd import (
+from cardiostrata.calculators.framingham_hard_chd import (
     HARD_CHD_RISK_10Y,
     _SATURATION_WARNING_PCT,
     FraminghamHardCHDCalculator,
@@ -30,8 +30,8 @@ from cardioriskmcp.calculators.framingham_hard_chd import (
     _FRAMINGHAM_COEFFICIENTS,
     _saturation_disclosures,
 )
-from cardioriskmcp.core.envelope import RiskResult
-from cardioriskmcp.core.resolution import resolve_band
+from cardiostrata.core.envelope import RiskResult
+from cardiostrata.core.resolution import resolve_band
 from tests.helpers.envelope import (
     cites,
     assert_band,

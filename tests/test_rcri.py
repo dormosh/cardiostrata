@@ -19,7 +19,7 @@ from itertools import product
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.rcri import (
+from cardiostrata.calculators.rcri import (
     CREATININE_THRESHOLD_MG_DL,
     CREATININE_THRESHOLD_UMOL_L,
     CRITERION_KEYS,
@@ -35,8 +35,8 @@ from cardioriskmcp.calculators.rcri import (
     RcriInput,
     _NO_BANDS_REASON,
 )
-from cardioriskmcp.core.envelope import RiskResult
-from cardioriskmcp.core.warning_codes import WARNING_CODES
+from cardiostrata.core.envelope import RiskResult
+from cardiostrata.core.warning_codes import WARNING_CODES
 from tests.helpers.envelope import (
     cites,
     assert_headline,

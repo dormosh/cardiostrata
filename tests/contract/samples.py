@@ -3,7 +3,7 @@
 Data only. `tests/test_contract_envelope.py` and `tests/test_registry.py` both
 import it, and `test_contract_envelope.py::test_harness_covers_every_registered_calculator`
 asserts its keys equal the ids the registry discovers, so a calculator added to
-`cardioriskmcp/calculators/` cannot be silently left out of the contract suite.
+`cardiostrata/calculators/` cannot be silently left out of the contract suite.
 
 The rules each entry follows are the ones the migration guard set:
 

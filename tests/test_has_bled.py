@@ -27,12 +27,12 @@ which boundary belongs to which source.
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.has_bled import (
+from cardiostrata.calculators.has_bled import (
     MAJOR_BLEEDING_POINTS,
     HasBledCalculator,
     HasBledInput,
 )
-from cardioriskmcp.core.envelope import RiskResult
+from cardiostrata.core.envelope import RiskResult
 from tests.helpers.envelope import (
     cites,
     assert_band,

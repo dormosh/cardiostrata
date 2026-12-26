@@ -32,14 +32,14 @@ import math
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.hcm_risk_scd import (
+from cardiostrata.calculators.hcm_risk_scd import (
     HcmRiskScdCalculator,
     HcmRiskScdInput,
     SCD_RISK_5Y,
     _MAX_WALL_THICKNESS_CAP,
 )
-from cardioriskmcp.core.envelope import RiskResult, Variable
-from cardioriskmcp.core.resolution import resolve_band
+from cardiostrata.core.envelope import RiskResult, Variable
+from cardiostrata.core.resolution import resolve_band
 from tests.helpers.envelope import (
     cites,
     assert_action,

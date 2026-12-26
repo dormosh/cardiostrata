@@ -15,12 +15,12 @@ the two different `band_thresholds` arrays for the same score — and the
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.cha2ds2_vasc import (
+from cardiostrata.calculators.cha2ds2_vasc import (
     STROKE_RISK_POINTS,
     Cha2ds2VascCalculator,
     Cha2ds2VascInput,
 )
-from cardioriskmcp.core.envelope import RiskResult
+from cardiostrata.core.envelope import RiskResult
 from tests.helpers.envelope import (
     assert_band,
     assert_headline,

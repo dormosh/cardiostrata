@@ -18,7 +18,7 @@ already used, at every horizon 1y..10y.
 Every expected number carries over verbatim (design §17.1). The pre-migration
 file pinned that patient only by bounds (`score > 0`, `score <= 100`), so the
 numbers below are the pre-migration module's own output, read from
-`git show HEAD:cardioriskmcp/calculators/smart2.py`; the migration commit body
+`git show HEAD:cardiostrata/calculators/smart2.py`; the migration commit body
 records a 24,440-call sweep of that module against this one with zero value
 mismatches on both the rounded payload and the raw floats.
 
@@ -38,7 +38,7 @@ import re
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.smart2 import (
+from cardiostrata.calculators.smart2 import (
     ASCVD_RISK_MEASURES,
     _NO_BANDS_REASON,
     _SATURATION_WARNING_PCT,
@@ -47,8 +47,8 @@ from cardioriskmcp.calculators.smart2 import (
     RegionRisk,
     _headline_for,
 )
-from cardioriskmcp.core.envelope import RiskResult
-from cardioriskmcp.core.warning_codes import WARNING_CODES
+from cardiostrata.core.envelope import RiskResult
+from cardiostrata.core.warning_codes import WARNING_CODES
 from tests.helpers.envelope import (
     assert_headline,
     assert_no_band,

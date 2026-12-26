@@ -17,13 +17,13 @@ pinned below are what keep it that way.
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.duke_treadmill import (
+from cardiostrata.calculators.duke_treadmill import (
     DUKE_LADDER,
     DUKE_TREADMILL_SCORE,
     DukeTreadmillCalculator,
     DukeTreadmillInput,
 )
-from cardioriskmcp.core.envelope import RiskResult
+from cardiostrata.core.envelope import RiskResult
 from tests.helpers.envelope import (
     assert_band,
     cites,

@@ -27,13 +27,13 @@ import pathlib
 
 import pytest
 
-from cardioriskmcp.core.declaration import Band, BandLadder, ByInput, MeasureSpec
-from cardioriskmcp.core.envelope import Action
-from cardioriskmcp.core.registry import CalculatorRegistry
+from cardiostrata.core.declaration import Band, BandLadder, ByInput, MeasureSpec
+from cardiostrata.core.envelope import Action
+from cardiostrata.core.registry import CalculatorRegistry
 from tests.contract.samples import SAMPLE_INPUTS
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-CALCULATOR_DIR = ROOT / "cardioriskmcp" / "calculators"
+CALCULATOR_DIR = ROOT / "cardiostrata" / "calculators"
 
 # `(calculator, measure key)` -> the one place where a ladder's action floors may
 # sit off the band floors. Each entry states why, in the words the module uses.

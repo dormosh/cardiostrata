@@ -25,5 +25,5 @@ git ls-tree -r --name-only v0.3.0 -- docs            # the whole tree
 
 The clinical claims those documents supported are not left to prose: they are pinned by
 tests (`tests/test_core_citations.py`, `tests/test_band_action_consistency.py`,
-`tests/test_publishable_repo.py`), and `cardioriskmcp/core/citation_index.py` is the
+`tests/test_publishable_repo.py`), and `cardiostrata/core/citation_index.py` is the
 shipped artifact every citation resolves against.

@@ -50,7 +50,7 @@ import math
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.life_preserved import (
+from cardiostrata.calculators.life_preserved import (
     INTERVALS_PER_YEAR,
     MAX_AGE,
     MIN_AGE,
@@ -923,7 +923,7 @@ def _run_lifetable_with_frozen_diabetes_interaction(
     p, terms, years: int | None
 ) -> float:
     """Alternative reading of Table S8, kept only to prove it is the wrong one."""
-    from cardioriskmcp.calculators.life_preserved import (
+    from cardiostrata.calculators.life_preserved import (
         _BASELINE_3M_SURVIVAL_HF_CV_DEATH as S7A,
         _BASELINE_3M_SURVIVAL_NON_CV_DEATH as S7B,
     )

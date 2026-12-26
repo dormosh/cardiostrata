@@ -15,12 +15,12 @@ in favour of `30d`.)
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.spesi import (
+from cardiostrata.calculators.spesi import (
     SPESI_POINTS,
     SpesiCalculator,
     SpesiInput,
 )
-from cardioriskmcp.core.envelope import RiskResult
+from cardiostrata.core.envelope import RiskResult
 from tests.helpers.envelope import (
     assert_band,
     assert_headline,

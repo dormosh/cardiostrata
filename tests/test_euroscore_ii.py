@@ -39,15 +39,15 @@ value before sending it; the corpus-wide invariant is pinned in
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.euroscore_ii import (
+from cardiostrata.calculators.euroscore_ii import (
     IN_HOSPITAL_MORTALITY_PCT,
     _SATURATION_WARNING_PCT,
     EuroscoreIICalculator,
     EuroscoreIIInput,
     _saturation_disclosures,
 )
-from cardioriskmcp.core.envelope import RiskResult
-from cardioriskmcp.core.resolution import resolve_band
+from cardiostrata.core.envelope import RiskResult
+from cardiostrata.core.resolution import resolve_band
 from tests.helpers.envelope import (
     cites,
     assert_band,
@@ -386,7 +386,7 @@ class TestMeasureDeclaration:
         `at_least` form (design §7).
 
         The declaration states no `actions` at all rather than an empty list:
-        `cardioriskmcp/core/base.py` keeps `null` meaning "this measure declares
+        `cardiostrata/core/base.py` keeps `null` meaning "this measure declares
         none", and an empty list would claim a ladder with nothing crossed.
         """
         assert IN_HOSPITAL_MORTALITY_PCT.actions is None

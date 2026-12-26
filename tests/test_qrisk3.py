@@ -4,7 +4,7 @@ Every expected number carries over verbatim (design §17.1). The pre-migration f
 pinned the calculation cases by bounds (`score > 0`, `score > 10`,
 `risk_level in ("low", "moderate")`) rather than by exact values, so the exact
 numbers below are the pre-migration module's own output for those same inputs, read
-from `git show HEAD:cardioriskmcp/calculators/qrisk3.py`; the migration commit body
+from `git show HEAD:cardiostrata/calculators/qrisk3.py`; the migration commit body
 records the sweep that backs the carry-over.
 
 What changed is the shape. One `score` plus a `risk_level` string becomes one
@@ -20,15 +20,15 @@ value at or above 95% is named by `saturation_risk`, because the module's
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.qrisk3 import (
+from cardiostrata.calculators.qrisk3 import (
     CVD_RISK_10Y,
     QRISK3Calculator,
     QRISK3Input,
     _SATURATION_WARNING_PCT,
     _saturation_disclosures,
 )
-from cardioriskmcp.core.envelope import RiskResult
-from cardioriskmcp.core.resolution import resolve_band
+from cardiostrata.core.envelope import RiskResult
+from cardiostrata.core.resolution import resolve_band
 from tests.helpers.envelope import (
     cites,
     assert_band,

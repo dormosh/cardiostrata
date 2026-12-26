@@ -24,8 +24,8 @@ presence of a structured record return it (`assert_action` returns the `Action`,
 prose fields the signature does not name.
 """
 
-from cardioriskmcp.core.citations import render_citation
-from cardioriskmcp.core.envelope import Action, Measure, RiskResult, Warning
+from cardiostrata.core.citations import render_citation
+from cardiostrata.core.envelope import Action, Measure, RiskResult, Warning
 
 
 def cites(node_id: str) -> str:

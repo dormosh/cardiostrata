@@ -5,8 +5,8 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "cardioriskmcp"
-version = "0.3.4"
+name = "cardiostrata"
+version = "0.4.0"
 description = "Cardiovascular risk calculator MCP server: 33 ESC-grounded scores with citations, bands and grades in the payload"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -21,13 +21,13 @@ dependencies = [
 ]
 
 [project.scripts]
-cardioriskmcp = "cardioriskmcp.server:main"
+cardiostrata = "cardiostrata.server:main"
 
 [project.urls]
-Homepage = "https://github.com/dormosh/cardiomcp"
-Repository = "https://github.com/dormosh/cardiomcp"
-Issues = "https://github.com/dormosh/cardiomcp/issues"
-Releases = "https://github.com/dormosh/cardiomcp/releases"
+Homepage = "https://github.com/dormosh/cardiostrata"
+Repository = "https://github.com/dormosh/cardiostrata"
+Issues = "https://github.com/dormosh/cardiostrata/issues"
+Releases = "https://github.com/dormosh/cardiostrata/releases"
 
 [project.optional-dependencies]
 dev = [
@@ -38,4 +38,4 @@ dev = [
 [tool.setuptools.packages.find]
 # Explicit, so auto-discovery cannot silently start shipping `tests/` or a
 # repository directory that appears later in the wheel.
-include = ["cardioriskmcp*"]
+include = ["cardiostrata*"]

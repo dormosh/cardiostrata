@@ -1,4 +1,4 @@
-"""Contract tests for the output envelope types in `cardioriskmcp.core.envelope`.
+"""Contract tests for the output envelope types in `cardiostrata.core.envelope`.
 
 Every case named in the plan's Task 1 Step 1 is pinned here, plus the cross-field
 rules the spec states directly (design §4, §5.3, §5.4, §6.5, §17.2(1-4)).
@@ -7,7 +7,7 @@ rules the spec states directly (design §4, §5.3, §5.4, §6.5, §17.2(1-4)).
 import pytest
 from pydantic import BaseModel, ValidationError
 
-from cardioriskmcp.core.envelope import (
+from cardiostrata.core.envelope import (
     CONTRACT_VERSION,
     Action,
     Assumption,
@@ -19,7 +19,7 @@ from cardioriskmcp.core.envelope import (
     Variable,
     Warning,
 )
-from cardioriskmcp.core.warning_codes import WARNING_CODES
+from cardiostrata.core.warning_codes import WARNING_CODES
 
 
 class DummyAudit(BaseModel):

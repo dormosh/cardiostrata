@@ -1,4 +1,4 @@
-"""Contract tests for `cardioriskmcp/core/resolution.py`.
+"""Contract tests for `cardiostrata/core/resolution.py`.
 
 Design §6.2 makes `resolve_band` the only band code in the project: the 33
 `_get_risk_level` implementations the audit found collapse into this one function,
@@ -22,9 +22,9 @@ import re
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.core.declaration import Band, BandLadder
-from cardioriskmcp.core.envelope import Action, Measure
-from cardioriskmcp.core.resolution import generate_interpretation, resolve_band, select_actions
+from cardiostrata.core.declaration import Band, BandLadder
+from cardiostrata.core.envelope import Action, Measure
+from cardiostrata.core.resolution import generate_interpretation, resolve_band, select_actions
 
 
 def ladder(*rungs: tuple[str, float | None]) -> BandLadder:

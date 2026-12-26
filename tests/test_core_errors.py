@@ -14,16 +14,16 @@ from __future__ import annotations
 
 import pytest
 
-from cardioriskmcp.core.base import PROVENANCE
-from cardioriskmcp.core.citations import CORPUS_STAMP
-from cardioriskmcp.core.envelope import CONTRACT_VERSION, RiskResult
-from cardioriskmcp.core.errors import (
+from cardiostrata.core.base import PROVENANCE
+from cardiostrata.core.citations import CORPUS_STAMP
+from cardiostrata.core.envelope import CONTRACT_VERSION, RiskResult
+from cardiostrata.core.errors import (
     CalculatorDefectError,
     InvalidInputError,
     UnknownCalculatorError,
 )
-from cardioriskmcp.core.registry import CalculatorRegistry
-from cardioriskmcp.core.warning_codes import WARNING_CODES
+from cardiostrata.core.registry import CalculatorRegistry
+from cardiostrata.core.warning_codes import WARNING_CODES
 
 VALID_CHA2DS2 = {
     "age": 67,
@@ -110,7 +110,7 @@ class TestFailureContract:
 
     def test_every_error_code_is_documented_in_one_place(self):
         """A code a caller cannot look up is a code nobody can branch on."""
-        from cardioriskmcp.core import errors
+        from cardiostrata.core import errors
 
         declared = {
             value.code
@@ -120,7 +120,7 @@ class TestFailureContract:
         assert declared == ERROR_CODES
 
     def test_the_tool_layer_returns_the_payload_rather_than_raising(self):
-        from cardioriskmcp.server import calculate as calculate_tool
+        from cardiostrata.server import calculate as calculate_tool
 
         payload = calculate_tool("does_not_exist", {})
         assert payload["ok"] is False
@@ -134,7 +134,7 @@ class TestProvenanceContract:
         provenance = result.provenance
         assert provenance.contract_version == CONTRACT_VERSION
         assert provenance.corpus_stamp == CORPUS_STAMP
-        from cardioriskmcp import __version__
+        from cardiostrata import __version__
 
         assert provenance.package_version == __version__
 
@@ -171,7 +171,7 @@ class TestProvenanceContract:
         """
         import pathlib
 
-        from cardioriskmcp.core.citation_index import SNAPSHOT
+        from cardiostrata.core.citation_index import SNAPSHOT
 
         assert CORPUS_STAMP == f"esc-index/{SNAPSHOT['corpus_canonical_sha256'][:10]}"
         root = pathlib.Path(__file__).resolve().parents[1]

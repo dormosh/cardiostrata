@@ -3,7 +3,7 @@
 Parametrized over the real registry: the ids come from
 `CalculatorRegistry.describe_all()`, so the suite covers every calculator the server
 can reach and there is no list in this file to keep in step. A calculator added to
-`cardioriskmcp/calculators/` joins the suite automatically, and
+`cardiostrata/calculators/` joins the suite automatically, and
 `test_harness_covers_every_registered_calculator` fails if its sample inputs are
 missing, because a harness that quietly covers 33 of 34 ids is coverage that asserts
 nothing.
@@ -55,20 +55,20 @@ from typing import Any, NamedTuple
 
 import pytest
 
-import cardioriskmcp
-from cardioriskmcp.core.base import BaseCalculator, Computation
-from cardioriskmcp.core.citations import render_citation
-from cardioriskmcp.core.declaration import (
+import cardiostrata
+from cardiostrata.core.base import BaseCalculator, Computation
+from cardiostrata.core.citations import render_citation
+from cardiostrata.core.declaration import (
     BandLadder,
     ByInput,
     MeasureSpec,
     NoBandsPublished,
 )
-from cardioriskmcp.core.envelope import HORIZON_PATTERN, AssumptionKind, Measure, RiskResult
-from cardioriskmcp.core.input_units import INPUT_UNITS
-from cardioriskmcp.core.resolution import resolve_band
-from cardioriskmcp.core.registry import CalculatorRegistry, discover_calculator_modules
-from cardioriskmcp.core.warning_codes import WARNING_CODES
+from cardiostrata.core.envelope import HORIZON_PATTERN, AssumptionKind, Measure, RiskResult
+from cardiostrata.core.input_units import INPUT_UNITS
+from cardiostrata.core.resolution import resolve_band
+from cardiostrata.core.registry import CalculatorRegistry, discover_calculator_modules
+from cardiostrata.core.warning_codes import WARNING_CODES
 from tests.contract.samples import SAMPLE_INPUTS
 
 # The two strings the contract replaces with a null band triple plus a warning
@@ -466,7 +466,7 @@ def _live_code(source: str) -> str:
 
 
 def test_no_live_code_in_the_package_names_the_deleted_result_surface():
-    package_dir = Path(cardioriskmcp.__file__).parent
+    package_dir = Path(cardiostrata.__file__).parent
     offenders: list[str] = []
     for path in sorted(package_dir.rglob("*.py")):
         for number, line in enumerate(_live_code(path.read_text(encoding="utf-8")).splitlines(), 1):
@@ -786,7 +786,7 @@ def test_no_live_code_in_the_package_names_the_retired_disclosure_names():
     sentences and so fails on correct code; this check asks the prose for tense
     instead of demanding it disappear.
     """
-    package_dir = Path(cardioriskmcp.__file__).parent
+    package_dir = Path(cardiostrata.__file__).parent
     offenders: list[str] = []
     for path in sorted(package_dir.rglob("*.py")):
         for number, line in enumerate(_live_code(path.read_text(encoding="utf-8")).splitlines(), 1):

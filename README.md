@@ -1,13 +1,13 @@
 <p align="center">
-  <img src=".github/assets/logo-gauge.svg" width="420" alt="Risk Assessment Gauge">
+  <img src=".github/assets/logo.svg" width="420" alt="CardioStrata — stacked risk strata">
 </p>
-<h1 align="center">CardioRiskMCP</h1>
+<h1 align="center">CardioStrata</h1>
 
 <p align="center">
   <a href="https://www.python.org/downloads/" alt="Python 3.12+"><img src="https://img.shields.io/badge/python-3.12%2B-blue"></a>
   <a href="LICENSE" alt="MIT License"><img src="https://img.shields.io/badge/license-MIT-green"></a>
-  <a href="https://github.com/dormosh/cardiomcp/actions/workflows/ci.yml" alt="CI"><img src="https://github.com/dormosh/cardiomcp/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/dormosh/cardiomcp/releases" alt="release 0.3.4"><img src="https://img.shields.io/badge/release-0.3.4-informational"></a>
+  <a href="https://github.com/dormosh/cardiostrata/actions/workflows/ci.yml" alt="CI"><img src="https://github.com/dormosh/cardiostrata/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/dormosh/cardiostrata/releases" alt="release 0.4.0"><img src="https://img.shields.io/badge/release-0.4.0-informational"></a>
   <a href="CALCULATORS.md" alt="calculator reference"><img src="https://img.shields.io/badge/docs-calculator%20reference-lightgrey"></a>
 </p>
 
@@ -22,18 +22,18 @@
 </p>
 
 <p align="center">
-  LLMs extract clinical variables. CardioRiskMCP validates the inputs and computes the
+  LLMs extract clinical variables. CardioStrata validates the inputs and computes the
   score using published algorithms.
 </p>
 
 ---
 
-## What is CardioRiskMCP?
+## What is CardioStrata?
 
 A language model can read a clinic note and name the variables a risk score needs. It
 cannot compute the score: arithmetic in token space is approximation, and a risk number is
 where approximation stops being harmless. So the work is split. The model extracts;
-CardioRiskMCP validates every input against a Pydantic model, computes with the published
+CardioStrata validates every input against a Pydantic model, computes with the published
 coefficients and cut-offs, and returns a structured result.
 
 Each result states which guideline edition and which printed table or figure its bands and
@@ -98,10 +98,10 @@ The citation data ships inside the package: no corpus server, no API keys, no ne
 runtime. There is no PyPI release yet, so install from the repository.
 
 ```bash
-git clone https://github.com/dormosh/cardiomcp.git
-cd cardiomcp
+git clone https://github.com/dormosh/cardiostrata.git
+cd cardiostrata
 pip install .
-cardioriskmcp                 # streamable-HTTP on http://127.0.0.1:8000/mcp
+cardiostrata                 # streamable-HTTP on http://127.0.0.1:8000/mcp
 ```
 
 Development install and the test suite:
@@ -111,7 +111,7 @@ pip install -e ".[dev]"
 pytest tests/ -q
 ```
 
-The default bind address is loopback. `cardioriskmcp --stdio` serves over the client's
+The default bind address is loopback. `cardiostrata --stdio` serves over the client's
 pipes with no socket at all; `--host`/`--port` bind somewhere else deliberately, and that
 is a deployment decision you own — see Privacy & security below.
 
@@ -123,7 +123,7 @@ Desktop, in `claude_desktop_config.json`:
 ```json
 {
   "mcpServers": {
-    "cardioriskmcp": {
+    "cardiostrata": {
       "type": "http",
       "url": "http://127.0.0.1:8000/mcp"
     }
@@ -137,8 +137,8 @@ spawns the console script and owns the process, so nothing listens on a port:
 ```json
 {
   "mcpServers": {
-    "cardioriskmcp": {
-      "command": "cardioriskmcp",
+    "cardiostrata": {
+      "command": "cardiostrata",
       "args": ["--stdio"]
     }
   }
@@ -235,7 +235,7 @@ the score accepts one.
 **Support and reporting.** Only the current patch release is supported; security fixes land
 in the next one. Report a vulnerability privately through GitHub — *Security → Report a
 vulnerability* at
-<https://github.com/dormosh/cardiomcp/security/advisories/new> — rather than as a public
+<https://github.com/dormosh/cardiostrata/security/advisories/new> — rather than as a public
 issue, and expect an acknowledgement within 5 working days. A wrong score, band or grade is
 in scope for a report too: name the calculator, the input, the expected value, and the
 guideline table or figure that says so. Attacks that require already having the machine,
@@ -262,7 +262,7 @@ ERS, EACTS, the QRISK team, Royal Papworth Hospital, or the Framingham Heart Stu
 
 ## Medical disclaimer
 
-CardioRiskMCP is for informational and research purposes only. It is **not** intended for
+CardioStrata is for informational and research purposes only. It is **not** intended for
 direct clinical decision-making without review by a qualified healthcare professional.
 Scores should always be interpreted in the full clinical context.
 
@@ -273,4 +273,4 @@ Scores should always be interpreted in the full clinical context.
 | [CALCULATORS.md](CALCULATORS.md) | the 33 calculators: sources, guideline standing, grades, bands, inputs |
 | [API.md](API.md) | the three tools, envelope fields, payload and error examples |
 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | instrument rights, per calculator |
-| [Releases](https://github.com/dormosh/cardiomcp/releases) | every release, and each change that moves a band or a grade |
+| [Releases](https://github.com/dormosh/cardiostrata/releases) | every release, and each change that moves a band or a grade |

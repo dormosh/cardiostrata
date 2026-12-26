@@ -32,13 +32,13 @@ import math
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.lmna_risk_vta import (
+from cardiostrata.calculators.lmna_risk_vta import (
     LmnaRiskVtaCalculator,
     LmnaRiskVtaInput,
     VTA_RISK_5Y,
 )
-from cardioriskmcp.core.declaration import NoBandsPublished
-from cardioriskmcp.core.envelope import RiskResult
+from cardiostrata.core.declaration import NoBandsPublished
+from cardiostrata.core.envelope import RiskResult
 from tests.helpers.envelope import (
     assert_headline,
     assert_no_band,

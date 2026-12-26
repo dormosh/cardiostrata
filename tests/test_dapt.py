@@ -15,12 +15,12 @@ ladder never emits a proximity clause (design §8.3).
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.dapt import (
+from cardiostrata.calculators.dapt import (
     DAPT_POINTS,
     DaptCalculator,
     DaptInput,
 )
-from cardioriskmcp.core.envelope import RiskResult
+from cardiostrata.core.envelope import RiskResult
 from tests.helpers.envelope import (
     assert_band,
     assert_headline,

@@ -16,12 +16,12 @@ import pytest
 from typing import Any
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.precise_dapt import (
+from cardiostrata.calculators.precise_dapt import (
     PRECISE_DAPT_POINTS,
     PreciseDaptCalculator,
     PreciseDaptInput,
 )
-from cardioriskmcp.core.envelope import RiskResult
+from cardiostrata.core.envelope import RiskResult
 from tests.helpers.envelope import (
     assert_band,
     assert_headline,

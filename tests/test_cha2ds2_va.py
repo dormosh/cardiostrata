@@ -13,12 +13,12 @@ by one point fails here even though the arithmetic is unchanged.
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.cha2ds2_va import (
+from cardiostrata.calculators.cha2ds2_va import (
     STROKE_RISK_POINTS,
     Cha2ds2VaCalculator,
     Cha2ds2VaInput,
 )
-from cardioriskmcp.core.envelope import RiskResult
+from cardiostrata.core.envelope import RiskResult
 from tests.helpers.envelope import (
     assert_band,
     cites,

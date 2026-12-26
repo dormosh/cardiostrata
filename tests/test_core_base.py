@@ -1,4 +1,4 @@
-"""Tests for the `BaseCalculator` template method in `cardioriskmcp/core/base.py`.
+"""Tests for the `BaseCalculator` template method in `cardiostrata/core/base.py`.
 
 Design §10.1 moves envelope assembly, precision rounding, band resolution, action
 selection, interpretation generation, headline resolution and envelope
@@ -54,11 +54,11 @@ from tests.helpers.envelope import (
     get_measure,
 )
 
-from cardioriskmcp.calculators.cha2ds2_vasc import (
+from cardiostrata.calculators.cha2ds2_vasc import (
     Cha2ds2VascCalculator,
     Cha2ds2VascInput,
 )
-from cardioriskmcp.core.base import (
+from cardiostrata.core.base import (
     BaseCalculator,
     CalculatorInput,
     Computation,
@@ -67,7 +67,7 @@ from cardioriskmcp.core.base import (
     ImputedField,
     normalize_sex,
 )
-from cardioriskmcp.core.declaration import (
+from cardiostrata.core.declaration import (
     NOT_APPLICABLE,
     Band,
     BandLadder,
@@ -76,7 +76,7 @@ from cardioriskmcp.core.declaration import (
     MeasureSpec,
     NoBandsPublished,
 )
-from cardioriskmcp.core.envelope import (
+from cardiostrata.core.envelope import (
     Action,
     Assumption,
     Guideline,

@@ -20,10 +20,10 @@ import re
 
 import pytest
 
-from cardioriskmcp.core.citations import citation_name, render_citation
-from cardioriskmcp.core.citation_index import NODE_LABELS
-from cardioriskmcp.core.registry import CalculatorRegistry
-from cardioriskmcp.core.warning_codes import WARNING_CODES
+from cardiostrata.core.citations import citation_name, render_citation
+from cardiostrata.core.citation_index import NODE_LABELS
+from cardiostrata.core.registry import CalculatorRegistry
+from cardiostrata.core.warning_codes import WARNING_CODES
 from tests.contract.samples import SAMPLE_INPUTS
 from tests.helpers.docs import find_node_ids
 

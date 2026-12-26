@@ -28,8 +28,8 @@ import sys
 
 import pytest
 
-from cardioriskmcp.core.errors import CalculatorError
-from cardioriskmcp.core.registry import CalculatorRegistry
+from cardiostrata.core.errors import CalculatorError
+from cardiostrata.core.registry import CalculatorRegistry
 from tests.helpers.docs import find_node_ids
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]

@@ -30,7 +30,7 @@ report (design §5.4).
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.pah_risk_4strata import (
+from cardiostrata.calculators.pah_risk_4strata import (
     MORTALITY_BY_LEVEL,
     MORTALITY_RANGE_PCT,
     NT_PROBNP_DATA_DERIVED_CUTOFF_NG_L,
@@ -55,9 +55,9 @@ from cardioriskmcp.calculators.pah_risk_4strata import (
     _round_half_up_2dp,
     _round_half_up_int,
 )
-from cardioriskmcp.core.envelope import RiskResult
-from cardioriskmcp.core.resolution import resolve_band
-from cardioriskmcp.core.declaration import NOT_APPLICABLE
+from cardiostrata.core.envelope import RiskResult
+from cardiostrata.core.resolution import resolve_band
+from cardiostrata.core.declaration import NOT_APPLICABLE
 from tests.helpers.envelope import (
     assert_band,
     assert_headline,

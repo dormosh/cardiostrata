@@ -17,14 +17,14 @@ contract requires; the numbers beside them are unchanged.
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.score2_diabetes import (
+from cardiostrata.calculators.score2_diabetes import (
     CVD_10Y,
     Score2DiabetesCalculator,
     Score2DiabetesInput,
     _SATURATION_WARNING_PCT,
     _saturation_disclosures,
 )
-from cardioriskmcp.core.envelope import RiskResult
+from cardiostrata.core.envelope import RiskResult
 from tests.helpers.envelope import (
     cites,
     assert_band,

@@ -3,7 +3,7 @@
 Every expected number carries over verbatim (design §17.1). The pre-migration file
 pinned its three patients only by bounds — `score > 0`, `score <= 100` — and never
 by a value, so the numbers below are that same module's own output, read from
-`git show HEAD:cardioriskmcp/calculators/smart.py` before the migration. The commit
+`git show HEAD:cardiostrata/calculators/smart.py` before the migration. The commit
 body records a 342,436-call sweep of that module against this one: 0 value
 mismatches on the reported payload, 0 band-only moves, 0 clamp bites.
 
@@ -29,7 +29,7 @@ import math
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.smart import (
+from cardiostrata.calculators.smart import (
     ASCVD_RISK_10Y,
     _NO_BANDS_REASON,
     _SATURATION_WARNING_PCT,
@@ -37,9 +37,9 @@ from cardioriskmcp.calculators.smart import (
     SmartInput,
     _saturation_disclosures,
 )
-from cardioriskmcp.core.envelope import RiskResult
-from cardioriskmcp.core.registry import CalculatorRegistry
-from cardioriskmcp.core.warning_codes import WARNING_CODES
+from cardiostrata.core.envelope import RiskResult
+from cardiostrata.core.registry import CalculatorRegistry
+from cardiostrata.core.warning_codes import WARNING_CODES
 from tests.helpers.envelope import (
     assert_headline,
     assert_no_band,

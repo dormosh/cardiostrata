@@ -18,8 +18,8 @@ guideline's own phrase, which design §5.3 refuses to coerce into `1m`.
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators import pesi as PESI_MODULE
-from cardioriskmcp.calculators.pesi import (
+from cardiostrata.calculators import pesi as PESI_MODULE
+from cardiostrata.calculators.pesi import (
     PESI_LADDER,
     PESI_POINTS,
     PESI_PUBLISHED_CLASS,
@@ -27,7 +27,7 @@ from cardioriskmcp.calculators.pesi import (
     PesiCalculator,
     PesiInput,
 )
-from cardioriskmcp.core.envelope import RiskResult
+from cardiostrata.core.envelope import RiskResult
 from tests.helpers.envelope import (
     assert_band,
     assert_headline,

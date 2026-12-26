@@ -28,12 +28,12 @@ from itertools import product
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.grace2 import (
+from cardiostrata.calculators.grace2 import (
     Grace2Calculator,
     Grace2Input,
     Grace2Outcome,
 )
-from cardioriskmcp.core.envelope import RiskResult
+from cardiostrata.core.envelope import RiskResult
 from tests.helpers.envelope import (
     cites,
     assert_band,

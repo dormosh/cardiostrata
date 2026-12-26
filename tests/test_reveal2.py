@@ -19,12 +19,12 @@ pre-migration file could not express:
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.reveal2 import (
+from cardiostrata.calculators.reveal2 import (
     PAH_MORTALITY_POINTS,
     Reveal2Calculator,
     Reveal2Input,
 )
-from cardioriskmcp.core.envelope import RiskResult
+from cardiostrata.core.envelope import RiskResult
 from tests.helpers.envelope import (
     assert_band,
     assert_headline,

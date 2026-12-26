@@ -50,7 +50,7 @@ import math
 import pytest
 from pydantic import ValidationError
 
-from cardioriskmcp.calculators.smart2_hf import (
+from cardiostrata.calculators.smart2_hf import (
     CRP_DEFAULT_MG_L,
     _BASELINE_1Y_SURVIVAL,
     _NO_BANDS_REASON,
@@ -61,8 +61,8 @@ from cardioriskmcp.calculators.smart2_hf import (
     Smart2HfInput,
     Smart2HfRegion,
 )
-from cardioriskmcp.core.declaration import NOT_APPLICABLE, NoBandsPublished
-from cardioriskmcp.core.envelope import RiskResult, Variable
+from cardiostrata.core.declaration import NOT_APPLICABLE, NoBandsPublished
+from cardiostrata.core.envelope import RiskResult, Variable
 from tests.helpers.envelope import (
     cites,
     assert_headline,
