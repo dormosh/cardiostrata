@@ -1,0 +1,5 @@
+# No contribution intake is offered: no templates, and no blank issue either, so the
+# "New issue" form presents nothing to fill in. This file stays for that one line —
+# deleting the directory would put GitHub's blank issue form back. Issues the owner
+# opens with the `gh` CLI still work (AGENTS.md, Issue tracker).
+blank_issues_enabled: false
